@@ -1033,8 +1033,12 @@ export function moveGameInOrder(gameId, direction) {
   try { ps5Audio.playNavTick?.(); } catch (e) {}
 
   const movedItem = homeItems.find(it => it.id === gameId);
+  // Keyed so consecutive moves refresh the same banner in place instead of
+  // queueing several 5s banners that appear long after the user stopped moving.
   window.dispatchEvent(new CustomEvent('ps5-show-notification', {
     detail: {
+      key: 'card-moved',
+      displayTime: 'Short (3s)',
       title: `Card Moved ${direction === 'left' ? 'Left ⬅' : 'Right ➡'}`,
       subtitle: `${movedItem?.title || 'Game'} position updated in carousel.`
     }
@@ -1479,7 +1483,9 @@ export function handleItemSelect(item) {
     if (now - lastPillClickTime < 800) return;
     lastPillClickTime = now;
     const dlState = getSteamDownload(item.appId);
-    if (dlState?.syncStatus === 'syncing') return;
+    // A paused download is actionable immediately, even if Steam's snapshot is
+    // still catching up and reports a transient syncing state.
+    if (dlState?.syncStatus === 'syncing' && dlState.status !== 'Paused') return;
     try { ps5Audio.play?.('select'); } catch (err) {}
     toggleSteamDownload(item, dlState.status !== 'Paused');
   } else if (!item.installed) {
@@ -1994,7 +2000,7 @@ function renderDownloadPill(dlState, item) {
   if (!playBtn) return;
   const isPaused = dlState.status === 'Paused';
   const isUpdating = dlState.status === 'Updating';
-  const isSyncing = dlState.syncStatus === 'syncing';
+  const isSyncing = dlState.syncStatus === 'syncing' && !isPaused;
   const dlPct = getDownloadPercent(dlState);
   const instPct = getInstallPercent(dlState);
   const pctText = dlPct !== null ? `${dlPct}%` : '';
@@ -2100,7 +2106,7 @@ function restoreStandardPlayBtn(item, labelText, iconType, tooltip, isWide = fal
 
 function formatDownloadMetaHtml(item, dlState) {
   const platformPill = 'PS5';
-  const isSyncing = dlState.syncStatus === 'syncing';
+  const isSyncing = dlState.syncStatus === 'syncing' && dlState.status !== 'Paused';
   const statusColor = isSyncing ? '#cbd5e1' : (dlState.status === 'Paused' ? '#f59e0b' : '#38bdf8');
   const dlPct = getDownloadPercent(dlState);
   const instPct = getInstallPercent(dlState);

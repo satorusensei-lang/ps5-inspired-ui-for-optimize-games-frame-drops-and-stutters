@@ -62,7 +62,11 @@ export function initControllerInput() {
   // 4. Custom PS5 Notification Bus
   window.addEventListener('ps5-show-notification', (e) => {
     if (e.detail) {
-      showPS5Notification(e.detail.title, e.detail.subtitle);
+      showPS5Notification(e.detail.title, e.detail.subtitle, {
+        key: e.detail.key,
+        displayTime: e.detail.displayTime,
+        playSound: e.detail.playSound
+      });
     }
   });
 

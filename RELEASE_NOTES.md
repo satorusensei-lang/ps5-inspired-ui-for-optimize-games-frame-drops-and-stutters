@@ -25,7 +25,24 @@
 
 ---
 
-## Current Release: v1.0.2 (Windows Distribution & Security Hardening)
+## Current Release: v1.0.3 (Maximum-Performance Boost & Steam UX Fixes)
+
+### Highlights
+- **Hardware-Adaptive Maximum Performance Boost**:
+  - Adds reversible foreground scheduler tuning (`Win32PrioritySeparation=26`) and disables Windows power throttling (`PowerThrottlingOff=1`) so game threads are not demoted to EcoQoS on Intel hybrid and AMD Ryzen systems.
+  - Sets processor performance boost policy to `100` (Intel Speed Shift / AMD CPPC ceiling) alongside the existing `Aggressive` boost mode, and unparks Class-1 heterogenous cores on Intel P/E-core and Ryzen plans.
+  - Detects Intel hybrid (P+E), AMD Ryzen / Ryzen X3D, and NVIDIA/AMD/Intel hybrid GPUs and adapts power, core-unparking, and GPU-preference behavior; per-app DirectX preference now preserves unrelated tokens.
+  - Disables Nagle-style TCP ack coalescing on active IPv4 adapters while a game runs, then restores every prior value. All HKLM tweaks remain journaled, best-effort, and skipped cleanly when MYRAA is not elevated.
+- **Steam Pause/Resume Status Fix**:
+  - Paused downloads now always show **Paused** instead of an indefinite "Syncing with Steam", keeping the last confirmed bytes/percent while Steam's Overview catches up.
+  - Pause/Resume applies an immediate local state so the dashboard reacts instantly; the next authoritative Steam snapshot still wins.
+  - Transiently missing downloads are retained with their real status rather than being remapped to `syncing`.
+- **Instant Card-Moved Notifications**:
+  - Rapid "Move Card Right/Left" presses now refresh a single keyed banner in place instead of queueing several 5-second banners that appeared long after the user stopped.
+
+---
+
+## Previous Release: v1.0.2 (Windows Distribution & Security Hardening)
 
 ### Highlights
 - **Windows Security Hardening**:

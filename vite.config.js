@@ -8,8 +8,12 @@ import { createRequire } from 'module';
 const requireVite = createRequire(import.meta.url);
 const { readXboxAccountGames, stripXboxPlatformSuffix, mergeXboxMetadataIntoRecord } = requireVite('./electron/xbox-sync.cjs');
 const { createGameBoostManager } = requireVite('./electron/game-boost.cjs');
+const { reconcileSteamSnapshot } = requireVite('./electron/steam-download-sync.cjs');
 const gameBoostVite = createGameBoostManager(() => path.join(os.tmpdir(), 'myra_vite_boost'));
 gameBoostVite.warmupSystemProfile?.().catch(() => {});
+
+// Mirrors the Electron main-process progress cache for the Vite dev endpoint.
+const steamDownloadProgressVite = new Map();
 
 function findBestExe(dirPath, dirName = '') {
   try {
@@ -1063,6 +1067,12 @@ function pcLauncherPlugin() {
               }
             }
           }
+          // Keep paused downloads visible as "Paused" and reuse the last confirmed
+          // counters while Steam's Overview callback catches up.
+          reconcileSteamSnapshot(downloads, steamDownloadProgressVite, {
+            timestamp: snapshotTimestamp,
+            source: 'steam-vite'
+          });
           downloads.__snapshotTimestamp = snapshotTimestamp;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ success: true, downloads }));

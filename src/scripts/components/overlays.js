@@ -476,7 +476,11 @@ export function turnOffPS5() {
 
 const notificationQueue = [];
 let isShowingNotification = false;
+let activeNotification = null;
+let activeDismissTimer = null;
+let activeAdvanceTimer = null;
 let notificationBanner = null;
+const NOTIFICATION_HIDE_MS = 400;
 
 function getNotificationBanner() {
   if (!notificationBanner) {
@@ -609,6 +613,7 @@ export function showPS5Notification(title, subtitle, options = {}) {
   // Build notification object
   const notification = {
     id: Date.now() + Math.random(),
+    key: options.key ? String(options.key) : null,
     title,
     subtitle,
     isTrophy,
@@ -619,27 +624,34 @@ export function showPS5Notification(title, subtitle, options = {}) {
     priority: isTrophy ? 2 : (isDownload ? 1 : 0) // Trophies have highest priority
   };
 
+  // Keyed notifications (e.g. repeated "Card Moved") replace themselves instead
+  // of queueing behind the current banner, so rapid actions never feel delayed.
+  if (notification.key) {
+    if (activeNotification && activeNotification.key === notification.key) {
+      refreshActiveNotification(notification);
+      return;
+    }
+    const queuedIdx = notificationQueue.findIndex(item => item.key === notification.key);
+    if (queuedIdx !== -1) {
+      notificationQueue[queuedIdx] = { ...notification, id: notificationQueue[queuedIdx].id };
+      return;
+    }
+  }
+
   // Add to queue
   notificationQueue.push(notification);
 
   // Sort queue: trophies first, then by arrival time
   notificationQueue.sort((a, b) => b.priority - a.priority || a.id - b.id);
 
-  // Process queue if not currently showing
-  if (!isShowingNotification) {
+  // Process queue immediately if nothing is visible (including the short
+  // hide-animation gap) so a keyed repeat never waits for the old banner.
+  if (!isShowingNotification || !activeNotification) {
     processNotificationQueue();
   }
 }
 
-async function processNotificationQueue() {
-  if (notificationQueue.length === 0) {
-    isShowingNotification = false;
-    return;
-  }
-
-  isShowingNotification = true;
-  const notification = notificationQueue.shift();
-
+function renderNotificationBanner(notification) {
   const banner = getNotificationBanner();
   const cleanTitle = (notification.title || '').replace(/^[\p{Emoji}\s]+/u, '').trim() || notification.title;
   const displaySubtitle = getCurrentNotificationSettings().showPreview === false
@@ -666,25 +678,67 @@ async function processNotificationQueue() {
     banner.classList.remove('trophy-notification');
   }
 
-  // Play sound
+  // Show banner with animation
+  banner.classList.add('show');
+  return banner;
+}
+
+function scheduleNotificationDismiss(notification) {
+  if (activeDismissTimer) {
+    clearTimeout(activeDismissTimer);
+    activeDismissTimer = null;
+  }
+  activeDismissTimer = setTimeout(() => {
+    activeDismissTimer = null;
+    if (activeNotification !== notification) return;
+
+    const banner = getNotificationBanner();
+    banner.classList.remove('show');
+    activeNotification = null;
+
+    if (activeAdvanceTimer) clearTimeout(activeAdvanceTimer);
+    activeAdvanceTimer = setTimeout(() => {
+      activeAdvanceTimer = null;
+      processNotificationQueue();
+    }, NOTIFICATION_HIDE_MS);
+  }, notification.duration);
+}
+
+function presentNotification(notification) {
+  if (activeAdvanceTimer) {
+    clearTimeout(activeAdvanceTimer);
+    activeAdvanceTimer = null;
+  }
+  isShowingNotification = true;
+  activeNotification = notification;
+  renderNotificationBanner(notification);
+
   if (notification.playSound) {
     playNotificationSound(notification.isTrophy ? 'trophy' : 'notification');
   }
 
-  // Show banner with animation
-  banner.classList.add('show');
+  scheduleNotificationDismiss(notification);
+}
 
-  // Auto-dismiss after duration
-  await new Promise(resolve => setTimeout(resolve, notification.duration));
+function refreshActiveNotification(notification) {
+  if (!activeNotification) return;
+  const previousId = activeNotification.id;
+  activeNotification = { ...activeNotification, ...notification, id: previousId };
+  renderNotificationBanner(activeNotification);
+  scheduleNotificationDismiss(activeNotification);
+}
 
-  // Hide banner
-  banner.classList.remove('show');
+function processNotificationQueue() {
+  if (activeAdvanceTimer) {
+    clearTimeout(activeAdvanceTimer);
+    activeAdvanceTimer = null;
+  }
+  if (notificationQueue.length === 0) {
+    isShowingNotification = false;
+    return;
+  }
 
-  // Wait for animation to complete
-  await new Promise(resolve => setTimeout(resolve, 400));
-
-  // Process next in queue
-  processNotificationQueue();
+  presentNotification(notificationQueue.shift());
 }
 
 // Export for external use (e.g., from controller-input.js)
@@ -704,6 +758,15 @@ export function triggerTrophyNotification(gameTitle, trophyName, trophyTier = 'B
 // Export for testing/debugging
 export function clearNotificationQueue() {
   notificationQueue.length = 0;
+  if (activeDismissTimer) {
+    clearTimeout(activeDismissTimer);
+    activeDismissTimer = null;
+  }
+  if (activeAdvanceTimer) {
+    clearTimeout(activeAdvanceTimer);
+    activeAdvanceTimer = null;
+  }
+  activeNotification = null;
   isShowingNotification = false;
   const banner = getNotificationBanner();
   banner.classList.remove('show');

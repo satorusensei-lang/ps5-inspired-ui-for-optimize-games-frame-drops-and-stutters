@@ -41,6 +41,30 @@ const MMCSS_TWEAKS = [
 const APPCOMPAT_LAYERS_KEY = 'HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers';
 const FSO_APPCOMPAT_FLAG = 'DISABLEDXMAXIMIZEDWINDOWEDMODE';
 
+// HKLM scheduler / power-throttling values. These need elevation, are journaled,
+// and are restored when the boost ends. `Win32PrioritySeparation=26` gives the
+// foreground game short fixed quanta; `PowerThrottlingOff=1` stops Windows from
+// demoting game threads to EcoQoS on hybrid Intel / AMD Ryzen systems.
+const PRIORITY_CONTROL_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl';
+const POWER_THROTTLING_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling';
+const KERNEL_SCHEDULING_TWEAKS = [
+  { key: PRIORITY_CONTROL_KEY, name: 'Win32PrioritySeparation', value: 26 },
+  { key: POWER_THROTTLING_KEY, name: 'PowerThrottlingOff', value: 1 }
+];
+
+// Processor performance boost policy (0-100). When the active plan exposes it,
+// 100 lets every P-core / CCD boost to its highest allowed clock under load.
+const PERFBOOSTPOL_GUID = '45bcc044-d885-43e2-8605-ee0ec6e96b59';
+
+// Nagle-style packet coalescing adds avoidable online-game latency. Applied per
+// active IPv4 adapter (HKLM, journaled, best-effort when elevated).
+const TCPIP_INTERFACES_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces';
+const NETWORK_LATENCY_TWEAKS = [
+  { name: 'TcpAckFrequency', value: 1 },
+  { name: 'TCPNoDelay', value: 1 },
+  { name: 'TcpDelAckTicks', value: 0 }
+];
+
 // Never close critical Windows services, drivers (NVIDIA/AMD/Intel), OEM fan controllers, anti-cheat, audio, or host/IDE tools
 const PROTECTED_PROCESSES = new Set([
   'system', 'idle', 'registry', 'smss', 'csrss', 'wininit', 'services', 'lsass',
@@ -196,9 +220,13 @@ function createGameBoostManager(getUserDataDir) {
     toastsSuppressed: false,
     previousPerfBoostMode: null,
     perfBoostModeSet: false,
+    previousPerfBoostPolicy: null,
+    perfBoostPolicySet: false,
     gameDvrTweaks: [],
     gameModeExtraTweaks: [],
     mmcssTweaks: [],
+    kernelSchedulingTweaks: [],
+    networkLatencyTweaks: [],
     fsoExes: [],
     ramTrimmed: false,
     trimmedMb: 0,
@@ -219,6 +247,8 @@ function createGameBoostManager(getUserDataDir) {
   const gamePriorityExtraPids = new Set();
   const pendingFsoEntries = [];
   let mmcssWriteDenied = false;
+  let systemTweaksWriteDenied = false;
+  let networkTweaksWriteDenied = false;
 
   function getJournalPath() {
     return path.join(getUserDataDir(), 'game_boost_journal.json');
@@ -356,23 +386,31 @@ function createGameBoostManager(getUserDataDir) {
     }
 
     const isRyzen = cpuVendor === 'amd' && /ryzen|threadripper|epyc/i.test(cpuModel);
+    const isRyzenX3D = isRyzen && /x3d|3d\s*v-?cache/i.test(cpuModel);
     const isIntelHybrid = cpuVendor === 'intel' && (/core.*ultra|i[3579]-1[2-9]\d{2}|1[2-9]th gen/i.test(cpuModel) || cpus.length >= 12);
     const hasNvidia = gpuVendors.has('nvidia');
     const hasAmdGpu = gpuVendors.has('amd');
     const hasIntelGpu = gpuVendors.has('intel');
     const discreteGpuVendor = hasNvidia ? 'nvidia' : (hasAmdGpu ? 'amd' : (hasIntelGpu ? 'intel' : 'other'));
     const isHybridGpu = gpuAdapters.length >= 2 || (hasIntelGpu && (hasNvidia || hasAmdGpu)) || (hasAmdGpu && hasNvidia);
+    const hasDiscreteGpu = /nvidia|geforce|rtx|gtx|radeon\s+(?:rx|pro)|arc\s*[ab]\d|arc\(tm\)/i.test(gpuAdapters.join(' '));
+    const primaryGpuAdapter = gpuAdapters.find(a => /nvidia|geforce|rtx|gtx|radeon\s+(?:rx|pro)|arc\s*[ab]\d|arc\(tm\)/i.test(a))
+      || gpuAdapters[0]
+      || '';
 
     cachedHardwareProfile = {
       cpuVendor,
       cpuModel,
       logicalCores: cpus.length || 0,
       isRyzen,
+      isRyzenX3D,
       isIntelHybrid,
       gpuVendors: [...gpuVendors],
       gpuAdapters,
       discreteGpuVendor,
-      isHybridGpu
+      isHybridGpu,
+      hasDiscreteGpu,
+      primaryGpuAdapter
     };
     return cachedHardwareProfile;
   }
@@ -720,6 +758,13 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
       }
     }
 
+    if (state.perfBoostPolicySet && state.previousPerfBoostPolicy !== null && Number.isFinite(state.previousPerfBoostPolicy)) {
+      const targetPlan = appliedGuid || prevGuid;
+      if (targetPlan) {
+        await setCoreParkingAcIndex(targetPlan, state.previousPerfBoostPolicy, PERFBOOSTPOL_GUID).catch(() => {});
+      }
+    }
+
     if (prevGuid && prevGuid !== appliedGuid) {
       restoredPower = await setPowerSchemeGuid(prevGuid);
     }
@@ -735,6 +780,8 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     await restoreRegistryTweaks(state.gameDvrTweaks);
     await restoreRegistryTweaks(state.gameModeExtraTweaks);
     await restoreRegistryTweaks(state.mmcssTweaks);
+    await restoreRegistryTweaks(state.kernelSchedulingTweaks);
+    await restoreRegistryTweaks(state.networkLatencyTweaks);
     await restoreRegistryTweaks(state.fsoExes);
 
     const normalVal = os.constants?.priority?.PRIORITY_NORMAL ?? 0;
@@ -869,9 +916,22 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     const configured = [];
     for (const fullExe of validPaths) {
       try {
+        const existing = await queryRegString(regPath, fullExe);
+        const tokens = (existing.found ? existing.value : '')
+          .split(';')
+          .map(t => t.trim())
+          .filter(Boolean);
+        if (tokens.some(t => /^GpuPreference=2$/i.test(t))) {
+          knownGpuConfiguredExes.add(fullExe);
+          continue;
+        }
+        // Keep unrelated per-exe DirectX tokens (e.g. SwapEffectUpgradeEnable)
+        // and only replace the GPU preference itself.
+        const preserved = tokens.filter(t => !/^GpuPreference=/i.test(t));
+        const nextValue = ['GpuPreference=2', ...preserved].join(';') + ';';
         await execFileAsync(
           'reg.exe',
-          ['add', regPath, '/v', fullExe, '/t', 'REG_SZ', '/d', 'GpuPreference=2;', '/f'],
+          ['add', regPath, '/v', fullExe, '/t', 'REG_SZ', '/d', nextValue, '/f'],
           { windowsHide: true, timeout: 2000 }
         );
         knownGpuConfiguredExes.add(fullExe);
@@ -940,6 +1000,79 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
         // HKLM writes need elevation; don't retry every launch on a non-elevated app.
         mmcssWriteDenied = true;
         break;
+      }
+    }
+    return applied;
+  }
+
+  /**
+   * Applies reversible system scheduler / power-throttling values. HKLM writes
+   * require elevation; a standard-user MYRAA skips them cleanly (and remembers
+   * the denial so subsequent launches don't retry).
+   */
+  async function applyKernelSchedulingTweaks() {
+    if (process.platform !== 'win32' || systemTweaksWriteDenied) return [];
+    const applied = [];
+    for (const tweak of KERNEL_SCHEDULING_TWEAKS) {
+      const prev = await queryRegDword(tweak.key, tweak.name);
+      if (prev === tweak.value) continue;
+      const ok = await setRegDword(tweak.key, tweak.name, tweak.value);
+      if (ok) {
+        applied.push({ key: tweak.key, name: tweak.name, type: 'dword', value: tweak.value, prev });
+      } else {
+        systemTweaksWriteDenied = true;
+        break;
+      }
+    }
+    return applied;
+  }
+
+  /**
+   * Disables Nagle-style packet coalescing on every active IPv4 adapter while the
+   * boost is active. Each value is journaled and restored on exit. Best-effort:
+   * HKLM writes are skipped when MYRAA is not elevated.
+   */
+  async function applyNetworkLatencyTweaks() {
+    if (process.platform !== 'win32' || networkTweaksWriteDenied) return [];
+    let interfaceKeys = [];
+    try {
+      const { stdout } = await execFileAsync('reg.exe', ['query', TCPIP_INTERFACES_KEY], {
+        windowsHide: true,
+        timeout: 2500
+      });
+      interfaceKeys = String(stdout || '')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => /\\Interfaces\\\{[0-9a-f-]{36}\}$/i.test(line));
+    } catch (e) {
+      return [];
+    }
+    if (interfaceKeys.length === 0) return [];
+
+    const applied = [];
+    for (const key of interfaceKeys) {
+      let hasAssignedIpv4 = false;
+      try {
+        const { stdout } = await execFileAsync('reg.exe', ['query', key], { windowsHide: true, timeout: 2000 });
+        const ipLine = String(stdout || '')
+          .split(/\r?\n/)
+          .find(line => /^\s*(?:DhcpIPAddress|IPAddress)\s+REG_/i.test(line));
+        const ipMatch = ipLine && ipLine.match(/(?:\d{1,3}\.){3}\d{1,3}/);
+        const ip = ipMatch ? ipMatch[0] : '';
+        hasAssignedIpv4 = Boolean(ip) && !/^(?:0\.0\.0\.0|127\.)/.test(ip);
+      } catch (e) {}
+      if (!hasAssignedIpv4) continue;
+
+      for (const tweak of NETWORK_LATENCY_TWEAKS) {
+        const prev = await queryRegDword(key, tweak.name);
+        if (prev === tweak.value) continue;
+        const ok = await setRegDword(key, tweak.name, tweak.value);
+        if (ok) {
+          applied.push({ key, name: tweak.name, type: 'dword', value: tweak.value, prev });
+        } else {
+          networkTweaksWriteDenied = true;
+          return applied;
+        }
       }
     }
     return applied;
@@ -1152,9 +1285,13 @@ public static class MyraaProcBoost {
       gpuConfiguredExes: [],
       previousPerfBoostMode: null,
       perfBoostModeSet: false,
+      previousPerfBoostPolicy: null,
+      perfBoostPolicySet: false,
       gameDvrTweaks: [],
       gameModeExtraTweaks: [],
       mmcssTweaks: [],
+      kernelSchedulingTweaks: [],
+      networkLatencyTweaks: [],
       fsoExes: [],
       ramTrimmed: false,
       trimmedMb: 0,
@@ -1230,6 +1367,17 @@ public static class MyraaProcBoost {
               result.perfBoostModeSet = true;
             }
           }
+
+          // Processor performance boost policy → 100 when this plan/driver exposes it
+          // (Intel Speed Shift / AMD CPPC preferred-core boost ceiling).
+          const prevBoostPolicy = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, PERFBOOSTPOL_GUID);
+          if (prevBoostPolicy !== null && prevBoostPolicy < 100) {
+            const policySet = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 100, PERFBOOSTPOL_GUID);
+            if (policySet) {
+              result.previousPerfBoostPolicy = prevBoostPolicy;
+              result.perfBoostPolicySet = true;
+            }
+          }
         }
       })());
     }
@@ -1280,6 +1428,12 @@ public static class MyraaProcBoost {
       })());
       fastTasks.push((async () => {
         result.mmcssTweaks = await applyMmcssTweaks();
+      })());
+      fastTasks.push((async () => {
+        result.kernelSchedulingTweaks = await applyKernelSchedulingTweaks();
+      })());
+      fastTasks.push((async () => {
+        result.networkLatencyTweaks = await applyNetworkLatencyTweaks();
       })());
     }
 
@@ -1421,6 +1575,8 @@ public static class MyraaProcBoost {
         coreParking1Disabled: result.coreParking1Disabled,
         previousPerfBoostMode: result.previousPerfBoostMode,
         perfBoostModeSet: result.perfBoostModeSet,
+        previousPerfBoostPolicy: result.previousPerfBoostPolicy,
+        perfBoostPolicySet: result.perfBoostPolicySet,
         previousAutoGameMode: result.previousAutoGameMode,
         gameModeForced: result.gameModeForced,
         previousOverlayGuid: result.previousOverlayGuid,
@@ -1430,6 +1586,8 @@ public static class MyraaProcBoost {
         gameDvrTweaks: result.gameDvrTweaks,
         gameModeExtraTweaks: result.gameModeExtraTweaks,
         mmcssTweaks: result.mmcssTweaks,
+        kernelSchedulingTweaks: result.kernelSchedulingTweaks,
+        networkLatencyTweaks: result.networkLatencyTweaks,
         fsoExes: result.fsoExes,
         ramTrimmed: result.ramTrimmed,
         trimmedMb: result.trimmedMb,
@@ -1555,6 +1713,10 @@ public static class MyraaProcBoost {
         ? activeBoostState.previousPerfBoostMode
         : (journal?.perfBoostModeSet ? journal?.previousPerfBoostMode : null),
       perfBoostModeSet: Boolean(activeBoostState.perfBoostModeSet ?? journal?.perfBoostModeSet),
+      previousPerfBoostPolicy: activeBoostState.perfBoostPolicySet
+        ? activeBoostState.previousPerfBoostPolicy
+        : (journal?.perfBoostPolicySet ? journal?.previousPerfBoostPolicy : null),
+      perfBoostPolicySet: Boolean(activeBoostState.perfBoostPolicySet ?? journal?.perfBoostPolicySet),
       previousAutoGameMode: activeBoostState.gameModeForced
         ? activeBoostState.previousAutoGameMode
         : journal?.previousAutoGameMode,
@@ -1568,6 +1730,12 @@ public static class MyraaProcBoost {
       gameDvrTweaks: activeBoostState.gameDvrTweaks?.length ? activeBoostState.gameDvrTweaks : (journal?.gameDvrTweaks || []),
       gameModeExtraTweaks: activeBoostState.gameModeExtraTweaks?.length ? activeBoostState.gameModeExtraTweaks : (journal?.gameModeExtraTweaks || []),
       mmcssTweaks: activeBoostState.mmcssTweaks?.length ? activeBoostState.mmcssTweaks : (journal?.mmcssTweaks || []),
+      kernelSchedulingTweaks: activeBoostState.kernelSchedulingTweaks?.length
+        ? activeBoostState.kernelSchedulingTweaks
+        : (journal?.kernelSchedulingTweaks || []),
+      networkLatencyTweaks: activeBoostState.networkLatencyTweaks?.length
+        ? activeBoostState.networkLatencyTweaks
+        : (journal?.networkLatencyTweaks || []),
       fsoExes: activeBoostState.fsoExes?.length ? activeBoostState.fsoExes : (journal?.fsoExes || []),
       prioritizedPids: activeBoostState.prioritizedPids || [],
       throttledHelperPids: activeBoostState.throttledHelperPids || []
@@ -1605,6 +1773,8 @@ public static class MyraaProcBoost {
       coreParking1Disabled: false,
       previousPerfBoostMode: null,
       perfBoostModeSet: false,
+      previousPerfBoostPolicy: null,
+      perfBoostPolicySet: false,
       previousAutoGameMode: undefined,
       gameModeForced: false,
       previousOverlayGuid: '',
@@ -1614,6 +1784,8 @@ public static class MyraaProcBoost {
       gameDvrTweaks: [],
       gameModeExtraTweaks: [],
       mmcssTweaks: [],
+      kernelSchedulingTweaks: [],
+      networkLatencyTweaks: [],
       fsoExes: [],
       ramTrimmed: false,
       trimmedMb: 0,

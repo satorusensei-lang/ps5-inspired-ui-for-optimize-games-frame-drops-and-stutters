@@ -11,6 +11,11 @@ let pollIntervalTimer = null;
 let isInitialized = false;
 const missingDownloadSince = new Map();
 const MISSING_DOWNLOAD_GRACE_MS = 4000;
+// A just-pressed Pause/Resume must stay authoritative for a few seconds while
+// Steam's CDP Overview catches up, otherwise a stale "Downloading" snapshot can
+// immediately undo the click.
+const localStatusOverrides = new Map();
+const LOCAL_STATUS_OVERRIDE_MS = 8000;
 let lastAppliedSnapshotTimestamp = 0;
 
 export function isSteamSnapshotNewer(snapshotTimestamp, lastAppliedTimestamp) {
@@ -88,7 +93,7 @@ export function normalizeDownloadState(item) {
     ? normalizePercent((bytesDownloaded / bytesTotal) * 100)
     : (hasByteFields ? null : rawDlPct);
 
-  return {
+  const normalized = {
     ...item,
     appId: String(item.appId || item.appid || ''),
     downloadPercent: resolvedDownloadPercent,
@@ -99,6 +104,15 @@ export function normalizeDownloadState(item) {
     downloadRateMbps: typeof item.downloadRateMbps === 'number' && Number.isFinite(item.downloadRateMbps) ? Math.max(0, item.downloadRateMbps) : 0,
     diskRateMbps: typeof item.diskRateMbps === 'number' && Number.isFinite(item.diskRateMbps) ? Math.max(0, item.diskRateMbps) : 0
   };
+
+  // A paused download must never be presented as "Syncing with Steam".
+  if (normalized.status === 'Paused') {
+    normalized.syncStatus = 'live';
+    normalized.downloadRateMbps = 0;
+    normalized.diskRateMbps = 0;
+  }
+
+  return normalized;
 }
 
 // Steam can briefly omit an app from its overview while it moves between
@@ -124,7 +138,8 @@ export function retainTransientlyMissingDownloads(previous, incoming, missingSin
     if (now - missingSince.get(appId) <= graceMs) {
       merged[appId] = {
         ...previousState,
-        syncStatus: 'syncing',
+        // "Paused" is a definitive Steam state; never mask it with a syncing label.
+        syncStatus: previousState.status === 'Paused' ? 'live' : 'syncing',
         downloadRateMbps: 0,
         diskRateMbps: 0
       };
@@ -134,7 +149,75 @@ export function retainTransientlyMissingDownloads(previous, incoming, missingSin
   return merged;
 }
 
+/**
+ * Preserves the last confirmed byte counters when Steam sends a blank snapshot
+ * (common right after a pause/resume transition) and makes paused state final.
+ */
+export function mergeDownloadProgress(previous, incoming) {
+  const merged = {};
+  const progressKeys = ['bytesDownloaded', 'bytesTotal', 'downloadPercent', 'installPercent', 'percent'];
+
+  for (const [appId, state] of Object.entries(incoming || {})) {
+    const prevState = previous?.[appId];
+    if (!prevState) {
+      merged[appId] = state;
+      continue;
+    }
+
+    const next = { ...prevState, ...state };
+    for (const key of progressKeys) {
+      const value = next[key];
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+        if (prevState[key] !== null && prevState[key] !== undefined) next[key] = prevState[key];
+      }
+    }
+
+    if (next.status === 'Paused') {
+      next.downloadRateMbps = 0;
+      next.diskRateMbps = 0;
+      next.syncStatus = 'live';
+    } else if (next.syncStatus === 'syncing' && prevState.bytesTotal && !next.bytesTotal) {
+      next.syncStatus = 'live';
+    }
+
+    merged[appId] = next;
+  }
+
+  return merged;
+}
+
 const completedNotifiedSet = new Set();
+
+/**
+ * Re-asserts a recent local Pause/Resume click over a stale Steam snapshot for a
+ * short window. Completion always wins; once Steam agrees the override is dropped.
+ */
+function applyLocalStatusOverrides(normalized, now = Date.now()) {
+  for (const [appId, override] of [...localStatusOverrides.entries()]) {
+    if (!override || now >= override.until) {
+      localStatusOverrides.delete(appId);
+      continue;
+    }
+    const state = normalized[appId];
+    if (!state) continue;
+    if (state.status === override.status) {
+      localStatusOverrides.delete(appId);
+      continue;
+    }
+    if (state.isFullyInstalled || state.status === 'Complete') {
+      localStatusOverrides.delete(appId);
+      continue;
+    }
+    if (!['Downloading', 'Updating', 'Paused'].includes(state.status)) continue;
+    normalized[appId] = {
+      ...state,
+      status: override.status,
+      syncStatus: 'live',
+      downloadRateMbps: 0,
+      diskRateMbps: 0
+    };
+  }
+}
 
 function handleDownloadsUpdate(newDownloads) {
   if (!newDownloads || typeof newDownloads !== 'object') return;
@@ -159,9 +242,11 @@ function handleDownloadsUpdate(newDownloads) {
   }
 
   previousDownloadsMap = { ...downloadsMap };
+  applyLocalStatusOverrides(normalized);
+  const mergedNormalized = mergeDownloadProgress(previousDownloadsMap, normalized);
   downloadsMap = retainTransientlyMissingDownloads(
     previousDownloadsMap,
-    normalized,
+    mergedNormalized,
     missingDownloadSince
   );
 
@@ -364,6 +449,42 @@ export function initSteamDownloadService() {
   });
 }
 
+/**
+ * Applies an immediate local paused/resumed state so the dashboard does not wait
+ * for Steam's slow CDP round-trip (which previously surfaced as "Syncing with
+ * Steam"). The next authoritative snapshot still overrides this state.
+ */
+export function applyLocalSteamDownloadState(appId, status) {
+  const aidStr = String(appId || '').trim();
+  if (!/^\d+$/.test(aidStr)) return null;
+
+  const nextStatus = String(status || '').toLowerCase().startsWith('paus') ? 'Paused' : 'Downloading';
+  const prev = downloadsMap[aidStr] || { appId: aidStr };
+  const next = {
+    ...prev,
+    appId: aidStr,
+    status: nextStatus,
+    syncStatus: 'live',
+    downloadRateMbps: 0,
+    diskRateMbps: 0,
+    syncedAt: Date.now()
+  };
+
+  previousDownloadsMap = { ...downloadsMap };
+  downloadsMap = { ...downloadsMap, [aidStr]: next };
+  localStatusOverrides.set(aidStr, {
+    status: nextStatus,
+    until: Date.now() + LOCAL_STATUS_OVERRIDE_MS
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ps5-steam-download-update', {
+      detail: { downloads: downloadsMap, previous: previousDownloadsMap }
+    }));
+  }
+  return next;
+}
+
 export async function resumeSteamDownload(appId) {
   if (!appId) return { success: false, error: 'No AppID specified.' };
   const aidStr = String(appId).trim();
@@ -374,6 +495,7 @@ export async function resumeSteamDownload(appId) {
     try {
       const res = await window.electronAPI.resumeSteamDownload(aidStr);
       if (res?.success) {
+        applyLocalSteamDownloadState(aidStr, 'Downloading');
         const fresh = await fetchSteamDownloads();
         handleDownloadsUpdate(fresh);
         return { success: true };
@@ -390,6 +512,7 @@ export async function resumeSteamDownload(appId) {
       const res = await fetch(`/api/steam/resume?appId=${encodeURIComponent(aidStr)}`);
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success) {
+        applyLocalSteamDownloadState(aidStr, 'Downloading');
         const fresh = await fetchSteamDownloads();
         handleDownloadsUpdate(fresh);
         return { success: true };
@@ -413,6 +536,7 @@ export async function pauseSteamDownload(appId) {
     try {
       const res = await window.electronAPI.pauseSteamDownload(aidStr);
       if (res?.success) {
+        applyLocalSteamDownloadState(aidStr, 'Paused');
         const fresh = await fetchSteamDownloads();
         handleDownloadsUpdate(fresh);
         return { success: true };
@@ -428,6 +552,7 @@ export async function pauseSteamDownload(appId) {
     const res = await fetch(`/api/steam/pause?appId=${encodeURIComponent(aidStr)}`);
     const data = await res.json().catch(() => null);
     if (res.ok && data?.success) {
+      applyLocalSteamDownloadState(aidStr, 'Paused');
       const fresh = await fetchSteamDownloads();
       handleDownloadsUpdate(fresh);
       return { success: true };

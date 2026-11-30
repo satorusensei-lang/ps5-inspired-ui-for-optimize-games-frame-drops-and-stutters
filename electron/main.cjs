@@ -7,6 +7,7 @@ const util = require('util');
 const { pathToFileURL } = require('url');
 const { readXboxAccountGames, stripXboxPlatformSuffix, mergeXboxMetadataIntoRecord } = require('./xbox-sync.cjs');
 const { createGameBoostManager } = require('./game-boost.cjs');
+const { reconcileSteamSnapshot } = require('./steam-download-sync.cjs');
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -4157,6 +4158,10 @@ let lastSteamSyncDiagnosticAt = 0;
 let lastSteamCdpDiagnosticAt = 0;
 let lastEnrichmentErrorLogAt = 0;
 
+// Last confirmed per-app Steam counters. Used to keep a paused/downloading card
+// readable instead of flipping it to an indefinite "Syncing with Steam" state.
+const lastSteamDownloadProgress = new Map();
+
 function logSteamCdpDiagnostic(message) {
   const now = Date.now();
   if (now - lastSteamCdpDiagnosticAt < 5000) return;
@@ -4497,6 +4502,13 @@ async function getEnrichedSteamDownloads() {
           syncStatus: 'syncing'
         };
       }
+      // A paused item stays "Paused" (with its last known counters) even when
+      // the live Steam Overview is temporarily unavailable.
+      reconcileSteamSnapshot(states, lastSteamDownloadProgress, {
+        timestamp: snapshotTimestamp,
+        source: 'steam-unavailable',
+        unavailable: true
+      });
       return withSnapshotTimestamp(states);
     }
     if (live) {
@@ -4634,6 +4646,12 @@ async function getEnrichedSteamDownloads() {
       };
     }
   }
+  // Never let a paused download fall through as "Syncing with Steam", and keep
+  // the last confirmed counters visible while Steam's Overview catches up.
+  reconcileSteamSnapshot(states, lastSteamDownloadProgress, {
+    timestamp: snapshotTimestamp,
+    source: 'steam-snapshot'
+  });
   return withSnapshotTimestamp(states);
 }
 
