@@ -21,7 +21,8 @@ function escapeHtml(str) {
 
 export const PS5GameCard = {
   /**
-   * Returns canonical platform badge text (STEAM, XBOX, EPIC, RIOT, EA, GOG, PC)
+   * Returns canonical compact platform badge text used on tiles/library cards
+   * (STEAM, XBOX, EPIC, RIOT, UBI, EA, GOG, PS5, PC).
    */
   getPlatformBadge(item, currentTab = 'games') {
     if (!item) return 'PC';
@@ -49,6 +50,20 @@ export const PS5GameCard = {
     if (idStr.startsWith('ps-')) return 'PS5';
     if (idStr.startsWith('pc_steam_') || item.appId) return 'STEAM';
     return 'PC';
+  },
+
+  /**
+   * Returns the full platform label used by the selected-game info row
+   * (STEAM, XBOX, EPIC GAMES, UBISOFT, RIOT GAMES, EA, GOG, PS5, PC).
+   */
+  getPlatformLabel(item, currentTab = 'games') {
+    const short = this.getPlatformBadge(item, currentTab);
+    const fullMap = {
+      EPIC: 'EPIC GAMES',
+      RIOT: 'RIOT GAMES',
+      UBI: 'UBISOFT'
+    };
+    return fullMap[short] || short;
   },
 
   /**
@@ -169,9 +184,10 @@ export const PS5GameCard = {
     const resolvedIcon = resolveAssetUrl(item.tileIcon, item.appId, 'tile');
     const isDownloadingTile = Boolean(dlState);
     const dlTilePct = dlState && dlState.downloadPercent !== undefined ? Math.round(dlState.downloadPercent) : null;
+    const platformBadgeText = this.getPlatformBadge(item, currentTab);
     const badgeLabel = dlState
       ? (dlTilePct !== null ? `${dlTilePct}%` : dlState.status)
-      : this.getPlatformBadge(item, currentTab);
+      : platformBadgeText;
     const isReadyToDownload = !item.installed && item.appId && !isDownloadingTile;
 
     return `
@@ -179,13 +195,15 @@ export const PS5GameCard = {
       <div class="ps5-tile ${isActive ? 'active' : ''} ${item.installed ? 'installed' : 'cloud'} ${isDownloadingTile ? 'tile-downloading ' + dlState.status.toLowerCase() : ''}" data-index="${idx}" data-game-id="${item.id}" draggable="${!item.isExplore && !item.isStore && !item.isLibrary}" tabindex="0">
         <div class="ps5-tile-inner">
           ${isDownloadingTile ? `
-            <div class="ps5-tile-platform-badge dl-badge">
+            <div class="ps5-tile-platform-badge dl-badge shown">
               <span class="ps5-tile-cloud-wrap">
                 <svg class="ps5-dl-cloud-svg ${dlState?.status === 'Downloading' ? 'animating' : ''}" viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
               </span>
               <span class="ps5-badge-text ps5-badge-dl-text">${escapeHtml(badgeLabel)}</span>
             </div>
-          ` : ''}
+          ` : `
+            ${platformBadgeText === 'STEAM' ? '' : `<div class="ps5-tile-platform-badge shown">${escapeHtml(platformBadgeText)}</div>`}
+          `}
           ${resolvedIcon ? `
             <img class="ps5-tile-img" src="${resolvedIcon}" alt="${escapeHtml(item.title)}" loading="eager" decoding="async" onerror="if (!this.dataset.cdnTried && '${item.appId || ''}') { this.dataset.cdnTried='1'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/library_600x900_2x.jpg'; } else if (this.dataset.cdnTried==='1' && '${item.appId || ''}') { this.dataset.cdnTried='2'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/header.jpg'; } else { this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex'; }" />
           ` : ''}
@@ -223,7 +241,7 @@ export const PS5GameCard = {
           <div class="lib-card-fallback" style="${resolvedIcon ? 'display: none;' : 'display: flex;'}">
             <span>${escapeHtml(item.title)}</span>
           </div>
-          <span class="lib-card-store-pill" style="border-left: 3px solid ${badgeColor};">${escapeHtml(badgeText)}</span>
+          ${badgeText !== 'STEAM' ? `<span class="lib-card-store-pill" style="border-left: 3px solid ${badgeColor};">${escapeHtml(badgeText)}</span>` : ''}
           ${item.installed ? '<span class="lib-card-installed-badge"><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/></svg> Installed</span>' : ''}
         </div>
         <div class="lib-card-info">

@@ -13,6 +13,8 @@ import { isRunning } from './game-launcher.js';
 let isOpen = false;
 let isMicMuted = false;
 let isPlayingMusic = true;
+let ccClickOutsideHandler = null;
+let ccKeydownHandler = null;
 
 export function initControlCenter() {
   const triggerBtn = document.getElementById('ps5-btn-trigger');
@@ -24,11 +26,13 @@ export function initControlCenter() {
 
   // Bottom Dock Actions
   document.getElementById('cc-dock-home')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     closeControlCenter();
     window.dispatchEvent(new CustomEvent('ps5-return-home'));
   });
 
   document.getElementById('cc-dock-library')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     closeControlCenter();
     if (window.ps5OpenLibrary) {
       window.ps5OpenLibrary('all');
@@ -38,29 +42,38 @@ export function initControlCenter() {
   });
 
   document.getElementById('cc-dock-switcher')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     openOverlay('ps5-switcher-modal');
   });
 
   document.getElementById('cc-dock-notifications')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     openOverlay('ps5-notifications-modal');
   });
 
   document.getElementById('cc-dock-downloads')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     closeControlCenter();
     openOverlay('ps5-notifications-modal');
   });
 
   document.getElementById('cc-dock-gamebase')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     openOverlay('ps5-gamebase-modal');
   });
 
   document.getElementById('cc-dock-music')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     toggleMusicPlayState();
   });
 
-  document.getElementById('cc-dock-mic')?.addEventListener('click', toggleMicMute);
+  document.getElementById('cc-dock-mic')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
+    toggleMicMute();
+  });
 
   document.getElementById('cc-dock-accessories')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     window.dispatchEvent(new CustomEvent('ps5-show-notification', {
       detail: {
         title: "🎮 DualSense Wireless Controller",
@@ -70,38 +83,116 @@ export function initControlCenter() {
   });
 
   document.getElementById('cc-dock-profile')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     closeControlCenter();
     openOverlay('ps5-profile-modal');
   });
 
   document.getElementById('cc-dock-boot-themes')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     closeControlCenter();
     openOverlay('ps5-boot-themes-modal');
   });
 
   document.getElementById('cc-dock-power')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     openOverlay('ps5-power-modal');
   });
 
   // Top Card Actions in Control Center
   document.getElementById('cc-card-resume-btn')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     closeControlCenter();
     window.dispatchEvent(new CustomEvent('ps5-request-launch'));
   });
 
   document.getElementById('cc-card-close-btn')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     closeControlCenter();
     window.dispatchEvent(new CustomEvent('ps5-request-close-game'));
   });
 
   document.getElementById('cc-card-party-btn')?.addEventListener('click', () => {
+    ps5Audio.playSelectChime();
     openOverlay('ps5-gamebase-modal');
   });
 
   document.getElementById('cc-card-music-toggle')?.addEventListener('click', (e) => {
     e.stopPropagation();
+    ps5Audio.playSelectChime();
     toggleMusicPlayState();
   });
+
+  // Keyboard navigation for Control Center
+  ccKeydownHandler = (e) => {
+    if (!isOpen) return;
+
+    const focusableSelectors = [
+      '#cc-dock-home',
+      '#cc-dock-library',
+      '#cc-dock-switcher',
+      '#cc-dock-notifications',
+      '#cc-dock-downloads',
+      '#cc-dock-gamebase',
+      '#cc-dock-music',
+      '#cc-dock-mic',
+      '#cc-dock-accessories',
+      '#cc-dock-profile',
+      '#cc-dock-boot-themes',
+      '#cc-dock-power',
+      '#cc-card-resume-btn',
+      '#cc-card-close-btn',
+      '#cc-card-party-btn',
+      '#cc-card-music-toggle'
+    ];
+
+    const focusableElements = focusableSelectors
+      .map(sel => document.querySelector(sel))
+      .filter(el => el && !el.hidden && el.offsetParent !== null);
+
+    const currentIndex = focusableElements.findIndex(el => el === document.activeElement);
+
+    switch (e.code) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        if (currentIndex > 0) {
+          focusableElements[currentIndex - 1]?.focus();
+          ps5Audio.playNavTick();
+        }
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        if (currentIndex < focusableElements.length - 1) {
+          focusableElements[currentIndex + 1]?.focus();
+          ps5Audio.playNavTick();
+        }
+        break;
+      case 'ArrowUp':
+      case 'ArrowDown':
+        e.preventDefault();
+        // Navigate between dock and cards
+        if (currentIndex >= 0 && currentIndex < 12) {
+          // In dock, go to cards
+          document.getElementById('cc-card-resume-btn')?.focus();
+          ps5Audio.playNavTick();
+        } else {
+          // In cards, go to dock home
+          document.getElementById('cc-dock-home')?.focus();
+          ps5Audio.playNavTick();
+        }
+        break;
+      case 'Escape':
+        e.preventDefault();
+        closeControlCenter();
+        break;
+      case 'Enter':
+      case 'Space':
+        // Let the button's click handler fire naturally
+        break;
+    }
+  };
+
+  document.addEventListener('keydown', ccKeydownHandler);
 }
 
 export function isControlCenterOpen() {
@@ -116,6 +207,21 @@ export function openControlCenter() {
   ccBar?.classList.add('open');
   updateControlCenterCards();
 
+  // Attach click-outside handler
+  if (!ccClickOutsideHandler) {
+    ccClickOutsideHandler = (e) => {
+      const ccBar = document.getElementById('ps5-control-center');
+      const triggerBtn = document.getElementById('ps5-btn-trigger');
+      if (ccBar && !ccBar.contains(e.target) && triggerBtn && !triggerBtn.contains(e.target)) {
+        closeControlCenter();
+      }
+    };
+    // Use setTimeout to avoid immediate close on the same click that opened it
+    setTimeout(() => {
+      document.addEventListener('click', ccClickOutsideHandler);
+    }, 0);
+  }
+
   // Focus home icon by default
   document.getElementById('cc-dock-home')?.focus();
 }
@@ -129,6 +235,11 @@ export function closeControlCenter() {
   ps5Audio.playBackCancel();
   const ccBar = document.getElementById('ps5-control-center');
   ccBar?.classList.remove('open');
+
+  // Remove click-outside handler
+  if (ccClickOutsideHandler) {
+    document.removeEventListener('click', ccClickOutsideHandler);
+  }
 
   setTimeout(() => {
     document.querySelector('.ps5-tile.active')?.focus({ preventScroll: true });
@@ -213,5 +324,17 @@ function toggleMusicPlayState() {
     icon.innerHTML = isPlayingMusic
       ? `<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>`
       : `<polygon points="5 3 19 12 5 21 5 3"/>`;
+  }
+}
+
+// Cleanup function for proper disposal
+export function destroyControlCenter() {
+  if (ccClickOutsideHandler) {
+    document.removeEventListener('click', ccClickOutsideHandler);
+    ccClickOutsideHandler = null;
+  }
+  if (ccKeydownHandler) {
+    document.removeEventListener('keydown', ccKeydownHandler);
+    ccKeydownHandler = null;
   }
 }

@@ -24,11 +24,11 @@ import {
 
 import { isRunning, exitGame } from './game-launcher.js';
 import { isControlCenterOpen, toggleControlCenter, closeControlCenter } from './control-center.js';
-import { hasActiveOverlay, closeActiveOverlay, openOverlay, getActiveOverlayId } from './overlays.js';
+import { hasActiveOverlay, closeActiveOverlay, openOverlay, getActiveOverlayId, showPS5Notification, triggerTrophyNotification } from './overlays.js';
 import { ps5Audio } from '../audio/ps5-audio.js';
 import { isMediaAppOpen, closeMediaApp } from './media-launcher.js';
 import { isRestModeActive, exitRestMode, isBootScreenActive, skipBootScreen } from './boot-screen.js';
-import { isSettingsSubmenuActive, goBackSettings, getNotificationSettings } from './settings-manager.js';
+import { isSettingsSubmenuActive, goBackSettings } from './settings-manager.js';
 
 let gamepadPollInterval = null;
 let lastButtonStates = {};
@@ -974,146 +974,6 @@ function highlightGamepadHUD(buttons) {
       }
     }
   }
-}
-
-function getNotificationIconSvg(title = '', subtitle = '') {
-  const combined = (title + ' ' + subtitle).toLowerCase();
-  if (combined.includes('trophy') || combined.includes('platinum') || combined.includes('gold')) {
-    return `
-      <div class="ps5-toast-icon-wrap toast-icon-gold">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-          <path d="M19 4h-2V3a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1H5a3 3 0 0 0-3 3v2a5 5 0 0 0 4.54 4.97A6 6 0 0 0 11 17.91V20H9a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2h-2v-2.09a6 6 0 0 0 4.46-3.94A5 5 0 0 0 22 9V7a3 3 0 0 0-3-3zM4 9V7a1 1 0 0 1 1-1h2v4.82A3 3 0 0 1 4 9zm16 0a3 3 0 0 1-3 1.82V6h2a1 1 0 0 1 1 1z"/>
-        </svg>
-      </div>`;
-  }
-  if (combined.includes('download') || combined.includes('update') || combined.includes('install')) {
-    return `
-      <div class="ps5-toast-icon-wrap toast-icon-cyan">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-      </div>`;
-  }
-  if (combined.includes('audio') || combined.includes('mute') || combined.includes('sound')) {
-    return `
-      <div class="ps5-toast-icon-wrap toast-icon-purple">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>
-        </svg>
-      </div>`;
-  }
-  if (combined.includes('party') || combined.includes('friend') || combined.includes('voice') || combined.includes('game base')) {
-    return `
-      <div class="ps5-toast-icon-wrap toast-icon-purple">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-        </svg>
-      </div>`;
-  }
-  return `
-    <div class="ps5-toast-icon-wrap toast-icon-blue">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="6" width="20" height="12" rx="3"/>
-        <line x1="6" y1="12" x2="10" y2="12"/>
-        <line x1="8" y1="10" x2="8" y2="14"/>
-        <circle cx="15" cy="11" r="1"/>
-        <circle cx="17" cy="13" r="1"/>
-      </svg>
-    </div>`;
-}
-
-function showPS5Notification(title, subtitle) {
-  let settings = { allowPopups: true, showPreview: true, playSound: true, displayTime: 'Standard (5s)' };
-  try {
-    if (typeof getNotificationSettings === 'function') {
-      settings = getNotificationSettings();
-    }
-  } catch (e) {}
-
-  if (settings.allowPopups === false) {
-    return; // User disabled pop-up notifications
-  }
-
-  const lowerTitle = (title || '').toLowerCase();
-  const lowerSub = (subtitle || '').toLowerCase();
-
-  if (settings.doNotDisturb && !lowerTitle.includes('do not disturb')) {
-    return; // Do Not Disturb is active
-  }
-
-  if ((lowerTitle.includes('trophy') || (title && title.includes('🏆'))) && settings.trophiesNotify === false) {
-    return;
-  }
-  if (lowerTitle.includes('download') && settings.downloadsNotify === false) {
-    return;
-  }
-  if ((lowerTitle.includes('friend') || lowerSub.includes('online')) && settings.whenFriendsOnline === false) {
-    return;
-  }
-  if ((lowerTitle.includes('message') || lowerTitle.includes('party')) && settings.messagesNotify === false) {
-    return;
-  }
-  if (lowerTitle.includes('invite') && settings.gameInvitesNotify === false) {
-    return;
-  }
-
-  let toast = document.getElementById('ps5-notification-banner');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'ps5-notification-banner';
-    toast.className = 'ps5-notification-banner';
-    document.body.appendChild(toast);
-  }
-
-  const cleanTitle = (title || '').replace(/^[\p{Emoji}\s]+/u, '').trim() || title;
-  const iconMarkup = getNotificationIconSvg(title, subtitle);
-
-  const displaySubtitle = settings.showPreview === false 
-    ? 'Notification details hidden' 
-    : (subtitle || '');
-
-  toast.innerHTML = `
-    <div class="ps5-toast-inner">
-      ${iconMarkup}
-      <div class="ps5-toast-text">
-        <div class="ps5-toast-title">${cleanTitle}</div>
-        <div class="ps5-toast-subtitle">${displaySubtitle}</div>
-      </div>
-      <div class="ps5-toast-prompt">
-        <span class="ps5-glyph glyph-ps">PS</span>
-      </div>
-    </div>
-  `;
-
-  if (settings.playSound) {
-    try {
-      if (title && (title.includes('🏆') || title.toLowerCase().includes('trophy'))) {
-        ps5Audio.playTrophyChime?.() || ps5Audio.playSelectChime();
-      } else {
-        ps5Audio.playNotificationChime?.() || ps5Audio.playSelectChime();
-      }
-    } catch (e) {}
-  }
-
-  // Calculate banner duration from displayTime setting
-  let durationMs = 5000;
-  if (settings.displayTime) {
-    if (settings.displayTime.includes('3s') || settings.displayTime.toLowerCase().includes('short')) {
-      durationMs = 3000;
-    } else if (settings.displayTime.includes('8s') || settings.displayTime.toLowerCase().includes('long')) {
-      durationMs = 8000;
-    }
-  }
-
-  toast.classList.add('show');
-  if (window._ps5ToastTimeout) clearTimeout(window._ps5ToastTimeout);
-  window._ps5ToastTimeout = setTimeout(() => {
-    toast.classList.remove('show');
-  }, durationMs);
 }
 
 function setupVirtualGamepadButtons() {

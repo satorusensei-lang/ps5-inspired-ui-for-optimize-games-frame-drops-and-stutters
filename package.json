@@ -1,8 +1,15 @@
 {
   "name": "myraa",
-  "version": "1.0.1",
+  "version": "1.0.2",
+  "productName": "MYRAA",
   "description": "MYRAA PlayStation 5 Desktop Experience & Multi-Store Game Launcher",
-  "author": "MYRAA",
+  "author": "MYRAA Contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters.git"
+  },
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -13,24 +20,27 @@
     "desktop": "cross-env NODE_ENV=development concurrently -k -s first \"npm run dev\" \"electron .\"",
     "desktop:app": "electron .",
     "build:desktop": "vite build && electron .",
-    "dist:win": "vite build && electron-builder --win nsis",
+    "dist:win": "vite build && electron-builder --win nsis zip --publish never && node scripts/prepare-release-artifacts.mjs",
+    "dist:msix": "vite build && electron-builder --win appx --publish never && node scripts/prepare-release-artifacts.mjs --allow-missing-setup",
+    "dist:all": "vite build && electron-builder --win nsis zip appx --publish never && node scripts/prepare-release-artifacts.mjs",
     "release:github": "node scripts/publish-github.mjs"
   },
-  "dependencies": {
-    "motion": "^14.1.0"
-  },
   "devDependencies": {
+    "@electron/asar": "^3.4.1",
     "concurrently": "^10.0.6",
     "cross-env": "^10.1.0",
     "electron": "^44.7.0",
     "electron-builder": "^26.18.0",
+    "motion": "^14.1.0",
     "vite": "^8.3.4"
   },
   "build": {
     "appId": "com.myraa.ps5",
-    "productName": "PlayStation 5",
+    "productName": "MYRAA",
+    "copyright": "Copyright © 2026 MYRAA Contributors",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "asar": true,
     "files": [
@@ -38,6 +48,8 @@
       "!dist/assets/cache/**",
       "!dist/test_embed.html",
       "electron/**/*",
+      "!electron/*.bat",
+      "!electron/*.vbs",
       "package.json"
     ],
     "win": {
@@ -47,20 +59,47 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "icon": "electron/icon.ico"
+      "icon": "electron/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "executableName": "MYRAA"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
+      "allowElevation": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PlayStation 5",
+      "shortcutName": "MYRAA",
+      "menuCategory": "MYRAA",
+      "uninstallDisplayName": "MYRAA ${version}",
+      "license": "LICENSE",
       "installerIcon": "electron/icon.ico",
       "uninstallerIcon": "electron/icon.ico",
       "artifactName": "MYRAA-PS5-Setup-${version}.${ext}"
+    },
+    "appx": {
+      "identityName": "MYRAA.DesktopLauncher",
+      "applicationId": "MYRAA",
+      "displayName": "MYRAA",
+      "publisher": "CN=00000000-0000-0000-0000-000000000000",
+      "publisherDisplayName": "MYRAA Contributors",
+      "backgroundColor": "#050508",
+      "minVersion": "10.0.19041.0",
+      "maxVersionTested": "10.0.26100.0",
+      "capabilities": [
+        "runFullTrust"
+      ],
+      "showNameOnTiles": false,
+      "artifactName": "MYRAA-MSIX.msix"
     }
   }
 }

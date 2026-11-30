@@ -371,6 +371,7 @@ export function initCarousel() {
           g.logoImg = g.logoImg || '/assets/games/forza6/logo.png';
           g.tileIcon = g.tileIcon || '/assets/games/forza6/tile.jpg';
           g.heroBg = g.heroBg || '/assets/games/forza6/hero.jpg';
+          // FIX: Bug #7 - Don't overwrite installed/badge/liveStatus if they reflect a valid scanned state
         }
         if (g.appId === '2358720' || g.id === 'pc_steam_2358720') {
           g.tileIcon = '/assets/games/wukong/ps5_tile.webp';
@@ -745,10 +746,16 @@ export function initCarousel() {
   });
 
   // Handle live Steam download progress updates
+  // FIX: Bug #8 - Debounce loadTabItems() to avoid full re-render jank on every event
+  let downloadUpdateDebounceTimer = null;
   window.addEventListener('ps5-steam-download-update', () => {
     const sig = getDownloadGroupSignature();
     if (sig !== currentDownloadGroupSignature) {
-      loadTabItems();
+      if (downloadUpdateDebounceTimer) clearTimeout(downloadUpdateDebounceTimer);
+      downloadUpdateDebounceTimer = setTimeout(() => {
+        loadTabItems();
+        downloadUpdateDebounceTimer = null;
+      }, 16); // ~1 frame debounce
     }
     updateLiveDownloadUI();
   });
@@ -961,24 +968,47 @@ export function saveGameOrder(orderArray) {
   } catch (e) {}
 }
 
+// Set once the user manually reorders cards (Move Card Left/Right or drag).
+// loadTabItems() then treats the saved order as authoritative instead of
+// re-sorting downloadable games by favorites/lastPlayed and undoing the move.
+function markCustomGameOrder() {
+  try { localStorage.setItem('ps5_game_order_customized', '1'); } catch (e) {}
+}
+
+function hasCustomGameOrder() {
+  try { return localStorage.getItem('ps5_game_order_customized') === '1'; } catch (e) { return false; }
+}
+
 export function moveGameInOrder(gameId, direction) {
   if (!gameId || (direction !== 'left' && direction !== 'right')) return false;
 
-  const gamesList = typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES;
-  const nonStore = gamesList.filter(item => !item.isStore && !item.isLibrary && !item.isExplore);
-  let savedOrder = getSavedGameOrder() || nonStore.map(g => g.id);
+  // Swap against the card the user actually sees next to this one. The raw
+  // saved order can differ from the rendered order (favorites-first default),
+  // which used to make "Move Card Right" swap with an off-screen card.
+  const visibleOrder = (homeItems.length
+    ? homeItems
+    : (typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES))
+    .filter(item => !item.isStore && !item.isLibrary && !item.isExplore)
+    .map(item => item.id);
+  let savedOrder = getSavedGameOrder() || visibleOrder;
 
-  const curIdx = savedOrder.indexOf(gameId);
+  const curIdx = visibleOrder.indexOf(gameId);
   if (curIdx === -1) return false;
 
   const targetIdx = direction === 'left' ? curIdx - 1 : curIdx + 1;
-  if (targetIdx < 0 || targetIdx >= savedOrder.length) return false;
+  if (targetIdx < 0 || targetIdx >= visibleOrder.length) return false;
 
-  const temp = savedOrder[curIdx];
-  savedOrder[curIdx] = savedOrder[targetIdx];
-  savedOrder[targetIdx] = temp;
+  const nextVisible = [...visibleOrder];
+  const temp = nextVisible[curIdx];
+  nextVisible[curIdx] = nextVisible[targetIdx];
+  nextVisible[targetIdx] = temp;
+
+  // Keep any ids that are in the saved order but not currently rendered (e.g.
+  // filtered-out titles) so we never lose a user's existing arrangement.
+  savedOrder = [...nextVisible, ...savedOrder.filter(id => !nextVisible.includes(id))];
 
   saveGameOrder(savedOrder);
+  markCustomGameOrder();
 
   // Sync in-memory PS5_GAMES order
   const orderMap = new Map();
@@ -1028,6 +1058,7 @@ export function reorderGames(sourceGameId, targetGameId) {
   savedOrder.splice(tgtIdx, 0, sourceGameId);
 
   saveGameOrder(savedOrder);
+  markCustomGameOrder();
 
   const orderMap = new Map();
   savedOrder.forEach((id, idx) => orderMap.set(id, idx));
@@ -1180,7 +1211,16 @@ function loadTabItems() {
       return true;
     });
 
+    const customOrderActive = hasCustomGameOrder();
+    const savedRank = new Map(orderedNonStore.map((g, idx) => [g.id, idx]));
     downloadableGames.sort((a, b) => {
+      // Once the user has manually moved cards, honour their saved carousel
+      // order. Sorting by favorites/lastPlayed here used to silently undo
+      // every "Move Card Left/Right" action for non-installed games.
+      if (customOrderActive) {
+        const savedDiff = (savedRank.get(a.id) ?? 99999) - (savedRank.get(b.id) ?? 99999);
+        if (savedDiff !== 0) return savedDiff;
+      }
       const rankDiff = getGameSortRank(a) - getGameSortRank(b);
       if (rankDiff !== 0) return rankDiff;
       const playedDiff = Number(b.lastPlayed || 0) - Number(a.lastPlayed || 0);
@@ -1195,6 +1235,17 @@ function loadTabItems() {
       ...downloadableGames,
       libraryTile
     ]);
+
+    if (customOrderActive) {
+      // After a manual "Move Card Left/Right" the user's saved order is the
+      // one they see. Skip the installed/downloading/downloadable regrouping
+      // so the moved card lands exactly where it was moved to.
+      nextHomeItems = deduplicateGameList([
+        ...(storeTile ? [storeTile] : []),
+        ...orderedNonStore,
+        libraryTile
+      ]);
+    }
   } else {
     const downloadingMedia = source.filter(item => isItemActiveDownloading(item));
     const normalInstalled = source.filter(item => !isItemActiveDownloading(item) && item.installed === true);
@@ -1554,7 +1605,7 @@ function onSelectionChange(oldIdx, newIdx) {
     if (glideTimer) clearTimeout(glideTimer);
     glideTimer = setTimeout(() => {
       document.body.classList.remove('carousel-gliding');
-    }, 180);
+    }, 160);
   }
   updateActiveTile(oldIdx, newIdx);
   updateHeroDisplay(false);
@@ -1565,22 +1616,18 @@ function getSettledTileOffsetLeft(targetTile) {
   if (!trackElement) return targetTile.offsetLeft || 0;
   const TRACK_GAP = 14;
   const INACTIVE_TILE_W = 106;
+  const targetIndex = parseInt(targetTile.dataset?.index, 10);
+  if (!isNaN(targetIndex) && targetIndex >= 0) {
+    return targetIndex * (INACTIVE_TILE_W + TRACK_GAP);
+  }
+  // Fallback for non-tile elements (shouldn't happen in normal flow)
   let x = 0;
   for (const child of trackElement.children) {
     if (child === targetTile) return x;
     if (child.classList?.contains('ps5-tile')) {
       x += INACTIVE_TILE_W + TRACK_GAP;
     } else {
-      let childWidth = child.offsetWidth || 1.5;
-      let marginTotal = 12;
-      try {
-        const cs = typeof window !== 'undefined' && window.getComputedStyle ? window.getComputedStyle(child) : null;
-        if (cs) {
-          childWidth = parseFloat(cs.width) || childWidth;
-          marginTotal = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-        }
-      } catch (e) {}
-      x += childWidth + marginTotal + TRACK_GAP;
+      x += (child.offsetWidth || 0) + TRACK_GAP;
     }
   }
   return targetTile.offsetLeft || 0;
@@ -1614,6 +1661,72 @@ function refreshCarouselLayoutMetrics() {
   };
 }
 
+let infoRowRaf = 0;
+
+// Anchor the active game info row to the SELECTED CARD's real bounding box:
+//   informationLeft = selectedCardRight + gap
+//   informationTop  = selectedCardTop  + (settledCardHeight * alignRatio)
+// It reads the live rect every frame so it stays glued to the card while the
+// carousel/track and the tile's 106→154 growth animate, then settles exactly.
+function applyInfoRowPosition() {
+  const activeBanner = document.getElementById('ps5-active-title-banner');
+  const activeTile = tileElements[activeIndex];
+  if (!activeBanner || !activeTile || !activeTile.getBoundingClientRect) return;
+
+  const SETTLED_ACTIVE_H = 154;   // matches .ps5-tile.active (border-box)
+  const HORIZONTAL_GAP = 14;
+  const VERTICAL_ALIGN = 0.80;    // lower portion of the selected card (reference)
+  const MIN_INFO_WIDTH = 200;
+
+  const host = activeBanner.offsetParent || activeBanner.parentElement || document.body;
+  const hostRect = host.getBoundingClientRect();
+  const tileRect = activeTile.getBoundingClientRect();
+
+  // Use the card's own box, not index math (the track also contains dividers, so
+  // index*stride does NOT equal the real offset and previously caused overlap).
+  const cardLeft = tileRect.left - hostRect.left;
+  const cardRight = tileRect.right - hostRect.left;
+  const cardTop = tileRect.top - hostRect.top;
+
+  const paddingLeft = carouselLayoutMetrics.paddingLeft || 0;
+  const screenRightLimit = (typeof window !== 'undefined' ? window.innerWidth : carouselLayoutMetrics.screenWidth) - 24;
+
+  // Keep the row vertically in the card's lower band (constant settled height),
+  // which is below the 106px neighbours' bottom edge — so it clears them too.
+  let infoLeft = cardRight + HORIZONTAL_GAP;
+  let infoTop = Math.round(cardTop + SETTLED_ACTIVE_H * VERTICAL_ALIGN);
+
+  // Collision handling: no room to the right → tuck just beneath the selected card.
+  if (infoLeft + MIN_INFO_WIDTH > screenRightLimit) {
+    infoLeft = Math.max(paddingLeft, cardLeft);
+    infoTop = Math.round(cardTop + tileRect.height + 8);
+  }
+
+  activeBanner.style.left = `${infoLeft}px`;
+  activeBanner.style.top = `${infoTop}px`;
+  activeBanner.style.maxWidth = `${Math.max(120, screenRightLimit - infoLeft)}px`;
+}
+
+function trackInfoRow() {
+  if (typeof requestAnimationFrame !== 'function') {
+    applyInfoRowPosition();
+    return;
+  }
+  if (infoRowRaf) cancelAnimationFrame(infoRowRaf);
+  applyInfoRowPosition();
+  const start = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const tick = () => {
+    applyInfoRowPosition();
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (now - start < 420) {
+      infoRowRaf = requestAnimationFrame(tick);
+    } else {
+      infoRowRaf = 0;
+    }
+  };
+  infoRowRaf = requestAnimationFrame(tick);
+}
+
 function updateActiveTile(oldIdx, newIdx) {
   const activeTile = tileElements[activeIndex];
   const settledLeft = getSettledTileOffsetLeft(activeTile);
@@ -1635,31 +1748,9 @@ function updateActiveTile(oldIdx, newIdx) {
     trackElement.style.transform = `translate3d(-${offset}px, 0, 0)`;
   }
 
-  // Position active title banner cleanly OUTSIDE the active card's white border/glow ring (154px + 6px ring)
-  // and cleanly BELOW the 106px adjacent tiles so text/store pills never overlap any card.
-  const activeBanner = document.getElementById('ps5-active-title-banner');
-  if (activeBanner && activeTile) {
-    const { paddingLeft, paddingTop, carouselTop, screenWidth } = carouselLayoutMetrics;
-    const settledActiveWidth = 154;
-    const settledActiveHeight = 154;
-    const activeViewportLeft = paddingLeft + (settledLeft - offset);
-
-    // Clear 154px tile + 3px outer box-shadow ring + 17px air gap = +174px from tile left
-    const bannerLeft = activeViewportLeft + settledActiveWidth + 20;
-    const bannerTop = carouselTop + paddingTop + 120;
-
-    if (bannerLeft + 260 > screenWidth) {
-      const fallbackLeft = Math.max(paddingLeft, activeViewportLeft);
-      activeBanner.style.left = `${fallbackLeft}px`;
-      activeBanner.style.top = `${carouselTop + paddingTop + settledActiveHeight + 18}px`;
-      activeBanner.style.maxWidth = `${Math.max(200, screenWidth - fallbackLeft - 36)}px`;
-    } else {
-      const clampedLeft = Math.max(paddingLeft, bannerLeft);
-      activeBanner.style.left = `${clampedLeft}px`;
-      activeBanner.style.top = `${bannerTop}px`;
-      activeBanner.style.maxWidth = `${Math.max(200, screenWidth - clampedLeft - 36)}px`;
-    }
-  }
+  // Position the info row from the selected card's real bounding box (and keep it
+  // glued during the track + tile growth animation).
+  trackInfoRow();
 }
 
 /* --------------------------------------------------------------------------
@@ -2227,9 +2318,10 @@ function updateHeroDisplay(immediate = false) {
     } else {
       if (activeSourceBadge) {
         activeSourceBadge.style.display = 'inline-flex';
-        const storeKey = getItemStore(item);
-        const srcText = storeKey === 'xbox' ? 'XBOX' : storeKey === 'epic' ? 'EPIC' : storeKey === 'riot' ? 'RIOT' : (item.platform === 'EA' ? 'EA' : 'STEAM');
-        activeSourceBadge.textContent = srcText;
+        const platformBadgeText = PS5GameCard.getPlatformLabel
+          ? PS5GameCard.getPlatformLabel(item, currentTab)
+          : PS5GameCard.getPlatformBadge(item, currentTab);
+        activeSourceBadge.textContent = platformBadgeText;
       }
       activeGameName.textContent = item.title;
     }

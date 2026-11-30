@@ -33,7 +33,7 @@ This repository is a Windows desktop PlayStation-style game/media launcher built
 - Whenever changes are made to MYRAA on this PC:
   1. Keep `.gitignore` clean (never commit `node_modules/`, `dist/`, `release/`, `scratch/`, `backups/`, `.lnk` files, or `public/assets/cache/`).
   2. Update `README.md` if user-facing features, commands, compatibility, or safety behavior changed.
-  3. Commit and push to `origin main`, and run `npm run release:github` (or push changes so `.github/workflows/release.yml` runs) to rebuild and upload the new `MYRAA-PS5-Setup-<version>.exe` to GitHub Releases.
+  3. Commit and push to `origin main`, and run `npm run release:github` (or push changes so `.github/workflows/release.yml` runs) to rebuild and upload the new `MYRAA-PS5-Setup-<version>.exe`, `MYRAA-Portable.zip`, `MYRAA-MSIX.msix`, and `SHA256SUMS.txt` to GitHub Releases.
 
 ## Anti-Hallucination Rules
 

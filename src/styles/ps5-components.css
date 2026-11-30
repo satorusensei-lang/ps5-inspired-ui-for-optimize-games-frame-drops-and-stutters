@@ -234,7 +234,7 @@ body.is-fullscreen .ps5-desktop-controls:hover {
   display: flex;
   align-items: flex-start;
   gap: 14px;
-  transition: transform 220ms cubic-bezier(0.2, 0, 0.1, 1);
+  transition: transform 200ms var(--ps-spring);
   will-change: transform;
   transform: translate3d(0, 0, 0);
 }
@@ -251,9 +251,13 @@ body.is-fullscreen .ps5-desktop-controls:hover {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
   opacity: 0.94;
   contain: layout style;
-  transition: width 160ms cubic-bezier(0.2, 0, 0.1, 1),
-              height 160ms cubic-bezier(0.2, 0, 0.1, 1),
-              opacity 150ms ease;
+  transition: width 280ms var(--ps-spring),
+              height 280ms var(--ps-spring),
+              border-radius 280ms var(--ps-spring),
+              border-color 180ms var(--ps-smooth),
+              box-shadow 280ms var(--ps-spring),
+              opacity 180ms var(--ps-smooth),
+              transform 280ms var(--ps-spring);
   user-select: none;
   outline: none;
 }
@@ -358,6 +362,21 @@ body.is-fullscreen .ps5-desktop-controls:hover {
   pointer-events: none;
   z-index: 3;
   line-height: 1.2;
+  /* Smooth entry animation: slides down and fades in */
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 300ms var(--ps-smooth), transform 300ms var(--ps-smooth);
+}
+
+/* Fade in once the badge is mounted on the tile */
+.ps5-tile-platform-badge.shown {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ps5-tile.active .ps5-tile-platform-badge {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .ps5-tile-platform-badge.dl-badge,
@@ -474,19 +493,19 @@ body.is-fullscreen .ps5-desktop-controls:hover {
   color: #ffffff;
 }
 
-/* Active Game Title Banner (Positioned directly to the right of active card in empty space beside carousel track) */
+/* Active Game Title Banner (Own dedicated band below the carousel track — never over any tile) */
 .ps5-active-title-banner {
   position: absolute;
-  left: 368px;
-  top: 238px;
+  left: auto;
+  top: 241px;
   z-index: 45;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   max-width: calc(100vw - 404px);
   pointer-events: none;
   will-change: transform, opacity;
-  transition: left 160ms cubic-bezier(0.2, 0, 0.1, 1), top 160ms cubic-bezier(0.2, 0, 0.1, 1), opacity 140ms ease;
+  transition: opacity 140ms ease;
 }
 
 .ps5-active-source-badge {
@@ -580,8 +599,12 @@ body.is-fullscreen .ps5-desktop-controls:hover {
   line-height: 1.1;
   color: #ffffff;
   margin: 0;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8);
-  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  font-variant-caps: small-caps;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.85);
+  letter-spacing: -0.02em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* Authentic PS5 Subtitle beneath Logo (e.g. 'Confront Destiny') */
@@ -2078,6 +2101,18 @@ body.game-hub-active .ps5-activities-row {
   padding: 2px 7px;
   border-radius: 999px;
   letter-spacing: 0.05em;
+}
+
+/* Trophy Notification - Enhanced Gold Glow */
+.ps5-notification-banner.trophy-notification {
+  border-color: rgba(245, 158, 11, 0.6);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 48px rgba(245, 158, 11, 0.5), 0 0 80px rgba(245, 158, 11, 0.25);
+  animation: trophy-pulse 2.5s ease-in-out infinite;
+}
+
+@keyframes trophy-pulse {
+  0%, 100% { box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 48px rgba(245, 158, 11, 0.5), 0 0 80px rgba(245, 158, 11, 0.25); }
+  50% { box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 64px rgba(245, 158, 11, 0.7), 0 0 100px rgba(245, 158, 11, 0.4); }
 }
 
 /* Controller Status Badge in Header */
@@ -6733,7 +6768,7 @@ body.game-hub-active .ps5-activities-row {
 
 @media (max-height: 740px) {
   .ps5-active-title-banner {
-    top: 190px;
+    top: 193px;
   }
   .ps5-carousel-section {
     top: 36px;
@@ -8392,4 +8427,57 @@ body.ps5-zoom-active {
   transform: scale(1.18);
   transform-origin: top left;
   overflow: hidden;
+}
+
+/* ==========================================================================
+   Dynamic Background Layers (PS5 Hero Crossfade)
+   ========================================================================== */
+.ps5-background-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 1;
+  transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.ps5-background-layer.fade-out {
+  opacity: 0;
+  transform: scale(1.02);
+}
+
+/* Vignette overlay for better text contrast on dynamic backgrounds */
+.ps5-background-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.55) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Particle overlay for atmospheric depth */
+.ps5-background-layer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: 
+    radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,0.15) 50%, transparent),
+    radial-gradient(1px 1px at 80% 70%, rgba(255,255,255,0.1) 50%, transparent),
+    radial-gradient(1px 1px at 40% 80%, rgba(255,255,255,0.08) 50%, transparent),
+    radial-gradient(1.5px 1.5px at 60% 20%, rgba(255,255,255,0.12) 50%, transparent);
+  background-repeat: repeat;
+  background-size: 300px 300px, 400px 400px, 500px 500px, 600px 600px;
+  animation: ps5-particle-drift 60s linear infinite;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.6;
+}
+
+@keyframes ps5-particle-drift {
+  0% { background-position: 0 0, 0 0, 0 0, 0 0; }
+  100% { background-position: 300px 300px, -400px 400px, 500px -500px, -600px 600px; }
 }

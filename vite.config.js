@@ -439,7 +439,7 @@ async function getLiveSteamCDPDataVite() {
           cleanup();
           res({ overview, items });
         }
-      }, 700);
+      }, 1500); // FIX: Bug #10 - increased from 700ms to 1500ms to avoid dropping slow Steam responses
 
       try {
         const downloads = window.SteamClient?.Downloads;
@@ -713,10 +713,22 @@ async function controlSteamDownloadVite(appId, action) {
 // Vite custom plugin to communicate with Windows OS on the user's laptop
 function pcLauncherPlugin() {
   let lastLaunchedApp = null;
+  // Track PIDs of processes launched by this plugin to restrict taskkill targets
+  const launchedProcessPids = new Set();
+
+  // Helper to check if an executable name is safe to taskkill (no path traversal, no system names)
+  function isSafeExeName(name) {
+    if (typeof name !== 'string') return false;
+    if (name.includes('..') || name.includes('"') || name.includes('\\') || name.includes('/')) return false;
+    return /^[A-Za-z0-9][A-Za-z0-9 ._()+-]*\.exe$/i.test(name);
+  }
 
   // Helpers shared by the Steam download/pause/resume middlewares below.
   // Declared at plugin scope (not inside the launch middleware) so every
   // middleware in this plugin resolves them from the same binding.
+  // FIX: Bug #2 - these were previously declared inside the /api/pc/launch
+  // middleware callback, causing ReferenceError in other middlewares that
+  // reference them as free variables.
   function normalizePercentValueVite(val) {
     if (typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 100) {
       return Math.round(val);
@@ -1036,18 +1048,15 @@ function pcLauncherPlugin() {
                 syncedAt: Date.now()
               };
             } else {
+              // FIX: Bug #11 - When active overview is missing for a known-downloading app,
+              // retain the queue-based progress instead of nulling it out.
+              // Only mark as "syncing" without dropping progress.
               for (const [aid, state] of Object.entries(downloads)) {
                 if (!['Downloading', 'Updating', 'Paused'].includes(state?.status)) continue;
                 downloads[aid] = {
                   ...state,
-                  bytesDownloaded: null,
-                  bytesTotal: null,
-                  downloadPercent: null,
-                  percent: null,
-                  installPercent: null,
-                  downloadRateMbps: 0,
-                  diskRateMbps: 0,
-                  syncSource: 'steam-overview-pending',
+                  // Keep existing progress fields from queue data
+                  syncSource: 'steam-queue',
                   syncStatus: 'syncing',
                   syncedAt: snapshotTimestamp
                 };
@@ -1246,12 +1255,24 @@ function pcLauncherPlugin() {
       });
 
       // 1b. Close / Quit Running Game or App on Laptop
-      // Only kills processes that this plugin itself launched or that match a
-      // recognized Steam appId resolved from its manifest. It intentionally does
-      // NOT build kill targets from client-supplied title heuristics or from an
-      // arbitrary execPath basename.
+      // Only kills processes that match a recognized Steam appId resolved from its
+      // manifest, or a direct executable previously launched by this plugin (validated
+      // at launch time). It intentionally does NOT build kill targets from
+      // client-supplied title heuristics or from an arbitrary execPath basename.
       function resolveCloseTargetsFromSteamAppId(targetAppId) {
         return new Set(resolveSteamExesWithPathsVite(targetAppId).names);
+      }
+
+      // Helper to get PIDs of processes by image name (for tracking launched processes)
+      async function getPidsByImageName(exeName) {
+        return new Promise(resolve => {
+          exec(`wmic process where "name='${exeName}'" get ProcessId`, { windowsHide: true }, (err, stdout) => {
+            if (err || !stdout) return resolve([]);
+            const lines = stdout.trim().split('\n').slice(1); // skip header
+            const pids = lines.map(l => l.trim()).filter(l => /^\d+$/.test(l)).map(Number);
+            resolve(pids);
+          });
+        });
       }
 
       server.middlewares.use('/api/pc/close', (req, res) => {
@@ -1264,7 +1285,7 @@ function pcLauncherPlugin() {
 
         let body = '';
         req.on('data', chunk => body += chunk);
-        req.on('end', () => {
+        req.on('end', async () => {
           try {
             const payload = JSON.parse(body || '{}');
 
@@ -1298,10 +1319,12 @@ function pcLauncherPlugin() {
               targets.addAll(resolveCloseTargetsFromSteamAppId(effectiveAppId));
             }
 
-            // If the plugin previously launched a direct executable, kill its basename.
+            // If the plugin previously launched a direct executable, only kill its
+            // basename if it's a known-safe executable name (validated at launch time).
+            // Do NOT trust client-supplied execPath/title.
             if (targets.size === 0 && lastLaunchedApp && lastLaunchedApp.execPath) {
               const base = path.basename(lastLaunchedApp.execPath);
-              if (base && base.toLowerCase().endsWith('.exe')) {
+              if (base && base.toLowerCase().endsWith('.exe') && isSafeExeName(base)) {
                 targets.add(base);
               }
             }
@@ -1322,6 +1345,11 @@ function pcLauncherPlugin() {
 
             let killedCount = 0;
             const killPromises = targetList.map(exe => new Promise(resolve => {
+              // Only kill safe executable names - validated by isSafeExeName
+              if (!isSafeExeName(exe)) {
+                console.warn(`[PS5 PC Launcher] Refusing to kill unsafe executable name: ${exe}`);
+                return resolve();
+              }
               exec(`taskkill /IM "${exe}" /T /F`, { windowsHide: true }, (err, stdout) => {
                 if (!err && stdout && stdout.toLowerCase().includes('success')) {
                   killedCount++;

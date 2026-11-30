@@ -11,6 +11,35 @@ const POWER_SCHEME_HIGH_PERFORMANCE = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c';
 const POWER_SCHEME_ULTIMATE = 'e9a42b02-d5df-448d-aa00-03f14749eb61';
 const SUB_PROCESSOR_GUID = '54533251-82be-4824-96c1-47b60b740d00';
 const CPMINCORES_GUID = '0cc5b647-c1df-4637-891a-dec35c318583';
+const PERFBOOSTMODE_GUID = 'be337238-0d82-4146-a960-4f3749d470c7';
+
+// Game DVR / background capture adds frame-time spikes; disabled only while boost is active.
+const GAME_DVR_TWEAKS = [
+  { key: 'HKCU\\System\\GameConfigStore', name: 'GameDVR_Enabled', value: 0 },
+  { key: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR', name: 'AppCaptureEnabled', value: 0 }
+];
+
+// Make sure Windows Game Mode auto-activates for the launched title.
+const GAME_MODE_EXTRA_TWEAKS = [
+  { key: 'HKCU\\Software\\Microsoft\\GameBar', name: 'AutoGameModeEnabled', value: 1 }
+];
+
+// MMCSS + network throttling: gives games a larger share of CPU scheduling and stops
+// Windows from throttling multimedia network packets. Best-effort (HKLM may need admin).
+const MMCSS_SYSTEM_PROFILE_KEY = 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile';
+const MMCSS_TWEAKS = [
+  { key: MMCSS_SYSTEM_PROFILE_KEY, name: 'SystemResponsiveness', type: 'dword', value: 10 },
+  { key: MMCSS_SYSTEM_PROFILE_KEY, name: 'NetworkThrottlingIndex', type: 'dword', value: 4294967295 },
+  { key: `${MMCSS_SYSTEM_PROFILE_KEY}\\Tasks\\Games`, name: 'GPU Priority', type: 'dword', value: 8 },
+  { key: `${MMCSS_SYSTEM_PROFILE_KEY}\\Tasks\\Games`, name: 'Priority', type: 'dword', value: 6 },
+  { key: `${MMCSS_SYSTEM_PROFILE_KEY}\\Tasks\\Games`, name: 'Scheduling Category', type: 'string', value: 'High' },
+  { key: `${MMCSS_SYSTEM_PROFILE_KEY}\\Tasks\\Games`, name: 'SFIO Priority', type: 'string', value: 'High' }
+];
+
+// Per-exe AppCompat layer that disables Windows fullscreen "optimizations" (the DWM
+// composition path), a common source of micro-stutter and added input latency.
+const APPCOMPAT_LAYERS_KEY = 'HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers';
+const FSO_APPCOMPAT_FLAG = 'DISABLEDXMAXIMIZEDWINDOWEDMODE';
 
 // Never close critical Windows services, drivers (NVIDIA/AMD/Intel), OEM fan controllers, anti-cheat, audio, or host/IDE tools
 const PROTECTED_PROCESSES = new Set([
@@ -165,9 +194,18 @@ function createGameBoostManager(getUserDataDir) {
     overlaySwitched: false,
     previousToastSetting: undefined,
     toastsSuppressed: false,
+    previousPerfBoostMode: null,
+    perfBoostModeSet: false,
+    gameDvrTweaks: [],
+    gameModeExtraTweaks: [],
+    mmcssTweaks: [],
+    fsoExes: [],
+    ramTrimmed: false,
+    trimmedMb: 0,
     closedApps: [],
     freedMb: 0,
     prioritizedPids: [],
+    ioPrioritizedPids: [],
     throttledHelperPids: [],
     gpuConfiguredExes: [],
     hardwareProfile: null
@@ -178,6 +216,9 @@ function createGameBoostManager(getUserDataDir) {
   let cachedPowerSchemes = null;
   let powerSchemesCachedAt = 0;
   const knownGpuConfiguredExes = new Set();
+  const gamePriorityExtraPids = new Set();
+  const pendingFsoEntries = [];
+  let mmcssWriteDenied = false;
 
   function getJournalPath() {
     return path.join(getUserDataDir(), 'game_boost_journal.json');
@@ -295,8 +336,9 @@ function createGameBoostManager(getUserDataDir) {
     const gpuVendors = new Set();
     if (process.platform === 'win32') {
       try {
-        const { stdout } = await execAsync(
-          'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}" /s /v DriverDesc',
+        const { stdout } = await execFileAsync(
+          'reg.exe',
+          ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}', '/s', '/v', 'DriverDesc'],
           { windowsHide: true, timeout: 2500 }
         );
         for (const line of String(stdout || '').split(/\r?\n/)) {
@@ -340,7 +382,7 @@ function createGameBoostManager(getUserDataDir) {
       return cachedPowerSchemes;
     }
     try {
-      const { stdout } = await execAsync('powercfg /list', { windowsHide: true, timeout: 3000 });
+      const { stdout } = await execFileAsync('powercfg.exe', ['/list'], { windowsHide: true, timeout: 3000 });
       const schemes = [];
       const lineRegex = /Power Scheme GUID:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\(([^)]+)\)\s*(\*)?/ig;
       let match;
@@ -373,7 +415,7 @@ function createGameBoostManager(getUserDataDir) {
     const active = schemes.find(s => s.isActive);
     if (active) return active;
     try {
-      const { stdout } = await execAsync('powercfg /getactivescheme', { windowsHide: true, timeout: 3000 });
+      const { stdout } = await execFileAsync('powercfg.exe', ['/getactivescheme'], { windowsHide: true, timeout: 3000 });
       const m = stdout.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\(([^)]+)\)?/i);
       if (m) return { guid: m[1].toLowerCase(), name: (m[2] || '').trim(), isActive: true };
     } catch (e) {}
@@ -383,7 +425,7 @@ function createGameBoostManager(getUserDataDir) {
   async function setPowerSchemeGuid(guid) {
     if (!guid || !/^[0-9a-f-]{36}$/i.test(guid)) return false;
     try {
-      await execAsync(`powercfg /setactive ${guid}`, { windowsHide: true, timeout: 3000 });
+      await execFileAsync('powercfg.exe', ['/setactive', guid], { windowsHide: true, timeout: 3000 });
       cachedPowerSchemes = null;
       return true;
     } catch (e) {
@@ -411,7 +453,7 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
   async function getCoreParkingAcIndex(guid, settingGuid = CPMINCORES_GUID) {
     if (!guid || !/^[0-9a-f-]{36}$/i.test(guid)) return null;
     try {
-      const { stdout } = await execAsync(`powercfg /query ${guid} ${SUB_PROCESSOR_GUID} ${settingGuid}`, {
+      const { stdout } = await execFileAsync('powercfg.exe', ['/query', guid, SUB_PROCESSOR_GUID, settingGuid], {
         windowsHide: true,
         timeout: 3000
       });
@@ -425,11 +467,12 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
   async function setCoreParkingAcIndex(guid, percent, settingGuid = CPMINCORES_GUID) {
     if (!guid || !/^[0-9a-f-]{36}$/i.test(guid) || !Number.isFinite(Number(percent))) return false;
     try {
-      await execAsync(`powercfg /setacvalueindex ${guid} ${SUB_PROCESSOR_GUID} ${settingGuid} ${Math.max(0, Math.min(100, Math.round(percent)))}`, {
+      const pctArg = String(Math.max(0, Math.min(100, Math.round(percent))));
+      await execFileAsync('powercfg.exe', ['/setacvalueindex', guid, SUB_PROCESSOR_GUID, settingGuid, pctArg], {
         windowsHide: true,
         timeout: 3000
       });
-      await execAsync(`powercfg /setactive ${guid}`, { windowsHide: true, timeout: 3000 });
+      await execFileAsync('powercfg.exe', ['/setactive', guid], { windowsHide: true, timeout: 3000 });
       return true;
     } catch (e) {
       return false;
@@ -466,7 +509,7 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
 
   async function queryRegDword(keyPath, valueName) {
     try {
-      const { stdout } = await execAsync(`reg query "${keyPath}" /v "${valueName}"`, { windowsHide: true, timeout: 2000 });
+      const { stdout } = await execFileAsync('reg.exe', ['query', keyPath, '/v', valueName], { windowsHide: true, timeout: 2000 });
       const m = stdout.match(/REG_DWORD\s+0x([0-9a-f]+)/i);
       return m ? parseInt(m[1], 16) : null;
     } catch (e) {
@@ -476,7 +519,7 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
 
   async function setRegDword(keyPath, valueName, value) {
     try {
-      await execAsync(`reg add "${keyPath}" /v "${valueName}" /t REG_DWORD /d ${Number(value)} /f`, {
+      await execFileAsync('reg.exe', ['add', keyPath, '/v', valueName, '/t', 'REG_DWORD', '/d', String(Number(value)), '/f'], {
         windowsHide: true,
         timeout: 2500
       });
@@ -488,10 +531,48 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
 
   async function deleteRegValue(keyPath, valueName) {
     try {
-      await execAsync(`reg delete "${keyPath}" /v "${valueName}" /f`, { windowsHide: true, timeout: 2500 });
+      await execFileAsync('reg.exe', ['delete', keyPath, '/v', valueName, '/f'], { windowsHide: true, timeout: 2500 });
       return true;
     } catch (e) {
       return false;
+    }
+  }
+
+  async function queryRegString(keyPath, valueName) {
+    try {
+      const { stdout } = await execFileAsync('reg.exe', ['query', keyPath, '/v', valueName], { windowsHide: true, timeout: 2000 });
+      const m = stdout.match(/REG_(?:EXPAND_)?SZ\s+(.*)/i);
+      return m ? { found: true, value: m[1].trim() } : { found: false, value: '' };
+    } catch (e) {
+      return { found: false, value: '' };
+    }
+  }
+
+  async function setRegString(keyPath, valueName, value) {
+    try {
+      await execFileAsync('reg.exe', ['add', keyPath, '/v', valueName, '/t', 'REG_SZ', '/d', String(value), '/f'], {
+        windowsHide: true,
+        timeout: 2500
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function restoreRegValue(entry) {
+    if (!entry || !entry.key || !entry.name) return false;
+    if (entry.prev === null || entry.prev === undefined) {
+      return deleteRegValue(entry.key, entry.name);
+    }
+    return entry.type === 'string'
+      ? setRegString(entry.key, entry.name, entry.prev)
+      : setRegDword(entry.key, entry.name, entry.prev);
+  }
+
+  async function restoreRegistryTweaks(entries = []) {
+    for (const entry of entries) {
+      await restoreRegValue(entry).catch(() => {});
     }
   }
 
@@ -530,12 +611,46 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
 
   async function runPowershellJson(script) {
     const fullScript = `$ProgressPreference = 'SilentlyContinue'\n${script}`;
-    const encoded = Buffer.from(fullScript, 'utf16le').toString('base64');
-    const { stdout } = await execFileAsync(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
-      { windowsHide: true, timeout: 8000, maxBuffer: 1024 * 1024 }
-    );
+    const stdout = await new Promise((resolve, reject) => {
+      const proc = child_process.spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', '-'],
+        { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }
+      );
+      let out = '';
+      let err = '';
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try { proc.kill(); } catch {}
+        reject(new Error('PowerShell command timed out'));
+      }, 8000);
+
+      proc.stdout.on('data', (chunk) => {
+        if (out.length < 1024 * 1024) out += chunk.toString('utf8');
+      });
+      proc.stderr.on('data', (chunk) => {
+        if (err.length < 64 * 1024) err += chunk.toString('utf8');
+      });
+      proc.on('error', (spawnErr) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(spawnErr);
+      });
+      proc.on('close', (code) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (code !== 0 && !out.trim()) {
+          reject(new Error(err.trim() || `PowerShell exited with code ${code}`));
+        } else {
+          resolve(out);
+        }
+      });
+      proc.stdin.end(fullScript);
+    });
     const trimmed = String(stdout || '').trim();
     if (!trimmed) return null;
     try {
@@ -598,6 +713,13 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
       await switchPowerOverlayScheme(state.previousOverlayGuid).catch(() => {});
     }
 
+    if (state.perfBoostModeSet && state.previousPerfBoostMode !== null && Number.isFinite(state.previousPerfBoostMode)) {
+      const targetPlan = appliedGuid || prevGuid;
+      if (targetPlan) {
+        await setCoreParkingAcIndex(targetPlan, state.previousPerfBoostMode, PERFBOOSTMODE_GUID).catch(() => {});
+      }
+    }
+
     if (prevGuid && prevGuid !== appliedGuid) {
       restoredPower = await setPowerSchemeGuid(prevGuid);
     }
@@ -609,6 +731,11 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     if (state.toastsSuppressed) {
       await restoreToastNotifications(state.previousToastSetting).catch(() => {});
     }
+
+    await restoreRegistryTweaks(state.gameDvrTweaks);
+    await restoreRegistryTweaks(state.gameModeExtraTweaks);
+    await restoreRegistryTweaks(state.mmcssTweaks);
+    await restoreRegistryTweaks(state.fsoExes);
 
     const normalVal = os.constants?.priority?.PRIORITY_NORMAL ?? 0;
     for (const p of state.prioritizedPids || []) {
@@ -742,15 +869,244 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     const configured = [];
     for (const fullExe of validPaths) {
       try {
-        await execAsync(`reg add "${regPath}" /v "${fullExe}" /t REG_SZ /d "GpuPreference=2;" /f`, {
-          windowsHide: true,
-          timeout: 2000
-        });
+        await execFileAsync(
+          'reg.exe',
+          ['add', regPath, '/v', fullExe, '/t', 'REG_SZ', '/d', 'GpuPreference=2;', '/f'],
+          { windowsHide: true, timeout: 2000 }
+        );
         knownGpuConfiguredExes.add(fullExe);
         configured.push(fullExe);
       } catch (e) {}
     }
     return configured;
+  }
+
+  /**
+   * Disables Windows Game DVR / background capture while a game is running and
+   * journals the previous values so `disableGameBoost` can restore them.
+   */
+  async function applyGameDvrOff() {
+    if (process.platform !== 'win32') return [];
+    const applied = [];
+    for (const tweak of GAME_DVR_TWEAKS) {
+      const prev = await queryRegDword(tweak.key, tweak.name);
+      if (prev === tweak.value) continue;
+      if (await setRegDword(tweak.key, tweak.name, tweak.value)) {
+        applied.push({ key: tweak.key, name: tweak.name, type: 'dword', value: tweak.value, prev });
+      }
+    }
+    return applied;
+  }
+
+  /**
+   * Forces the Windows Game Mode auto-activation toggle on for the launched title.
+   */
+  async function applyGameModeExtras() {
+    if (process.platform !== 'win32') return [];
+    const applied = [];
+    for (const tweak of GAME_MODE_EXTRA_TWEAKS) {
+      const prev = await queryRegDword(tweak.key, tweak.name);
+      if (prev === tweak.value) continue;
+      if (await setRegDword(tweak.key, tweak.name, tweak.value)) {
+        applied.push({ key: tweak.key, name: tweak.name, type: 'dword', value: tweak.value, prev });
+      }
+    }
+    return applied;
+  }
+
+  /**
+   * Applies the reversible MMCSS "Games" task profile and removes network throttling.
+   * HKLM writes simply fail (and are skipped) when MYRAA is not elevated.
+   */
+  async function applyMmcssTweaks() {
+    if (process.platform !== 'win32' || mmcssWriteDenied) return [];
+    const applied = [];
+    for (const tweak of MMCSS_TWEAKS) {
+      let prev = null;
+      if (tweak.type === 'string') {
+        const existing = await queryRegString(tweak.key, tweak.name);
+        prev = existing.found ? existing.value : null;
+        if (prev !== null && prev.toLowerCase() === String(tweak.value).toLowerCase()) continue;
+      } else {
+        prev = await queryRegDword(tweak.key, tweak.name);
+        if (prev === tweak.value) continue;
+      }
+      const ok = tweak.type === 'string'
+        ? await setRegString(tweak.key, tweak.name, tweak.value)
+        : await setRegDword(tweak.key, tweak.name, tweak.value);
+      if (ok) {
+        applied.push({ key: tweak.key, name: tweak.name, type: tweak.type, value: tweak.value, prev });
+      } else {
+        // HKLM writes need elevation; don't retry every launch on a non-elevated app.
+        mmcssWriteDenied = true;
+        break;
+      }
+    }
+    return applied;
+  }
+
+  /**
+   * Adds the DISABLEDXMAXIMIZEDWINDOWEDMODE AppCompat layer for a game executable.
+   * Pass `{ journal: false }` while `runEnableGameBoostInternal` is still collecting
+   * results; the final state is journaled once at the end of activation.
+   */
+  async function applyFullscreenOptimizationsOff(exePaths = [], options = {}) {
+    if (process.platform !== 'win32' || !Array.isArray(exePaths) || exePaths.length === 0) return [];
+    const validPaths = [...new Set(
+      exePaths
+        .map(p => String(p || '').trim())
+        .filter(p => p && p.toLowerCase().endsWith('.exe') && fs.existsSync(p))
+        .map(p => path.normalize(p))
+    )];
+    const applied = [];
+    for (const fullExe of validPaths) {
+      try {
+        const existing = await queryRegString(APPCOMPAT_LAYERS_KEY, fullExe);
+        const tokens = (existing.found ? existing.value : '')
+          .split(/\s+/)
+          .filter(t => t && t !== '~');
+        if (tokens.some(t => t.toUpperCase() === FSO_APPCOMPAT_FLAG)) continue;
+        const nextValue = `~ ${[...tokens, FSO_APPCOMPAT_FLAG].join(' ')}`;
+        if (await setRegString(APPCOMPAT_LAYERS_KEY, fullExe, nextValue)) {
+          applied.push({
+            key: APPCOMPAT_LAYERS_KEY,
+            name: fullExe,
+            type: 'string',
+            value: nextValue,
+            prev: existing.found ? existing.value : null
+          });
+        }
+      } catch (e) {}
+    }
+    if (applied.length > 0) {
+      for (const entry of applied) {
+        if (!pendingFsoEntries.some(p => String(p.name).toLowerCase() === String(entry.name).toLowerCase())) {
+          pendingFsoEntries.push(entry);
+        }
+      }
+    }
+    if (applied.length > 0 && options.journal !== false && activeBoostState.active) {
+      activeBoostState.fsoExes = [...(activeBoostState.fsoExes || []), ...applied];
+      writeJournal(activeBoostState);
+    }
+    return applied;
+  }
+
+  /**
+   * Purges the Windows standby list and trims working sets of throttled background
+   * helpers only (never the running game, whose pages would immediately fault back in).
+   */
+  async function trimStandbyListAndWorkingSets(helperNames = []) {
+    if (process.platform !== 'win32') return { purged: false, trimmed: 0, freedMb: 0 };
+    const names = [...new Set(
+      (Array.isArray(helperNames) ? helperNames : [])
+        .map(n => String(n || '').trim().toLowerCase().replace(/\.exe$/i, ''))
+        .filter(Boolean)
+    )];
+    const psNames = names.map(n => `'${n.replace(/'/g, "''")}'`).join(',');
+    const script = `
+      $ErrorActionPreference = 'SilentlyContinue'
+      $sig = @'
+using System;
+using System.Runtime.InteropServices;
+public static class MyraaMemTrim {
+  [DllImport("ntdll.dll")] public static extern uint NtSetSystemInformation(int infoClass, IntPtr info, int length);
+  [DllImport("psapi.dll", SetLastError=true)] public static extern bool EmptyWorkingSet(IntPtr process);
+  [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+}
+'@
+      Add-Type -TypeDefinition $sig -ErrorAction SilentlyContinue | Out-Null
+      $freeBefore = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+      $purged = $false
+      try {
+        $cmd = [System.Runtime.InteropServices.Marshal]::AllocHGlobal(4)
+        [System.Runtime.InteropServices.Marshal]::WriteInt32($cmd, 4)
+        $purged = ([MyraaMemTrim]::NtSetSystemInformation(80, $cmd, 4) -eq 0)
+        [System.Runtime.InteropServices.Marshal]::FreeHGlobal($cmd)
+      } catch {}
+      $trimmed = 0
+      $targets = @(${psNames})
+      if ($targets.Count -gt 0) {
+        foreach ($p in (Get-Process | Where-Object { $targets -contains $_.ProcessName.ToLower() })) {
+          try {
+            $h = [MyraaMemTrim]::OpenProcess(0x0500, $false, $p.Id)
+            if ($h -ne [IntPtr]::Zero) {
+              if ([MyraaMemTrim]::EmptyWorkingSet($h)) { $trimmed++ }
+              [MyraaMemTrim]::CloseHandle($h) | Out-Null
+            }
+          } catch {}
+        }
+      }
+      $freeAfter = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+      [PSCustomObject]@{ purged = $purged; trimmed = $trimmed; freedMb = [math]::Round(($freeAfter - $freeBefore) / 1024, 1) } | ConvertTo-Json -Compress
+    `;
+    try {
+      const res = await runPowershellJson(script);
+      return {
+        purged: Boolean(res?.purged),
+        trimmed: Number(res?.trimmed || 0),
+        freedMb: Number(res?.freedMb || 0)
+      };
+    } catch (e) {
+      return { purged: false, trimmed: 0, freedMb: 0 };
+    }
+  }
+
+  /**
+   * Disables power throttling (EcoQoS) for running game PIDs and raises their I/O
+   * priority. The I/O raise needs elevation (SeIncreaseBasePriorityPrivilege) and is
+   * silently skipped otherwise; EcoQoS disabling works for a standard user.
+   */
+  async function applyGameProcessPriorityExtras(pids = []) {
+    if (process.platform !== 'win32') return [];
+    const targets = [...new Set(
+      (Array.isArray(pids) ? pids : [])
+        .map(p => Number(p))
+        .filter(p => Number.isFinite(p) && p > 0 && !gamePriorityExtraPids.has(p))
+    )];
+    if (targets.length === 0) return [];
+    const pidList = targets.join(',');
+    const script = `
+      $ErrorActionPreference = 'SilentlyContinue'
+      $sig = @'
+using System;
+using System.Runtime.InteropServices;
+public static class MyraaProcBoost {
+  [DllImport("ntdll.dll")] public static extern int NtSetInformationProcess(IntPtr process, int infoClass, ref int info, int length);
+  [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError=true)] public static extern bool SetProcessInformation(IntPtr process, int infoClass, IntPtr info, int length);
+  [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+}
+'@
+      Add-Type -TypeDefinition $sig -ErrorAction SilentlyContinue | Out-Null
+      $done = @()
+      foreach ($targetPid in @(${pidList})) {
+        try {
+          $h = [MyraaProcBoost]::OpenProcess(0x0600, $false, [int]$targetPid)
+          if ($h -eq [IntPtr]::Zero) { continue }
+          $ioPriority = 3
+          $ioOk = ([MyraaProcBoost]::NtSetInformationProcess($h, 33, [ref]$ioPriority, 4) -eq 0)
+          $state = [System.Runtime.InteropServices.Marshal]::AllocHGlobal(12)
+          [System.Runtime.InteropServices.Marshal]::WriteInt32($state, 0, 1)
+          [System.Runtime.InteropServices.Marshal]::WriteInt32($state, 4, 1)
+          [System.Runtime.InteropServices.Marshal]::WriteInt32($state, 8, 0)
+          $powerOk = [MyraaProcBoost]::SetProcessInformation($h, 4, $state, 12)
+          [System.Runtime.InteropServices.Marshal]::FreeHGlobal($state)
+          [MyraaProcBoost]::CloseHandle($h) | Out-Null
+          if ($ioOk -or $powerOk) { $done += [int]$targetPid }
+        } catch {}
+      }
+      if ($done.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($done) -Compress }
+    `;
+    try {
+      const res = await runPowershellJson(script);
+      const okPids = (Array.isArray(res) ? res : []).map(Number).filter(Number.isFinite);
+      for (const p of okPids) gamePriorityExtraPids.add(p);
+      return okPids;
+    } catch (e) {
+      return [];
+    }
   }
 
   async function runEnableGameBoostInternal(options = {}) {
@@ -793,8 +1149,19 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
       toastsSuppressed: false,
       throttledHelperPids: [],
       throttledHelperCount: 0,
-      gpuConfiguredExes: []
+      gpuConfiguredExes: [],
+      previousPerfBoostMode: null,
+      perfBoostModeSet: false,
+      gameDvrTweaks: [],
+      gameModeExtraTweaks: [],
+      mmcssTweaks: [],
+      fsoExes: [],
+      ramTrimmed: false,
+      trimmedMb: 0,
+      ioPrioritizedPids: []
     };
+
+    if (!dryRun) gamePriorityExtraPids.clear();
 
     const fastTasks = [];
 
@@ -852,6 +1219,17 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
               }
             }
           }
+
+          // Processor performance boost mode → Aggressive when the plan exposes it
+          // (1 = Enabled is the Windows default; 2 = Aggressive boosts clocks harder under load).
+          const prevBoostMode = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, PERFBOOSTMODE_GUID);
+          if (prevBoostMode !== null && prevBoostMode < 2) {
+            const boostModeSet = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 2, PERFBOOSTMODE_GUID);
+            if (boostModeSet) {
+              result.previousPerfBoostMode = prevBoostMode;
+              result.perfBoostModeSet = true;
+            }
+          }
         }
       })());
     }
@@ -890,6 +1268,24 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     if (!dryRun && shouldForceGpu && candidateExePaths.length > 0) {
       fastTasks.push((async () => {
         result.gpuConfiguredExes = await applyHighPerfGpuPreferences(candidateExePaths);
+      })());
+    }
+
+    if (!dryRun && antiStutterEnabled) {
+      fastTasks.push((async () => {
+        result.gameDvrTweaks = await applyGameDvrOff();
+      })());
+      fastTasks.push((async () => {
+        result.gameModeExtraTweaks = await applyGameModeExtras();
+      })());
+      fastTasks.push((async () => {
+        result.mmcssTweaks = await applyMmcssTweaks();
+      })());
+    }
+
+    if (!dryRun && candidateExePaths.length > 0) {
+      fastTasks.push((async () => {
+        result.fsoExes = await applyFullscreenOptimizationsOff(candidateExePaths, { journal: false });
       })());
     }
 
@@ -997,6 +1393,19 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
 
     await Promise.all(fastTasks);
 
+    // Merge any per-exe tweaks applied by the launch watcher while activation was
+    // still in flight, so every applied change is journaled and restorable.
+    if (pendingFsoEntries.length > 0) {
+      const merged = [...(result.fsoExes || [])];
+      for (const entry of pendingFsoEntries) {
+        if (!merged.some(p => String(p.name).toLowerCase() === String(entry.name).toLowerCase())) {
+          merged.push(entry);
+        }
+      }
+      result.fsoExes = merged;
+      pendingFsoEntries.length = 0;
+    }
+
     if (!dryRun) {
       activeBoostState = {
         active: true,
@@ -1010,19 +1419,44 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
         coreParkingDisabled: result.coreParkingDisabled,
         previousCoreParking1Ac: result.previousCoreParking1Ac,
         coreParking1Disabled: result.coreParking1Disabled,
+        previousPerfBoostMode: result.previousPerfBoostMode,
+        perfBoostModeSet: result.perfBoostModeSet,
         previousAutoGameMode: result.previousAutoGameMode,
         gameModeForced: result.gameModeForced,
         previousOverlayGuid: result.previousOverlayGuid,
         overlaySwitched: result.overlaySwitched,
         previousToastSetting: result.previousToastSetting,
         toastsSuppressed: result.toastsSuppressed,
+        gameDvrTweaks: result.gameDvrTweaks,
+        gameModeExtraTweaks: result.gameModeExtraTweaks,
+        mmcssTweaks: result.mmcssTweaks,
+        fsoExes: result.fsoExes,
+        ramTrimmed: result.ramTrimmed,
+        trimmedMb: result.trimmedMb,
         closedApps: result.closedApps,
         freedMb: result.freedMb,
         prioritizedPids: [],
+        ioPrioritizedPids: [],
         throttledHelperPids: result.throttledHelperPids,
         gpuConfiguredExes: result.gpuConfiguredExes
       };
       writeJournal(activeBoostState);
+    }
+
+    // Real standby-list purge + background working-set trim (boostTrimRam).
+    // Runs after the boost is journaled and never delays game-process priority.
+    if (!dryRun && options.boostTrimRam !== false) {
+      const trimStartedAt = activeBoostState.startedAt;
+      trimStandbyListAndWorkingSets(Object.keys(HELPER_THROTTLE_TARGETS))
+        .then((trim) => {
+          if (activeBoostState.active && activeBoostState.startedAt === trimStartedAt) {
+            activeBoostState.ramTrimmed = Boolean(trim.purged || trim.trimmed > 0);
+            activeBoostState.trimmedMb = Math.max(0, Number(trim.freedMb) || 0);
+            writeJournal(activeBoostState);
+          }
+        })
+        .catch(() => {});
+      result.ramTrimScheduled = true;
     }
 
     return result;
@@ -1073,17 +1507,27 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     }
 
     let updated = 0;
+    const newlyPrioritized = [];
     const aboveNormalVal = os.constants?.priority?.PRIORITY_ABOVE_NORMAL ?? -7;
     for (const p of pidSet) {
       if (!p || activeBoostState.prioritizedPids.includes(p)) continue;
       try {
         os.setPriority(p, aboveNormalVal);
         activeBoostState.prioritizedPids.push(p);
+        newlyPrioritized.push(p);
         updated++;
       } catch (e) {}
     }
 
-    return { updated, pids: [...pidSet] };
+    const ioPrioritized = await applyGameProcessPriorityExtras(newlyPrioritized);
+    if (ioPrioritized.length > 0 && activeBoostState.active) {
+      activeBoostState.ioPrioritizedPids = [
+        ...new Set([...(activeBoostState.ioPrioritizedPids || []), ...ioPrioritized])
+      ];
+      writeJournal(activeBoostState);
+    }
+
+    return { updated, pids: [...pidSet], ioPrioritized };
   }
 
   async function disableGameBoost(options = {}) {
@@ -1107,6 +1551,10 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
       coreParkingDisabled: Boolean(activeBoostState.coreParkingDisabled ?? journal?.coreParkingDisabled),
       previousCoreParking1Ac: activeBoostState.previousCoreParking1Ac ?? journal?.previousCoreParking1Ac ?? null,
       coreParking1Disabled: Boolean(activeBoostState.coreParking1Disabled ?? journal?.coreParking1Disabled),
+      previousPerfBoostMode: activeBoostState.perfBoostModeSet
+        ? activeBoostState.previousPerfBoostMode
+        : (journal?.perfBoostModeSet ? journal?.previousPerfBoostMode : null),
+      perfBoostModeSet: Boolean(activeBoostState.perfBoostModeSet ?? journal?.perfBoostModeSet),
       previousAutoGameMode: activeBoostState.gameModeForced
         ? activeBoostState.previousAutoGameMode
         : journal?.previousAutoGameMode,
@@ -1117,6 +1565,10 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
         ? activeBoostState.previousToastSetting
         : journal?.previousToastSetting,
       toastsSuppressed: Boolean(activeBoostState.toastsSuppressed ?? journal?.toastsSuppressed),
+      gameDvrTweaks: activeBoostState.gameDvrTweaks?.length ? activeBoostState.gameDvrTweaks : (journal?.gameDvrTweaks || []),
+      gameModeExtraTweaks: activeBoostState.gameModeExtraTweaks?.length ? activeBoostState.gameModeExtraTweaks : (journal?.gameModeExtraTweaks || []),
+      mmcssTweaks: activeBoostState.mmcssTweaks?.length ? activeBoostState.mmcssTweaks : (journal?.mmcssTweaks || []),
+      fsoExes: activeBoostState.fsoExes?.length ? activeBoostState.fsoExes : (journal?.fsoExes || []),
       prioritizedPids: activeBoostState.prioritizedPids || [],
       throttledHelperPids: activeBoostState.throttledHelperPids || []
     };
@@ -1151,19 +1603,29 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
       coreParkingDisabled: false,
       previousCoreParking1Ac: null,
       coreParking1Disabled: false,
+      previousPerfBoostMode: null,
+      perfBoostModeSet: false,
       previousAutoGameMode: undefined,
       gameModeForced: false,
       previousOverlayGuid: '',
       overlaySwitched: false,
       previousToastSetting: undefined,
       toastsSuppressed: false,
+      gameDvrTweaks: [],
+      gameModeExtraTweaks: [],
+      mmcssTweaks: [],
+      fsoExes: [],
+      ramTrimmed: false,
+      trimmedMb: 0,
       closedApps: [],
       freedMb: 0,
       prioritizedPids: [],
+      ioPrioritizedPids: [],
       throttledHelperPids: [],
       gpuConfiguredExes: [],
       hardwareProfile: cachedHardwareProfile
     };
+    gamePriorityExtraPids.clear();
     clearJournal();
 
     return {
@@ -1205,6 +1667,8 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     disableGameBoost,
     boostGameProcessPriority,
     applyHighPerfGpuPreferences,
+    applyFullscreenOptimizationsOff,
+    trimStandbyListAndWorkingSets,
     recoverLeftoverBoostOnStartup,
     getCurrentState,
     isActivatingOrActive,

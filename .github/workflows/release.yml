@@ -53,10 +53,10 @@ jobs:
           npm run verify:agent
           node scripts/verify-steam-download-snapshot.mjs
 
-      - name: Build Windows NSIS installer (.exe)
-        run: npm run dist:win -- --publish never
+      - name: Build Windows installer, portable ZIP & MSIX packages
+        run: npm run dist:all
 
-      - name: Publish updated installer to GitHub Release (ps5)
+      - name: Publish updated distribution to GitHub Release (ps5)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,19 +73,28 @@ jobs:
           $version = $pkg.version
           $tag = 'ps5'
           $exePath = "release/MYRAA-PS5-Setup-$version.exe"
+          $exeName = Split-Path $exePath -Leaf
           $blockmapPath = "$exePath.blockmap"
+          $canonicalSetupPath = 'release/MYRAA-Setup.exe'
+          $portableZipPath = 'release/MYRAA-Portable.zip'
+          $msixPath = 'release/MYRAA-MSIX.msix'
+          $sumsPath = 'release/SHA256SUMS.txt'
           if (-not (Test-Path $exePath)) {
             throw "Expected installer not found at $exePath"
           }
 
           $notes = @"
-          Automated Windows x64 build for **MYRAA v$version** (commit ``$shortSha``).
+          Automated Windows x64 distribution for **MYRAA v$version** (commit ``$shortSha``).
 
-          ### Highlights
-          - Xbox ownership verified via Windows Store entitlements (excludes unowned Game Pass catalog titles, DLC/add-ons, trials, and redundant launcher/platform cards)
-          - Strict Steam Favorites-only sync with download progress & pause/resume
-          - Nixxes / multi-stage pre-launcher window focus & handoff handling (Spider-Man, Ghost of Tsushima, etc.)
-          - Smooth 120 FPS carousel gliding, keyboard (``A``/``D``, Arrows, ``Home``/``End``) & controller navigation
+          ### Distribution Assets
+          - ``$exeName`` / ``MYRAA-Setup.exe`` — Per-user NSIS Windows 10/11 x64 installer (no UAC admin required by default)
+          - ``MYRAA-Portable.zip`` — Portable x64 archive containing ``MYRAA.exe`` and runtime files
+          - ``MYRAA-MSIX.msix`` — Unsigned Store-ready MSIX package (``runFullTrust`` least privilege)
+          - ``SHA256SUMS.txt`` — SHA-256 checksums for verification
+
+          ### Digital Signature & Integrity
+          - Verify integrity: ``certutil -hashfile $exeName SHA256`` against ``SHA256SUMS.txt``.
+          - Current standalone binaries are unsigned public OSS builds; see ``WINDOWS_INSTALLATION_GUIDE.md`` for SmartScreen and Microsoft Store details.
           "@
 
           $exists = $true
@@ -99,11 +108,11 @@ jobs:
             gh release create $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes $notes
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
           } else {
-            # Remove older setup executables before uploading the newly built installer
+            # Remove stale setup executables, archives, MSIX, and checksums before uploading new assets
             $relJson = gh release view $tag --repo $repo --json assets | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0) { throw "gh release view failed with exit code $LASTEXITCODE" }
             foreach ($asset in $relJson.assets) {
-              if ($asset.name -match '\.(exe|blockmap|zip)$' -and $asset.name -ne (Split-Path $exePath -Leaf) -and $asset.name -ne (Split-Path $blockmapPath -Leaf)) {
+              if ($asset.name -match '\.(exe|blockmap|zip|msix|appx)$' -or $asset.name -eq 'SHA256SUMS.txt') {
                 gh release delete-asset $tag $asset.name --repo $repo --yes
                 if ($LASTEXITCODE -ne 0) { throw "gh release delete-asset failed for $($asset.name)" }
               }
@@ -113,7 +122,9 @@ jobs:
           }
 
           $uploadFiles = @($exePath)
-          if (Test-Path $blockmapPath) { $uploadFiles += $blockmapPath }
+          foreach ($opt in @($blockmapPath, $canonicalSetupPath, $portableZipPath, $msixPath, $sumsPath)) {
+            if (Test-Path $opt) { $uploadFiles += $opt }
+          }
           gh release upload $tag @uploadFiles --repo $repo --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
 

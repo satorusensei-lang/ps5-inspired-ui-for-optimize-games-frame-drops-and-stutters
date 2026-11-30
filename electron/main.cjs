@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, protocol, net, session } = require('electron');
 const path = require('path');
 const http = require('http');
 const child_process = require('child_process');
@@ -21,9 +21,111 @@ protocol.registerSchemesAsPrivileged([
   }
 ]);
 
-const execAsync = util.promisify(child_process.exec);
 const execFileAsync = util.promisify(child_process.execFile);
 let mainWindow = null;
+
+// --------------------------------------------------------------------------
+// Local IPC hardening
+// --------------------------------------------------------------------------
+// Only processes started by MYRAA may be terminated through the renderer bridge.
+// This prevents a compromised renderer from killing arbitrary Windows processes.
+const launchedProcessPids = new Set();
+
+// Protocol allowlist for shell.openExternal(). Never allow file:, javascript:,
+// ms-msdt:, or other high-risk handlers from renderer-supplied strings.
+const ALLOWED_EXTERNAL_PROTOCOLS = new Set([
+  'http:',
+  'https:',
+  'steam:',
+  'com.epicgames.launcher:',
+  'xbox:',
+  'msxbox:',
+  'uplay:',
+  'goggalaxy:',
+  'origin:',
+  'ea:',
+  'riot:',
+  'vscode:',
+  'ms-settings:'
+]);
+
+function isTrustedIpcSender(event) {
+  return Boolean(
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    event &&
+    event.sender === mainWindow.webContents
+  );
+}
+
+function normalizeSafePid(value) {
+  const pid = Number(value);
+  if (!Number.isInteger(pid) || pid <= 4) return null;
+  if (pid === process.pid || pid === process.ppid) return null;
+  try {
+    if (pid === mainWindow?.webContents?.getOSProcessId?.()) return null;
+  } catch (e) {}
+  return pid;
+}
+
+function isAllowedExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    return ALLOWED_EXTERNAL_PROTOCOLS.has(parsed.protocol.toLowerCase());
+  } catch (e) {
+    return false;
+  }
+}
+
+function runTaskkill(args) {
+  return execFileAsync('taskkill.exe', args, { windowsHide: true, timeout: 5000 });
+}
+
+function trackLaunchedPid(pid) {
+  const safePid = normalizeSafePid(pid);
+  if (safePid) launchedProcessPids.add(safePid);
+  return safePid;
+}
+
+function untrackLaunchedPid(pid) {
+  const safePid = normalizeSafePid(pid);
+  if (safePid) launchedProcessPids.delete(safePid);
+}
+
+// Media apps are launched as Brave/Edge/Chrome app windows. A browser may hand
+// the window to an already-running instance, so the original PID can be gone
+// while the window still belongs to another process of the same image. Allow
+// only those known media host images in addition to PIDs MYRAA spawned itself.
+const MEDIA_HOST_IMAGES = new Set(['brave.exe', 'msedge.exe', 'chrome.exe']);
+
+async function getProcessImageName(pid) {
+  try {
+    const { stdout } = await execFileAsync(
+      'tasklist.exe',
+      ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
+      { windowsHide: true, timeout: 5000 }
+    );
+    const match = String(stdout || '').trim().match(/^"([^"]+)"/);
+    return match ? path.basename(match[1]).toLowerCase() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function canTerminatePid(pid) {
+  const safePid = normalizeSafePid(pid);
+  if (!safePid) return false;
+  if (launchedProcessPids.has(safePid)) return true;
+  const image = await getProcessImageName(safePid);
+  return Boolean(image && MEDIA_HOST_IMAGES.has(image));
+}
+
+function isSafeExeName(name) {
+  if (typeof name !== 'string') return false;
+  if (name.includes('..') || name.includes('"') || name.includes('\\') || name.includes('/')) return false;
+  return /^[A-Za-z0-9][A-Za-z0-9 ._()+-]*\.exe$/i.test(name);
+}
+
 let viteProcess = null;
 let isGameplayBoostPaused = false;
 let lastBoostOptions = { boostRestoreClosedApps: false };
@@ -33,9 +135,10 @@ let launchPrevAlwaysOnTop = false;
 let launchShouldMinimizeWhenReady = true;
 let launchTargetMeta = null;
 
-// Set Windows AppUserModelId for authentic taskbar grouping & icon display
+// Set Windows AppUserModelId & canonical app name for MYRAA userData and taskbar identity
+app.setName('MYRAA');
 if (process.platform === 'win32') {
-  app.setAppUserModelId('com.sony.playstation5');
+  app.setAppUserModelId('com.myraa.ps5');
 }
 
 // --------------------------------------------------------------------------
@@ -150,9 +253,13 @@ if (!gotTheLock) {
 }
 
 function checkDevServer(url) {
+  // FIX: Bug #9 - Verify a known API endpoint rather than any 2xx on root
+  // This ensures Vite plugin middlewares are fully registered before we consider the server ready
+  const apiUrl = new URL('/api/steam/downloads', url).href;
   return new Promise((resolve) => {
-    const req = http.get(url, (res) => {
-      resolve(res.statusCode >= 200 && res.statusCode < 400);
+    const req = http.get(apiUrl, (res) => {
+      // Accept 200 (OK) or 503 (Service Unavailable but endpoint exists = middleware registered)
+      resolve(res.statusCode === 200 || res.statusCode === 503);
     });
     req.on('error', () => resolve(false));
     req.setTimeout(600, () => {
@@ -171,21 +278,14 @@ async function ensureDevServer(url) {
       ? path.join(__dirname, '../node_modules/.bin/vite.cmd')
       : path.join(__dirname, '../node_modules/.bin/vite');
 
-    if (fs.existsSync(localVite)) {
-      viteProcess = child_process.spawn(localVite, ['--port', '5173'], {
-        cwd: path.join(__dirname, '..'),
-        shell: isWin,
-        stdio: 'ignore',
-        windowsHide: isWin
-      });
-    } else {
-      viteProcess = child_process.spawn('npx', ['vite', '--port', '5173'], {
-        cwd: path.join(__dirname, '..'),
-        shell: isWin,
-        stdio: 'ignore',
-        windowsHide: isWin
-      });
-    }
+    // FIX: Bug #1 - avoid .cmd shims entirely and spawn npx vite --port 5173
+    // consistently on Windows to avoid potential quoting issues with Vite's shim.
+    viteProcess = child_process.spawn('npx', ['vite', '--port', '5173'], {
+      cwd: path.join(__dirname, '..'),
+      shell: isWin,
+      stdio: 'ignore',
+      windowsHide: isWin
+    });
 
     for (let i = 0; i < 35; i++) {
       await new Promise(r => setTimeout(r, 200));
@@ -211,7 +311,7 @@ async function createWindow() {
     minWidth: 1024,
     minHeight: 640,
     backgroundColor: '#050508',
-    title: 'PlayStation 5',
+    title: 'MYRAA',
     icon: iconPath,
     frame: false, // Frameless for authentic PS5 console borderless experience
     autoHideMenuBar: true,
@@ -220,12 +320,30 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       // Keep Steam progress polling and its UI updates live while MYRAA is
       // covered by Steam or another window. Electron throttles hidden pages
       // by default, which can leave the dashboard showing an old snapshot.
       backgroundThrottling: false,
-      webSecurity: false // Allows smooth loading of local game covers & media assets
+      webSecurity: true
+    }
+  });
+
+  // Restrict external popup windows and unvalidated navigations
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const raw = String(url || '').trim();
+    if (/^https?:\/\//i.test(raw)) {
+      shell.openExternal(raw).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const raw = String(targetUrl || '');
+    const isAllowed =
+      raw.startsWith('app://myraa/') ||
+      (!app.isPackaged && raw.startsWith('http://localhost:5173/'));
+    if (!isAllowed) {
+      event.preventDefault();
     }
   });
 
@@ -417,7 +535,7 @@ const SKIP_EXE_SCAN_DIRS = new Set([
   'support', 'easyanticheat', 'battleye', 'extras', 'node_modules'
 ]);
 
-function resolveSteamExecutablesWithPaths(targetAppId, title) {
+function resolveSteamExecutablesWithPaths(targetAppId) {
   const exeNames = new Set();
   const exePaths = new Set();
   try {
@@ -425,6 +543,9 @@ function resolveSteamExecutablesWithPaths(targetAppId, title) {
     let installDir = '';
     let foundSteamApps = null;
 
+    // Only resolve by appId via manifest - do NOT use title heuristics.
+    // Title fallback was removed (Bug #5 fix) to prevent injection via
+    // fuzzy folder-name matching in Steam common directories.
     for (const sApps of steamLibraries) {
       if (!fs.existsSync(sApps)) continue;
       if (targetAppId) {
@@ -435,27 +556,6 @@ function resolveSteamExecutablesWithPaths(targetAppId, title) {
             const matchDir = manifestContent.match(/"installdir"\s+"([^"]+)"/);
             if (matchDir) {
               installDir = matchDir[1];
-              foundSteamApps = sApps;
-              break;
-            }
-          } catch (e) {}
-        }
-      }
-    }
-
-    if (!installDir && title) {
-      for (const sApps of steamLibraries) {
-        const commonDir = path.join(sApps, 'common');
-        if (fs.existsSync(commonDir)) {
-          try {
-            const commons = fs.readdirSync(commonDir);
-            const cleanTitle = title.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-            const matched = commons.find(c => {
-              const cleanC = c.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-              return cleanTitle.includes(cleanC) || cleanC.includes(cleanTitle);
-            });
-            if (matched) {
-              installDir = matched;
               foundSteamApps = sApps;
               break;
             }
@@ -510,8 +610,8 @@ function resolveSteamExecutablesWithPaths(targetAppId, title) {
   return { names: [...exeNames], paths: [...exePaths] };
 }
 
-function resolveSteamExecutables(targetAppId, title) {
-  return resolveSteamExecutablesWithPaths(targetAppId, title).names;
+function resolveSteamExecutables(targetAppId) {
+  return resolveSteamExecutablesWithPaths(targetAppId).names;
 }
 
 // --------------------------------------------------------------------------
@@ -1090,19 +1190,12 @@ if ($activeGamePid -gt 0 -and $activeGameHwnd -ne [IntPtr]::Zero) {
 `;
 
   try {
-    const dataDir = getUserDataDir();
-    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-    const scriptPath = path.join(dataDir, 'launch_guard.ps1');
-    const existingScript = fs.existsSync(scriptPath) ? fs.readFileSync(scriptPath, 'utf8') : '';
-    if (existingScript !== psScript) {
-      fs.writeFileSync(scriptPath, psScript, 'utf8');
-    }
     const proc = child_process.spawn(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      ['-NoProfile', '-NonInteractive', '-Command', '-'],
       {
         windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
         env: {
           ...process.env,
           MYRAA_HWND: myraaHwndStr,
@@ -1112,6 +1205,7 @@ if ($activeGamePid -gt 0 -and $activeGameHwnd -ne [IntPtr]::Zero) {
       }
     );
     launchReadinessProcess = proc;
+    proc.stdin.end(psScript);
 
     let stdoutBuf = '';
     proc.stderr.on('data', (chunk) => {
@@ -1154,6 +1248,9 @@ if ($activeGamePid -gt 0 -and $activeGameHwnd -ne [IntPtr]::Zero) {
           }
           if (msg.exePath && typeof gameBoost.applyHighPerfGpuPreferences === 'function') {
             gameBoost.applyHighPerfGpuPreferences([msg.exePath]).catch(() => {});
+          }
+          if (msg.exePath && typeof gameBoost.applyFullscreenOptimizationsOff === 'function') {
+            gameBoost.applyFullscreenOptimizationsOff([msg.exePath]).catch(() => {});
           }
           if (gameBoost.isActivatingOrActive?.() && lastBoostOptions?.boostGameProcessPriority !== false && msg.pid) {
             gameBoost.boostGameProcessPriority({ pid: Number(msg.pid), targetExes: msg.processName ? [`${msg.processName}.exe`] : [] }).catch(() => {});
@@ -1318,8 +1415,11 @@ function isActualGameLaunchRequest(data = {}) {
   return Boolean((appId && /^\d+$/.test(String(appId))) || (execPath && fs.existsSync(String(execPath).trim())) || u);
 }
 
-ipcMain.handle('game:launch', async (_event, data) => {
+ipcMain.handle('game:launch', async (event, data) => {
   try {
+    if (!isTrustedIpcSender(event)) {
+      return { success: false, error: 'Unauthorized IPC sender' };
+    }
     const { execPath, uri, appId, title, args } = data || {};
     console.log(`[Electron Launcher] Request to launch: ${title || appId || uri || execPath}`);
 
@@ -1330,7 +1430,7 @@ ipcMain.handle('game:launch', async (_event, data) => {
     }
 
     const resolvedSteam = (appId && /^\d+$/.test(String(appId)))
-      ? resolveSteamExecutablesWithPaths(String(appId), title || undefined)
+      ? resolveSteamExecutablesWithPaths(String(appId))
       : { names: [], paths: [] };
     const isRealLaunch = isActualGameLaunchRequest(data);
 
@@ -1361,6 +1461,8 @@ ipcMain.handle('game:launch', async (_event, data) => {
           gameInfo: { appId, title, uri, execPath, candidateExePaths }
         }).then((boostRes) => {
           if (mainWindow && !mainWindow.isDestroyed()) {
+            // Phase 1: Throttle launcher background resources
+            mainWindow.webContents.setBackgroundThrottling(true);
             mainWindow.webContents.send('boost:state-changed', { ...gameBoost.getCurrentState(), ...boostRes });
           }
         }).catch((e) => {
@@ -1368,6 +1470,18 @@ ipcMain.handle('game:launch', async (_event, data) => {
         });
       } catch (e) {
         console.warn('[Game Boost] Backend auto-boost warning:', e.message);
+      }
+    }
+
+    // Per-exe compatibility flags are read by Windows at process creation, so apply
+    // them before the game is spawned rather than after its first window appears.
+    if (isRealLaunch) {
+      const prelaunchExePaths = resolvedSteam.paths.length > 0
+        ? resolvedSteam.paths
+        : (execPath && fs.existsSync(String(execPath).trim()) ? [String(execPath).trim()] : []);
+      if (prelaunchExePaths.length > 0) {
+        await gameBoost.applyHighPerfGpuPreferences(prelaunchExePaths).catch(() => {});
+        await gameBoost.applyFullscreenOptimizationsOff(prelaunchExePaths).catch(() => {});
       }
     }
 
@@ -1383,7 +1497,10 @@ ipcMain.handle('game:launch', async (_event, data) => {
 
     // 1. Steam Games: Always prefer Steam URI protocol so Steam overlay, achievements, and DRM work properly
     if (appId && /^\d+$/.test(String(appId))) {
-      const launchTarget = uri || `steam://rungameid/${appId}`;
+      const steamUri = typeof uri === 'string' ? uri.trim() : '';
+      const launchTarget = /^steam:\/\/rungameid\/\d+$/i.test(steamUri)
+        ? steamUri
+        : `steam://rungameid/${appId}`;
       await shell.openExternal(launchTarget);
       try {
         startActiveGameMonitor({ appId: String(appId), title, targetExes: resolvedSteam.names });
@@ -1409,7 +1526,9 @@ ipcMain.handle('game:launch', async (_event, data) => {
         detached: true,
         stdio: 'ignore'
       });
+      trackLaunchedPid(proc.pid);
       proc.on('exit', () => {
+        untrackLaunchedPid(proc.pid);
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('game:process-exited', { execPath: cleanPath, title, pid: proc.pid });
         }
@@ -1429,7 +1548,12 @@ ipcMain.handle('game:launch', async (_event, data) => {
 
     // 3. General Protocol / URI Launch
     if (uri) {
-      await shell.openExternal(uri);
+      const rawUri = String(uri).trim();
+      if (!isAllowedExternalUrl(rawUri)) {
+        if (isRealLaunch) releaseLaunchGuard({ minimize: false });
+        return { success: false, error: 'Blocked protocol for launch URI' };
+      }
+      await shell.openExternal(rawUri);
       if (isRealLaunch) {
         startLaunchReadinessWatcher({
           title,
@@ -1437,7 +1561,7 @@ ipcMain.handle('game:launch', async (_event, data) => {
           shouldMinimize
         });
       }
-      return { success: true, method: 'shell', target: uri };
+      return { success: true, method: 'shell', target: rawUri };
     }
 
     if (isRealLaunch) releaseLaunchGuard({ minimize: false });
@@ -1449,8 +1573,11 @@ ipcMain.handle('game:launch', async (_event, data) => {
   }
 });
 
-ipcMain.handle('game:close', async (_event, data) => {
+ipcMain.handle('game:close', async (event, data) => {
   try {
+    if (!isTrustedIpcSender(event)) {
+      return { success: false, error: 'Unauthorized IPC sender' };
+    }
     const payload = data || {};
     const { execPath, title, appId, launchUri, pid } = payload;
 
@@ -1459,13 +1586,20 @@ ipcMain.handle('game:close', async (_event, data) => {
     await endGameplayBoost({ restoreClosedApps: Boolean(lastBoostOptions?.boostRestoreClosedApps) });
 
     // Prefer PID-based termination when the sender knows the exact PID.
-    if (pid && !isNaN(Number(pid))) {
-      const targetPid = Number(pid);
+    if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
+      const targetPid = normalizeSafePid(pid);
+      if (!targetPid) {
+        return { success: false, error: 'Invalid PID provided' };
+      }
+      if (!(await canTerminatePid(targetPid))) {
+        return { success: false, error: 'Refusing to terminate a process MYRAA did not launch' };
+      }
       try {
-        await execAsync(`taskkill /PID ${targetPid} /T /F`);
+        await runTaskkill(['/PID', String(targetPid), '/T', '/F']);
       } catch (err) {
         console.warn(`[Electron Launcher] taskkill pid info:`, err.message);
       }
+      untrackLaunchedPid(targetPid);
       return { success: true, closedPid: targetPid, processesKilled: 1 };
     }
 
@@ -1484,18 +1618,22 @@ ipcMain.handle('game:close', async (_event, data) => {
         return { success: false, error: 'Utility app cannot be closed as a console game' };
       }
       try {
-        const resolvedExes = resolveSteamExecutables(normalized, title || undefined);
+        const resolvedExes = resolveSteamExecutables(normalized);
         if (resolvedExes.length > 0) {
+          const safeExes = resolvedExes.filter(isSafeExeName);
+          if (safeExes.length === 0) {
+            return { success: false, error: 'No safe executable names resolved for this Steam app.' };
+          }
           let killed = 0;
-          await Promise.all(resolvedExes.map(async (exeName) => {
+          await Promise.all(safeExes.map(async (exeName) => {
             try {
-              await execAsync(`taskkill /IM "${exeName}" /T /F`);
+              await runTaskkill(['/IM', exeName, '/T', '/F']);
               killed++;
             } catch (err) {
               console.warn(`[Electron Launcher] taskkill info for ${exeName}:`, err.message);
             }
           }));
-          return { success: true, closed: resolvedExes, appId: normalized, processesKilled: killed };
+          return { success: true, closed: safeExes, appId: normalized, processesKilled: killed };
         }
         return { success: false, error: `No eligible executables found for Steam app ${normalized} in its manifest install folder.` };
       } catch (steamErr) {
@@ -1512,12 +1650,12 @@ ipcMain.handle('game:close', async (_event, data) => {
         return { success: false, error: 'Provided execPath does not exist on disk.' };
       }
       const exeName = path.basename(trimmed);
-      if (!exeName.toLowerCase().endsWith('.exe')) {
-        return { success: false, error: 'Provided execPath does not point to an .exe.' };
+      if (!isSafeExeName(exeName)) {
+        return { success: false, error: 'Provided execPath does not point to a safe .exe name.' };
       }
       let killed = 0;
       try {
-        await execAsync(`taskkill /IM "${exeName}" /T /F`);
+        await runTaskkill(['/IM', exeName, '/T', '/F']);
         killed = 1;
       } catch (err) {
         console.warn(`[Electron Launcher] taskkill info for ${exeName}:`, err.message);
@@ -1537,18 +1675,25 @@ ipcMain.handle('game:close', async (_event, data) => {
   }
 });
 
-ipcMain.handle('app:kill-pid', async (_event, pid) => {
+ipcMain.handle('app:kill-pid', async (event, pid) => {
   try {
-    const targetPid = typeof pid === 'object' && pid !== null ? pid.pid : pid;
-    if (targetPid && !isNaN(Number(targetPid))) {
-      try {
-        await execAsync(`taskkill /PID ${targetPid} /T /F`);
-      } catch (err) {
-        console.warn(`[Electron Launcher] taskkill pid info:`, err.message);
-      }
-      return { success: true, pid: targetPid };
+    if (!isTrustedIpcSender(event)) {
+      return { success: false, error: 'Unauthorized IPC sender' };
     }
-    return { success: false, error: 'Invalid PID provided' };
+    const targetPid = normalizeSafePid(typeof pid === 'object' && pid !== null ? pid.pid : pid);
+    if (!targetPid) {
+      return { success: false, error: 'Invalid PID provided' };
+    }
+    if (!(await canTerminatePid(targetPid))) {
+      return { success: false, error: 'Refusing to terminate a process MYRAA did not launch' };
+    }
+    try {
+      await runTaskkill(['/PID', String(targetPid), '/T', '/F']);
+    } catch (err) {
+      console.warn(`[Electron Launcher] taskkill pid info:`, err.message);
+    }
+    untrackLaunchedPid(targetPid);
+    return { success: true, pid: targetPid };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -1585,7 +1730,7 @@ ipcMain.handle('boost:enable', async (_event, options = {}) => {
     lastBoostOptions = { ...(options || {}) };
     const enrichedOptions = { ...(options || {}) };
     if (enrichedOptions.gameInfo?.appId && /^\d+$/.test(String(enrichedOptions.gameInfo.appId))) {
-      const resolved = resolveSteamExecutablesWithPaths(String(enrichedOptions.gameInfo.appId), enrichedOptions.gameInfo.title);
+      const resolved = resolveSteamExecutablesWithPaths(String(enrichedOptions.gameInfo.appId));
       if (resolved.paths.length > 0) {
         enrichedOptions.gameInfo = { ...enrichedOptions.gameInfo, candidateExePaths: resolved.paths };
       }
@@ -1651,13 +1796,13 @@ ipcMain.handle('app:reboot', () => {
   app.exit(0);
 });
 
-ipcMain.handle('shell:open-external', async (_event, url) => {
+ipcMain.handle('shell:open-external', async (event, url) => {
   try {
+    if (!isTrustedIpcSender(event)) return false;
     const raw = String(url || '').trim();
-    if (/^https?:\/\//i.test(raw)) {
-      await shell.openExternal(raw);
-      return true;
-    }
+    if (!isAllowedExternalUrl(raw)) return false;
+    await shell.openExternal(raw);
+    return true;
   } catch (e) {}
   return false;
 });
@@ -1966,50 +2111,72 @@ ipcMain.handle('settings:save', async (_event, newSettings) => {
 
 // Live Windows Wi-Fi Network Query
 ipcMain.handle('system:get-wifi-networks', async () => {
-  return new Promise((resolve) => {
-    if (process.platform !== 'win32') {
-      return resolve({ connected: null, networks: [] });
-    }
-    child_process.exec('netsh wlan show networks mode=bssid', { windowsHide: true }, (err, stdout) => {
-      const networks = [];
-      if (!err && stdout) {
-        const blocks = stdout.split(/SSID \d+\s*:\s*/i).slice(1);
-        for (const block of blocks) {
-          const lines = block.split(/\r?\n/);
-          const ssid = (lines[0] || '').trim();
-          if (!ssid) continue;
-          const auth = (block.match(/Authentication\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
-          const signal = (block.match(/Signal\s*:\s*(\d+)%/i)?.[1] || '0').trim();
-          const band = (block.match(/Band\s*:\s*([^\r\n]+)/i)?.[1] || '5 GHz').trim();
-          networks.push({ ssid, auth, signal: parseInt(signal, 10), band });
-        }
+  if (process.platform !== 'win32') {
+    return { connected: null, networks: [] };
+  }
+  try {
+    const [netsRes, ifaceRes] = await Promise.allSettled([
+      execFileAsync('netsh.exe', ['wlan', 'show', 'networks', 'mode=bssid'], { windowsHide: true, timeout: 4000 }),
+      execFileAsync('netsh.exe', ['wlan', 'show', 'interfaces'], { windowsHide: true, timeout: 4000 })
+    ]);
+    const networks = [];
+    const stdout = netsRes.status === 'fulfilled' ? netsRes.value.stdout : '';
+    if (stdout) {
+      const blocks = stdout.split(/SSID \d+\s*:\s*/i).slice(1);
+      for (const block of blocks) {
+        const lines = block.split(/\r?\n/);
+        const ssid = (lines[0] || '').trim();
+        if (!ssid) continue;
+        const auth = (block.match(/Authentication\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
+        const signal = (block.match(/Signal\s*:\s*(\d+)%/i)?.[1] || '0').trim();
+        const band = (block.match(/Band\s*:\s*([^\r\n]+)/i)?.[1] || '5 GHz').trim();
+        networks.push({ ssid, auth, signal: parseInt(signal, 10), band });
       }
-      child_process.exec('netsh wlan show interfaces', { windowsHide: true }, (_err2, stdout2) => {
-        let connected = null;
-        if (stdout2) {
-          const state = (stdout2.match(/State\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
-          const curSsid = (stdout2.match(/\bSSID\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
-          const curSignal = (stdout2.match(/Signal\s*:\s*(\d+)%/i)?.[1] || '0').trim();
-          const curRadio = (stdout2.match(/Radio type\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
-          if (state.toLowerCase().includes('connected') && curSsid) {
-            connected = { ssid: curSsid, signal: parseInt(curSignal, 10), radio: curRadio };
-          }
-        }
-        resolve({ connected, networks });
-      });
-    });
-  });
+    }
+    let connected = null;
+    const stdout2 = ifaceRes.status === 'fulfilled' ? ifaceRes.value.stdout : '';
+    if (stdout2) {
+      const state = (stdout2.match(/State\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
+      const curSsid = (stdout2.match(/\bSSID\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
+      const curSignal = (stdout2.match(/Signal\s*:\s*(\d+)%/i)?.[1] || '0').trim();
+      const curRadio = (stdout2.match(/Radio type\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
+      if (state.toLowerCase().includes('connected') && curSsid) {
+        connected = { ssid: curSsid, signal: parseInt(curSignal, 10), radio: curRadio };
+      }
+    }
+    return { connected, networks };
+  } catch (e) {
+    return { connected: null, networks: [] };
+  }
 });
 
 // Live Windows Logical Disks Storage Query
 ipcMain.handle('system:get-storage-drives', async () => {
+  if (process.platform !== 'win32') {
+    return [];
+  }
+  const ps = "Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -eq 3 } | ForEach-Object { [PSCustomObject]@{ DeviceID = $_.DeviceID; VolumeName = $_.VolumeName; Size = [math]::Round($_.Size / 1GB, 1); FreeSpace = [math]::Round($_.FreeSpace / 1GB, 1) } } | ConvertTo-Json -Compress";
   return new Promise((resolve) => {
-    if (process.platform !== 'win32') {
-      return resolve([]);
-    }
-    const ps = "Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -eq 3 } | ForEach-Object { [PSCustomObject]@{ DeviceID = $_.DeviceID; VolumeName = $_.VolumeName; Size = [math]::Round($_.Size / 1GB, 1); FreeSpace = [math]::Round($_.FreeSpace / 1GB, 1) } } | ConvertTo-Json -Compress";
-    child_process.exec(`powershell.exe -NoProfile -Command "${ps}"`, { windowsHide: true }, (err, stdout) => {
-      if (err || !stdout) return resolve([]);
+    const proc = child_process.spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', '-'],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }
+    );
+    let stdout = '';
+    const timer = setTimeout(() => {
+      try { proc.kill(); } catch {}
+      resolve([]);
+    }, 5000);
+    proc.stdout.on('data', (chunk) => {
+      if (stdout.length < 256 * 1024) stdout += chunk.toString('utf8');
+    });
+    proc.on('error', () => {
+      clearTimeout(timer);
+      resolve([]);
+    });
+    proc.on('close', () => {
+      clearTimeout(timer);
+      if (!stdout.trim()) return resolve([]);
       try {
         let list = JSON.parse(stdout.trim());
         if (!Array.isArray(list)) list = [list];
@@ -2025,6 +2192,7 @@ ipcMain.handle('system:get-storage-drives', async () => {
         resolve([]);
       }
     });
+    proc.stdin.end(ps);
   });
 });
 
@@ -2249,7 +2417,7 @@ async function ensureSteamCdpSocket() {
   return await steamWsConnectingPromise;
 }
 
-async function evaluateSteamCdp(expression, { awaitPromise = false, timeoutMs = 1000 } = {}) {
+async function evaluateSteamCdp(expression, { awaitPromise = false, timeoutMs = 2000 } = {}) {
   try {
     const ws = await ensureSteamCdpSocket();
     if (!ws || ws.readyState !== 1) return null;
@@ -4235,7 +4403,7 @@ async function getLiveSteamCDPData() {
                   cleanup();
                   res({ overview, items });
                 }
-              }, 700);
+              }, 1500); // FIX: Bug #10 - increased from 700ms to 1500ms to avoid dropping slow Steam responses
 
               try {
                 const downloads = window.SteamClient?.Downloads;
@@ -4540,6 +4708,9 @@ async function controlSteamDownload(appId, action) {
 
       try {
         listenerHandle = dl.RegisterForDownloadItems((isInitial, data) => {
+          // FIX: Bug #6 - Ignore the initial snapshot Steam sends on registration
+          // so we don't misinterpret the pre-action state as the post-action outcome.
+          if (isInitial) return;
           const item = data?.[0]?.item_data?.find(i => i.appid === numId);
           if (item) {
             ${action === 'pause' ? `

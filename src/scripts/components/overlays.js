@@ -465,3 +465,246 @@ export function turnOffPS5() {
     window.addEventListener('keydown', turnOn, { once: true });
   }, 2200);
 }
+
+/* ==========================================================================
+   PS5 Trophy Notification Queue System
+   - Authentic top-right slide-in banner
+   - Queue support for multiple sequential notifications
+   - Trophy-specific gold styling and chime
+   - Auto-dismiss with configurable duration
+   ========================================================================== */
+
+const notificationQueue = [];
+let isShowingNotification = false;
+let notificationBanner = null;
+
+function getNotificationBanner() {
+  if (!notificationBanner) {
+    notificationBanner = document.getElementById('ps5-notification-banner');
+    if (!notificationBanner) {
+      notificationBanner = document.createElement('div');
+      notificationBanner.id = 'ps5-notification-banner';
+      notificationBanner.className = 'ps5-notification-banner';
+      document.body.appendChild(notificationBanner);
+    }
+  }
+  return notificationBanner;
+}
+
+function getNotificationIconSvg(title, subtitle) {
+  const lowerTitle = (title || '').toLowerCase();
+  const lowerSub = (subtitle || '').toLowerCase();
+
+  if (lowerTitle.includes('trophy') || lowerTitle.includes('🏆') || lowerTitle.includes('platinum') || lowerTitle.includes('gold') || lowerTitle.includes('silver') || lowerTitle.includes('bronze')) {
+    return `
+      <div class="ps5-toast-icon-wrap toast-icon-gold">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+        </svg>
+      </div>`;
+  }
+
+  if (lowerTitle.includes('download') || lowerTitle.includes('update') || lowerTitle.includes('install')) {
+    return `
+      <div class="ps5-toast-icon-wrap toast-icon-cyan">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+      </div>`;
+  }
+
+  if (lowerTitle.includes('friend') || lowerTitle.includes('online') || lowerTitle.includes('party') || lowerTitle.includes('message') || lowerTitle.includes('invite')) {
+    return `
+      <div class="ps5-toast-icon-wrap toast-icon-purple">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      </div>`;
+  }
+
+  return `
+    <div class="ps5-toast-icon-wrap toast-icon-blue">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 16v-4"/>
+        <path d="M12 8h.01"/>
+      </svg>
+    </div>`;
+}
+
+function getCurrentNotificationSettings() {
+  try {
+    // Use imported getNotificationSettings from settings-manager
+    return getNotificationSettings();
+  } catch (e) {}
+  // Default fallback settings
+  return {
+    allowPopups: true,
+    showPreview: true,
+    playSound: true,
+    displayTime: 'Standard (5s)',
+    doNotDisturb: false,
+    trophiesNotify: true,
+    downloadsNotify: true,
+    whenFriendsOnline: true,
+    messagesNotify: true,
+    gameInvitesNotify: true
+  };
+}
+
+function playNotificationSound(type) {
+  try {
+    if (type === 'trophy') {
+      ps5Audio.playTrophyChime();
+    } else {
+      ps5Audio.playNotificationChime();
+    }
+  } catch (e) {
+    // Fallback to select chime
+    ps5Audio.playSelectChime();
+  }
+}
+
+function calculateDuration(displayTime) {
+  if (!displayTime) return 5000;
+  const str = displayTime.toLowerCase();
+  if (str.includes('3s') || str.includes('short')) return 3000;
+  if (str.includes('8s') || str.includes('long')) return 8000;
+  return 5000;
+}
+
+export function showPS5Notification(title, subtitle, options = {}) {
+  const settings = getCurrentNotificationSettings();
+
+  // Check if popups are disabled
+  if (settings.allowPopups === false) {
+    return;
+  }
+
+  const lowerTitle = (title || '').toLowerCase();
+  const lowerSub = (subtitle || '').toLowerCase();
+
+  // Do Not Disturb check
+  if (settings.doNotDisturb && !lowerTitle.includes('do not disturb')) {
+    return;
+  }
+
+  // Category-specific notification filters
+  if ((lowerTitle.includes('trophy') || lowerTitle.includes('🏆')) && settings.trophiesNotify === false) return;
+  if (lowerTitle.includes('download') && settings.downloadsNotify === false) return;
+  if ((lowerTitle.includes('friend') || lowerSub.includes('online')) && settings.whenFriendsOnline === false) return;
+  if ((lowerTitle.includes('message') || lowerTitle.includes('party')) && settings.messagesNotify === false) return;
+  if (lowerTitle.includes('invite') && settings.gameInvitesNotify === false) return;
+
+  // Determine notification type
+  const isTrophy = lowerTitle.includes('trophy') || lowerTitle.includes('🏆') || lowerTitle.includes('platinum') || lowerTitle.includes('gold') || lowerTitle.includes('silver') || lowerTitle.includes('bronze');
+  const isDownload = lowerTitle.includes('download') || lowerTitle.includes('update') || lowerTitle.includes('install');
+  const isSocial = lowerTitle.includes('friend') || lowerTitle.includes('online') || lowerTitle.includes('party') || lowerTitle.includes('message') || lowerTitle.includes('invite');
+
+  // Build notification object
+  const notification = {
+    id: Date.now() + Math.random(),
+    title,
+    subtitle,
+    isTrophy,
+    isDownload,
+    isSocial,
+    playSound: settings.playSound && options.playSound !== false,
+    duration: calculateDuration(options.displayTime || settings.displayTime),
+    priority: isTrophy ? 2 : (isDownload ? 1 : 0) // Trophies have highest priority
+  };
+
+  // Add to queue
+  notificationQueue.push(notification);
+
+  // Sort queue: trophies first, then by arrival time
+  notificationQueue.sort((a, b) => b.priority - a.priority || a.id - b.id);
+
+  // Process queue if not currently showing
+  if (!isShowingNotification) {
+    processNotificationQueue();
+  }
+}
+
+async function processNotificationQueue() {
+  if (notificationQueue.length === 0) {
+    isShowingNotification = false;
+    return;
+  }
+
+  isShowingNotification = true;
+  const notification = notificationQueue.shift();
+
+  const banner = getNotificationBanner();
+  const cleanTitle = (notification.title || '').replace(/^[\p{Emoji}\s]+/u, '').trim() || notification.title;
+  const displaySubtitle = getCurrentNotificationSettings().showPreview === false
+    ? 'Notification details hidden'
+    : (notification.subtitle || '');
+
+  banner.innerHTML = `
+    <div class="ps5-toast-inner">
+      ${getNotificationIconSvg(notification.title, notification.subtitle)}
+      <div class="ps5-toast-text">
+        <div class="ps5-toast-title">${cleanTitle}</div>
+        <div class="ps5-toast-subtitle">${displaySubtitle}</div>
+      </div>
+      <div class="ps5-toast-prompt">
+        <span class="ps5-glyph glyph-ps">PS</span>
+      </div>
+    </div>
+  `;
+
+  // Add trophy-specific class for gold glow effect
+  if (notification.isTrophy) {
+    banner.classList.add('trophy-notification');
+  } else {
+    banner.classList.remove('trophy-notification');
+  }
+
+  // Play sound
+  if (notification.playSound) {
+    playNotificationSound(notification.isTrophy ? 'trophy' : 'notification');
+  }
+
+  // Show banner with animation
+  banner.classList.add('show');
+
+  // Auto-dismiss after duration
+  await new Promise(resolve => setTimeout(resolve, notification.duration));
+
+  // Hide banner
+  banner.classList.remove('show');
+
+  // Wait for animation to complete
+  await new Promise(resolve => setTimeout(resolve, 400));
+
+  // Process next in queue
+  processNotificationQueue();
+}
+
+// Export for external use (e.g., from controller-input.js)
+export function triggerTrophyNotification(gameTitle, trophyName, trophyTier = 'Bronze') {
+  const tierIcons = {
+    'Platinum': '🏆',
+    'Gold': '🥇',
+    'Silver': '🥈',
+    'Bronze': '🥉'
+  };
+  const icon = tierIcons[trophyTier] || '🏆';
+  showPS5Notification(`${icon} ${trophyTier} Trophy Unlocked!`, `${trophyName} • ${gameTitle}`, {
+    displayTime: 'Long (8s)'
+  });
+}
+
+// Export for testing/debugging
+export function clearNotificationQueue() {
+  notificationQueue.length = 0;
+  isShowingNotification = false;
+  const banner = getNotificationBanner();
+  banner.classList.remove('show');
+}

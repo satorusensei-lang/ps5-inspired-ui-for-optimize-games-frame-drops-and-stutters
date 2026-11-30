@@ -19,8 +19,8 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
   - Holds MYRAA cleanly until the launched game window or pre-game launcher dialog (including compact launcher windows such as *Marvel's Spider-Man Remastered* and *Ghost of Tsushima*) appears, transfers foreground focus, tracks multi-stage process handoffs, and restores MYRAA when the game closes.
 - **Game Boost & Anti-Stutter Engine (`electron/game-boost.cjs`)**
   - Suspends MYRAA UI background throttling, Chromium GPU animations, and gamepad polling while in-game (`setBackgroundThrottling`, `window:idle-state`).
-  - Optionally switches Windows Power Plan (`High Performance` / `Ultimate Performance` or `Best Performance` overlay), unparks CPU cores (`CPMINCORES`), enables Windows Game Mode (`AllowAutoGameMode`), sets Windows High-Performance GPU preference per executable, sets `ABOVE_NORMAL` priority on game processes, suppresses Windows notification toasts, throttles background OS indexers, and closes user-configured background browsers/chat apps/unused launchers with exclusion controls.
-  - Automatically records applied state to `game_boost_journal.json` in Electron `userData` and restores prior Windows power/toast settings on game exit (and recovers leftover journal state on next startup).
+  - Optionally switches Windows Power Plan (`High Performance` / `Ultimate Performance` or `Best Performance` overlay), unparks CPU cores (`CPMINCORES`), sets processor performance boost to `Aggressive`, enables Windows Game Mode (`AllowAutoGameMode` / `AutoGameModeEnabled`), sets Windows High-Performance GPU preference per executable, disables Windows Game DVR/background capture and fullscreen optimizations (`DISABLEDXMAXIMIZEDWINDOWEDMODE`) per game executable, disables EcoQoS power throttling (and raises I/O priority when elevated), purges the standby memory list while trimming only background helpers, applies the MMCSS `Games` task profile and removes network throttling when MYRAA is elevated, sets `ABOVE_NORMAL` CPU priority on game processes, suppresses Windows notification toasts, throttles background OS indexers, and closes user-configured background browsers/chat apps/unused launchers with exclusion controls.
+  - Automatically records applied state to `game_boost_journal.json` in Electron `userData` and restores every prior Windows power/registry/toast setting on game exit (and recovers leftover journal state on next startup).
 
 ## Repository Structure
 
@@ -77,18 +77,24 @@ npm run build
 # 5. Preview built Electron desktop app
 npm run build:desktop
 
-# 6. Build standalone Windows NSIS installer (release/MYRAA-PS5-Setup-<version>.exe)
+# 6. Build Windows installer, portable ZIP & MSIX (release/MYRAA-PS5-Setup-<version>.exe, MYRAA-Portable.zip, MYRAA-MSIX.msix)
+npm run dist:all
+
+# Installer + portable ZIP only
 npm run dist:win
+
+# MSIX only
+npm run dist:msix
 ```
 
 ## Automatic GitHub Sync & Releases
 
-- **CI Automation (`.github/workflows/release.yml`)**: Every push to `main` touching app or build files automatically runs `scripts/bump-version.mjs --ci` (auto-incrementing the patch version `1.0.1` -> `1.0.2` -> `1.0.3`... unless the pushed commit already bumped it), runs `npm run verify:agent`, builds `MYRAA-PS5-Setup-<version>.exe` via `npm run dist:win` on `windows-latest`, and updates the [`ps5` GitHub Release](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
-- **Local One-Command Publish (`npm run release:github`)**: Syncs with `origin/main`, auto-bumps the patch version (unless `--no-bump` or `--version <x.y.z>` is passed), runs verification checks, builds the fresh NSIS `.exe` via `npm run dist:win`, commits & pushes to `origin main`, and replaces the `.exe` on the `ps5` Release.
+- **CI Automation (`.github/workflows/release.yml`)**: Every push to `main` touching app or build files automatically runs `scripts/bump-version.mjs --ci` (auto-incrementing the patch version `1.0.1` -> `1.0.2` -> `1.0.3`... unless the pushed commit already bumped it), runs `npm run verify:agent`, builds `MYRAA-PS5-Setup-<version>.exe`, `MYRAA-Portable.zip`, `MYRAA-MSIX.msix`, and `SHA256SUMS.txt` via `npm run dist:all` on `windows-latest`, and updates the [`ps5` GitHub Release](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
+- **Local One-Command Publish (`npm run release:github`)**: Syncs with `origin/main`, auto-bumps the patch version (unless `--no-bump` or `--version <x.y.z>` is passed), runs verification checks, builds the fresh installer, portable ZIP, and MSIX via `npm run dist:all`, commits & pushes to `origin main`, and replaces the Windows assets on the `ps5` Release.
 
 ## Safety, Recovery & Disclaimers
 
-- **Reversible System Changes**: Power plan, core parking (`CPMINCORES`), Windows Game Mode, toast suppression, and closed background apps are tracked in `game_boost_journal.json` inside `%APPDATA%\myraa` and restored on game exit or next app startup (`recoverLeftoverBoostOnStartup`).
+- **Reversible System Changes**: Power plan, core parking (`CPMINCORES`), processor performance boost mode, Windows Game Mode, Game DVR/background capture, per-exe fullscreen-optimization flags, MMCSS/network-throttling registry values (only when writable), toast suppression, and closed background apps are tracked in `game_boost_journal.json` inside `%APPDATA%\MYRAA` and restored on game exit or next app startup (`recoverLeftoverBoostOnStartup`). Standby memory purging is not a persisted setting and needs no restore.
 - **Configurable Boost Toggles**: You can disable individual boost actions or add excluded apps in Settings (`ps5-settings-modal`), and always create a Windows Restore Point if testing system-level tuning on a primary workstation.
 - **No Universal FPS Guarantee**: Stutter and frame-time improvements come from reducing MYRAA's own GPU/CPU footprint and stopping background app contention during gameplay; actual results vary by hardware, drivers, Windows settings, and the specific game.
 

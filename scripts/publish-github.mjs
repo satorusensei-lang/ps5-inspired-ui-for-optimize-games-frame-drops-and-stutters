@@ -166,20 +166,29 @@ async function uploadReleaseAsset({ uploadBase, filePath, token }) {
   }
 }
 
-async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockmapPath, token }) {
+async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockmapPath, token, artifactPaths = [] }) {
   const apiBase = `https://api.github.com/repos/${repoSlug}`;
   const commitShort = sha.slice(0, 7);
   const exeName = path.basename(exePath);
   const blockmapName = blockmapPath && fs.existsSync(blockmapPath) ? path.basename(blockmapPath) : '';
 
   const notes = [
-    `Updated Windows x64 installer for **MYRAA v${version}** (commit \`${commitShort}\`).`,
+    `Windows x64 distribution for **MYRAA v${version}** (commit \`${commitShort}\`).`,
+    '',
+    '### Distribution Assets',
+    `- \`${exeName}\` / \`MYRAA-Setup.exe\` — Per-user NSIS Windows 10/11 x64 installer (no admin required by default)`,
+    '- `MYRAA-Portable.zip` — Portable x64 archive',
+    '- `MYRAA-MSIX.msix` — Unsigned Store-ready MSIX package (`runFullTrust`)',
+    '- `SHA256SUMS.txt` — SHA-256 checksums for verification',
     '',
     '### Included Fixes & Features',
     '- Genuine owned Xbox/Microsoft Store game entitlement verification (removes unowned Game Pass catalog titles, DLC/add-ons, trials, and duplicate platform/launcher cards)',
     '- Strict Steam Favorites-only sync with download progress and pause/resume controls',
     '- Nixxes / multi-stage pre-launcher window readiness & foreground handoff (`Spider-Man Remastered`, `Ghost of Tsushima`, etc.)',
-    '- Smooth 120 FPS carousel gliding, unified keyboard (`A`/`D`, Arrow keys, `Home`/`End`) & controller navigation, plus reversible Game Boost & anti-stutter tuning'
+    '- Smooth 120 FPS carousel gliding, unified keyboard (`A`/`D`, Arrow keys, `Home`/`End`) & controller navigation, plus reversible Game Boost & anti-stutter tuning',
+    '',
+    '### Signature Status',
+    'These are unsigned public OSS builds. Verify integrity with `SHA256SUMS.txt`; see `WINDOWS_INSTALLATION_GUIDE.md` for SmartScreen details.'
   ].join('\n');
 
   let release = null;
@@ -206,7 +215,7 @@ async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockma
     // Clean up any stale installers or mismatched names before uploading the new build
     const existingAssets = Array.isArray(release.assets) ? release.assets : [];
     for (const asset of existingAssets) {
-      if (asset.name === exeName || asset.name === blockmapName || /\.(exe|blockmap|zip)$/i.test(asset.name)) {
+      if (/\.(exe|blockmap|zip|msix|appx)$/i.test(asset.name) || asset.name === 'SHA256SUMS.txt') {
         await githubApi(`${apiBase}/releases/assets/${asset.id}`, token, { method: 'DELETE' });
       }
     }
@@ -235,8 +244,8 @@ async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockma
   }
 
   const uploadBase = String(release.upload_url || '').replace(/\{.*$/, '');
-  const filesToUpload = [exePath];
-  if (blockmapName) filesToUpload.push(blockmapPath);
+  const filesToUpload = [...new Set([exePath, blockmapPath, ...artifactPaths])]
+    .filter((filePath) => filePath && fs.existsSync(filePath));
 
   for (const filePath of filesToUpload) {
     const uploaded = await uploadReleaseAsset({ uploadBase, filePath, token });
@@ -292,16 +301,23 @@ async function main() {
     );
   }
 
-  const exePath = path.join(cwd, 'release', `MYRAA-PS5-Setup-${version}.exe`);
+  const releaseDir = path.join(cwd, 'release');
+  const exePath = path.join(releaseDir, `MYRAA-PS5-Setup-${version}.exe`);
   const blockmapPath = `${exePath}.blockmap`;
+  const artifactPaths = [
+    path.join(releaseDir, 'MYRAA-Setup.exe'),
+    path.join(releaseDir, 'MYRAA-Portable.zip'),
+    path.join(releaseDir, 'MYRAA-MSIX.msix'),
+    path.join(releaseDir, 'SHA256SUMS.txt')
+  ];
 
   console.log('[Publish] Running project verification checks...');
   runNpm(['run', 'verify:agent']);
   run('node', ['scripts/verify-steam-download-snapshot.mjs']);
 
   if (!args.skipBuild) {
-    console.log('[Publish] Building production bundle & Windows NSIS installer...');
-    runNpm(['run', 'dist:win']);
+    console.log('[Publish] Building production bundle, installer, portable ZIP & MSIX...');
+    runNpm(['run', 'dist:all']);
   }
 
   if (!args.skipPush) {
@@ -320,7 +336,7 @@ async function main() {
       throw new Error(`Windows installer not found at ${exePath}. Run without --skip-build to generate it.`);
     }
     const headSha = run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
-    await upsertReleaseAndUpload({ repoSlug, version, sha: headSha, exePath, blockmapPath, token });
+    await upsertReleaseAndUpload({ repoSlug, version, sha: headSha, exePath, blockmapPath, token, artifactPaths });
   }
 
   console.log('[Publish] GitHub repo and Release synced successfully.');

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 const DEFAULT_REPO = 'satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters';
 const DEFAULT_RELEASE_TAG = 'ps5';
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)$/;
-const INSTALLER_ASSET_RE = /^MYRAA-PS5-Setup-(\d+\.\d+\.\d+)\.exe$/i;
+const INSTALLER_ASSET_RE = /^MYRAA-(?:PS5-)?Setup-(\d+\.\d+\.\d+)\.exe$/i;
 
 export function parseSemver(value) {
   if (typeof value !== 'string') return null;

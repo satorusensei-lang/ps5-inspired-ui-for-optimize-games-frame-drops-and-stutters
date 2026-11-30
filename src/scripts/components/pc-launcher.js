@@ -232,10 +232,18 @@ export async function closePCApp(item) {
   // Build a safe close request: only forward fields the backend uses for
   // validated target resolution (appId/launchUri and, where applicable, the
   // execPath of an app this dashboard itself launched).
+  // FIX: Bug #4 - Validate item before sending to prevent injection via
+  // poisoned game data. Only forward known-safe fields.
   const closePayload = {};
-  if (item.appId) closePayload.appId = item.appId;
-  if (item.launchUri) closePayload.launchUri = item.launchUri;
-  if (item.execPath) closePayload.execPath = item.execPath;
+  if (item.appId && /^\d+$/.test(String(item.appId))) closePayload.appId = String(item.appId);
+  if (item.launchUri && typeof item.launchUri === 'string' && item.launchUri.startsWith('steam://rungameid/')) {
+    closePayload.launchUri = item.launchUri;
+  }
+  // Only include execPath if it looks like a path we launched (ends with .exe, no traversal)
+  if (item.execPath && typeof item.execPath === 'string' && item.execPath.toLowerCase().endsWith('.exe') &&
+      !item.execPath.includes('..') && !item.execPath.includes('"')) {
+    closePayload.execPath = item.execPath;
+  }
 
   let lastError = null;
 
