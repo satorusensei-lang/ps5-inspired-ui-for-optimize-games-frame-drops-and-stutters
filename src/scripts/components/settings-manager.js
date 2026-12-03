@@ -19,7 +19,9 @@
 
 import { ps5Audio } from '../audio/ps5-audio.js';
 import { openOverlay, closeActiveOverlay } from './overlays.js';
-import { getAccountName, setAccountName } from './profile-manager.js';
+import { getAccountName, setAccountName, getStartupPrefs, setStartupPrefs, setSetupCompleted } from './profile-manager.js';
+import { getPS5Games, setGameInstalled } from '../data/ps5-games-data.js';
+import { PS5_MEDIA_APPS, setMediaInstalled } from '../data/ps5-media-data.js';
 
 // Navigation State
 let currentView = 'main'; // 'main' or submenu key
@@ -30,7 +32,10 @@ let connectedWifi = 'Home_WiFi (5 GHz)';
 let isInternetConnected = true;
 let isScreenReaderActive = false;
 let liveWifiInfo = null;
+let liveBluetoothInfo = null;
 let liveStorageDrives = null;
+let lastWifiSig = '';
+let lastBtSig = '';
 
 // Storage Key
 const SETTINGS_STORAGE_KEY = 'ps5_system_settings_v3';
@@ -350,6 +355,60 @@ function saveSettings() {
   }
 }
 
+async function refreshLiveWifiAndBluetooth({ renderIfChanged = true } = {}) {
+  if (typeof window === 'undefined' || !window.electronAPI) return;
+
+  if (window.electronAPI.getWifiNetworks) {
+    try {
+      const data = await window.electronAPI.getWifiNetworks();
+      if (data) {
+        liveWifiInfo = data;
+        if (data.ssid) {
+          connectedWifi = data.ssid;
+          settingsData.connectedWifi = data.ssid;
+        }
+        if (data.ipAddress) {
+          settingsData.ipAddress = data.ipAddress;
+        }
+        if (data.radio) {
+          settingsData.connectionMethod = `Wi-Fi (${data.radio})`;
+        }
+        if (typeof data.connected === 'boolean') {
+          isInternetConnected = data.connected;
+          settingsData.connectInternet = data.connected;
+        }
+        const sig = `${data.connected}|${data.ssid}|${data.signal}|${(data.networks || []).length}`;
+        if (renderIfChanged && sig !== lastWifiSig && (currentView === 'network' || currentView === 'wifi-setup')) {
+          lastWifiSig = sig;
+          renderSettingsView();
+        } else {
+          lastWifiSig = sig;
+        }
+      }
+    } catch (e) {
+      console.warn('[PS5 Settings] Wi-Fi query error:', e);
+    }
+  }
+
+  if (window.electronAPI.getBluetoothDevices) {
+    try {
+      const bt = await window.electronAPI.getBluetoothDevices();
+      if (bt) {
+        liveBluetoothInfo = bt;
+        const sig = `${bt.adapterEnabled}|${(bt.devices || []).map(d => `${d.name}:${d.connected}`).join(',')}`;
+        if (renderIfChanged && sig !== lastBtSig && currentView === 'accessories') {
+          lastBtSig = sig;
+          renderSettingsView();
+        } else {
+          lastBtSig = sig;
+        }
+      }
+    } catch (e) {
+      console.warn('[PS5 Settings] Bluetooth query error:', e);
+    }
+  }
+}
+
 /**
  * Initialize Settings Manager
  */
@@ -363,25 +422,18 @@ export function initSettingsManager() {
   loadSettings();
   applyAllSystemSettings();
 
-  // Query live host Wi-Fi networks if on Windows desktop
-  if (window.electronAPI?.getWifiNetworks) {
-    window.electronAPI.getWifiNetworks().then(data => {
-      if (data) {
-        liveWifiInfo = data;
-        if (data.ssid) {
-          connectedWifi = data.ssid;
-          settingsData.connectedWifi = data.ssid;
-        }
-        if (typeof data.connected === 'boolean') {
-          isInternetConnected = data.connected;
-          settingsData.connectInternet = data.connected;
-        }
-        if (currentView === 'network' || currentView === 'wifi-setup') {
-          renderSettingsView();
-        }
-      }
-    }).catch(e => console.warn('[PS5 Settings] Wi-Fi query error:', e));
-  }
+  // Initial & real-time Windows Wi-Fi and Bluetooth synchronization
+  refreshLiveWifiAndBluetooth({ renderIfChanged: true });
+  setInterval(() => {
+    const modal = document.getElementById('ps5-settings-modal');
+    if (!modal || !modal.classList.contains('active')) return;
+    if (['network', 'wifi-setup', 'accessories'].includes(currentView)) {
+      refreshLiveWifiAndBluetooth({ renderIfChanged: true });
+    }
+  }, 4000);
+  window.addEventListener('focus', () => {
+    refreshLiveWifiAndBluetooth({ renderIfChanged: true });
+  });
 
   // Query live host storage drives if on Windows desktop
   if (window.electronAPI?.getStorageDrives) {
@@ -426,6 +478,7 @@ export function initSettingsManager() {
       el.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          e.stopPropagation();
           navigateToSettingsView(view);
         }
       });
@@ -434,6 +487,9 @@ export function initSettingsManager() {
 
   // Global Keydown Handler for Settings Back Navigation & Accessibility Narrator
   window.addEventListener('keydown', (e) => {
+    // Never hijack Escape while the user is typing in a field.
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
     const modal = document.getElementById('ps5-settings-modal');
     if (!modal || !modal.classList.contains('active')) return;
 
@@ -523,8 +579,11 @@ function renderSettingsView() {
   const scrollArea = container.querySelector('.ps5-settings-scroll-authentic');
   const mainList = container.querySelector('.ps5-settings-list-authentic');
 
-  // Remove existing submenu viewport if any
+  // Preserve focused control ID when re-rendering the same submenu
   const existingSubmenu = container.querySelector('.ps5-submenu-viewport');
+  const prevFocusId = (existingSubmenu && existingSubmenu.contains(document.activeElement) && document.activeElement?.id)
+    ? document.activeElement.id
+    : null;
   if (existingSubmenu) existingSubmenu.remove();
 
   if (currentView === 'main') {
@@ -694,9 +753,10 @@ function renderSettingsView() {
   // Wire interactive controls inside the newly attached submenu
   wireSubmenuInteractions(currentView, submenuViewport);
 
-  // Focus primary actionable item in submenu
+  // Restore previous control focus when re-rendering, or focus primary actionable item
   setTimeout(() => {
-    const focusable = submenuViewport.querySelector('button, [tabindex="0"], input, select');
+    const restored = prevFocusId ? submenuViewport.querySelector(`#${CSS.escape(prevFocusId)}`) : null;
+    const focusable = restored || submenuViewport.querySelector('button, [tabindex="0"], input, select');
     if (focusable) focusable.focus();
   }, 60);
 }
@@ -821,31 +881,31 @@ function renderWifiSetupHtml() {
   if (liveWifiInfo?.networks && liveWifiInfo.networks.length > 0) {
     networks = liveWifiInfo.networks.map((net, idx) => {
       const isConnected = Boolean(liveWifiInfo.connected && liveWifiInfo.ssid && liveWifiInfo.ssid.trim() === net.ssid.trim());
-      const signalBars = Math.max(1, Math.min(5, Math.round((net.signal || 50) / 20)));
+      const signalBars = net.saved && !net.signal ? 0 : Math.max(1, Math.min(5, Math.round((net.signal || 50) / 20)));
       return {
         id: `wifi-${idx}`,
         name: net.ssid,
         security: net.auth || 'WPA2/WPA3',
         signal: signalBars,
-        signalPct: net.signal || 80,
+        signalPct: net.signal || 0,
+        saved: Boolean(net.saved),
         connected: isConnected
       };
     });
-  } else {
-    networks = [
-      { id: 'home', name: connectedWifi || 'Home_WiFi (5 GHz)', security: 'WPA2/WPA3', signal: 5, signalPct: 100, connected: isInternetConnected },
-      { id: 'gaming', name: 'Gaming_Network_5G', security: 'WPA3 Personal', signal: 4, signalPct: 80, connected: false },
-      { id: 'guest', name: 'Guest_Network_Open', security: 'None', signal: 3, signalPct: 60, connected: false },
-      { id: 'office', name: 'Office_Enterprise_HighSpeed', security: 'WPA2 Enterprise', signal: 4, signalPct: 80, connected: false }
-    ];
   }
 
   return `
     <div class="ps5-wifi-setup-screen">
-      <div class="ps5-section-title-label">Available Wi-Fi Networks</div>
+      <div class="ps5-section-title-label">Ready to Connect Wi-Fi Networks</div>
 
       <div class="ps5-wifi-list" role="list">
-        ${networks.map(net => `
+        ${networks.length === 0 ? `
+          <div class="ps5-wifi-item" tabindex="0">
+            <div class="ps5-wifi-left">
+              <span class="ps5-wifi-name" style="opacity: 0.72;">No in-range Wi-Fi networks found.</span>
+            </div>
+          </div>
+        ` : networks.map(net => `
           <div class="ps5-wifi-item ${net.connected ? 'is-connected' : ''}" data-ssid="${net.name}" data-security="${net.security}" tabindex="0" role="button">
             <div class="ps5-wifi-left">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
@@ -855,7 +915,7 @@ function renderWifiSetupHtml() {
                 <line x1="12" y1="20" x2="12.01" y2="20" stroke-width="3"/>
               </svg>
               <span class="ps5-wifi-name">${net.name}</span>
-              ${net.connected ? `<span class="ps5-connected-badge">Connected</span>` : ''}
+              ${net.connected ? `<span class="ps5-connected-badge">Connected</span>` : (!net.saved ? `<span class="ps5-connected-badge" style="background: rgba(59,130,246,0.22); color: #93c5fd;">Ready to Connect</span>` : '')}
             </div>
 
             <div class="ps5-wifi-right">
@@ -864,7 +924,7 @@ function renderWifiSetupHtml() {
                   <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
                 </svg>
               ` : ''}
-              <span class="ps5-wifi-bars">${'●'.repeat(net.signal)}${'○'.repeat(5 - net.signal)}</span>
+              <span class="ps5-wifi-bars">${net.saved && net.signal === 0 ? 'Saved' : `${'●'.repeat(net.signal)}${'○'.repeat(5 - net.signal)}`}</span>
             </div>
           </div>
         `).join('')}
@@ -1588,14 +1648,106 @@ function renderSystemHtml() {
         </div>
         <span class="ps5-row-arrow">›</span>
       </div>
+
+      ${(() => {
+        const sp = getStartupPrefs();
+        const renderStartupToggle = (id, label, sub, checked) => `
+          <div class="ps5-action-row ps5-toggle-row" id="${id}" tabindex="0" role="switch" aria-checked="${checked}">
+            <div class="ps5-action-text-col">
+              <div class="ps5-action-label">${label}</div>
+              <div class="ps5-action-sub">${sub}</div>
+            </div>
+            <div class="ps5-toggle-pill ${checked ? 'active' : ''}"></div>
+          </div>
+        `;
+        return `
+          <div class="ps5-section-title-label" style="margin-top: 22px;">Startup & System</div>
+          ${renderStartupToggle('toggle-startup-animation', 'Enable Startup Animation', 'Play the PS5-inspired boot animation when MYRAA starts.', sp.enableStartupAnimation !== false)}
+          ${renderStartupToggle('toggle-startup-sound', 'Enable Startup Sound', 'Play the startup chime during the boot sequence.', sp.enableStartupSound !== false)}
+          ${renderStartupToggle('toggle-welcome-animation', 'Enable Welcome Animation', 'Show the Welcome Back screen after selecting a profile.', sp.enableWelcomeAnimation !== false)}
+          ${renderStartupToggle('toggle-auto-select-profile', 'Automatically Select Last-Used Profile', 'Skip account selection and sign into your last profile automatically.', Boolean(sp.autoSelectLastProfile))}
+          ${renderStartupToggle('toggle-always-account-select', 'Always Show Account Selection', 'Prompt for user account selection on every normal startup.', sp.alwaysShowAccountSelection !== false)}
+          ${renderStartupToggle('toggle-fullscreen-startup', 'Fullscreen Startup', 'Launch MYRAA directly into fullscreen mode.', Boolean(sp.fullscreenStartup))}
+          ${renderStartupToggle('toggle-skip-animations', 'Skip Animations', 'Minimize startup and welcome transitions for fastest boot.', Boolean(sp.skipAnimations))}
+          <div class="ps5-action-row" id="btn-reset-first-time-setup" tabindex="0" role="button">
+            <div class="ps5-action-text-col">
+              <div class="ps5-action-label">Reset First-Time Setup</div>
+              <div class="ps5-action-sub">Run the initial setup experience on the next launch without deleting games, profiles, or artwork.</div>
+            </div>
+            <span class="ps5-row-arrow">›</span>
+          </div>
+        `;
+      })()}
     </div>
   `;
+}
+
+/* ==========================================================================
+   Live Installed Games Sync
+   - Mirrors the real game/media catalog so Storage > Games and Apps never
+     drifts from the Home carousel after installs, uninstalls, or store syncs.
+   ========================================================================== */
+function parseInstallSizeGb(sizeText) {
+  const match = String(sizeText || '').match(/([\d.]+)\s*(TB|GB|MB)/i);
+  if (!match) return 0;
+  const value = parseFloat(match[1]);
+  if (!Number.isFinite(value)) return 0;
+  const unit = match[2].toUpperCase();
+  if (unit === 'TB') return value * 1024;
+  if (unit === 'MB') return value / 1024;
+  return value;
+}
+
+function formatInstallSize(sizeText, sizeGb) {
+  if (/(TB|GB|MB)/i.test(String(sizeText || ''))) return sizeText;
+  return sizeGb > 0 ? `${sizeGb.toFixed(1)} GB` : '—';
+}
+
+function buildInstalledCatalogEntries() {
+  const entries = [];
+
+  const catalogGames = typeof getPS5Games === 'function' ? getPS5Games() : [];
+  (catalogGames || []).forEach(game => {
+    if (!game || !game.installed) return;
+    if (game.isExplore || game.isStore || game.isLibrary) return;
+    const sizeGb = parseInstallSizeGb(game.installSize);
+    entries.push({
+      id: game.id,
+      title: game.title || 'Unknown Game',
+      size: formatInstallSize(game.installSize, sizeGb),
+      sizeGb,
+      thumb: game.tileIcon || game.logoImg || '/assets/games/explore/hero.svg',
+      kind: 'PlayStation 5 Full Game'
+    });
+  });
+
+  (PS5_MEDIA_APPS || []).forEach(app => {
+    if (!app || !app.installed) return;
+    const sizeGb = parseInstallSizeGb(app.installSize);
+    entries.push({
+      id: app.id,
+      title: app.title || 'Unknown App',
+      size: formatInstallSize(app.installSize, sizeGb),
+      sizeGb,
+      thumb: app.tileIcon || app.logoImg || '/assets/games/explore/hero.svg',
+      kind: 'Application'
+    });
+  });
+
+  return entries;
+}
+
+function syncInstalledGamesFromCatalog() {
+  const entries = buildInstalledCatalogEntries();
+  settingsData.installedGames = entries;
+  return entries;
 }
 
 /* ==========================================================================
    5. STORAGE SUBMENU (Capacity Bar, Games Management, Media, Saved Data, M.2)
    ========================================================================== */
 function renderStorageHtml() {
+  syncInstalledGamesFromCatalog();
   const games = settingsData.installedGames || [];
   const gamesTotalGb = games.reduce((acc, g) => acc + (g.sizeGb || 50), 0);
   const mediaGb = settingsData.mediaStorageGb || 34.2;
@@ -1711,6 +1863,7 @@ function renderStorageHtml() {
 }
 
 function renderStorageGamesHtml() {
+  syncInstalledGamesFromCatalog();
   const games = settingsData.installedGames || [];
   return `
     <div class="ps5-storage-games-list">
@@ -1719,7 +1872,7 @@ function renderStorageGamesHtml() {
         ${games.length === 0 ? `
           <div class="ps5-setting-card">
             <div class="ps5-card-desc">No installed games on console storage.</div>
-            <button class="ps5-btn-secondary" id="btn-restore-demo-games" style="margin-top: 12px;">Restore Default Game Catalog</button>
+            <button class="ps5-btn-secondary" id="btn-restore-demo-games" style="margin-top: 12px;">Rescan Installed Games</button>
           </div>
         ` : games.map(g => `
           <div class="ps5-action-row ps5-storage-game-row" tabindex="0">
@@ -1727,13 +1880,20 @@ function renderStorageGamesHtml() {
               <img src="${g.thumb}" class="ps5-storage-thumb" alt="${g.title}" onerror="this.src='/assets/games/explore/hero.svg'">
               <div>
                 <div class="ps5-action-label">${g.title}</div>
-                <div class="ps5-action-sub">PlayStation 5 Full Game</div>
+                <div class="ps5-action-sub">${g.kind || 'PlayStation 5 Full Game'}</div>
               </div>
             </div>
             <div class="ps5-storage-game-actions">
               <span class="ps5-action-meta" style="margin-right: 12px;">${g.size}</span>
-              <button class="ps5-btn-danger btn-delete-game" data-game-id="${g.id}" data-game-title="${g.title}" data-game-size="${g.size}">
-                Delete
+              <button type="button" class="ps5-btn-delete-inline btn-delete-game" data-game-id="${g.id}" data-game-title="${g.title}" data-game-size="${g.size}" aria-label="Delete ${g.title}">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18"></path>
+                  <path d="M8 6V4h8v2"></path>
+                  <path d="M19 6l-1 14H6L5 6"></path>
+                  <path d="M10 11v5"></path>
+                  <path d="M14 11v5"></path>
+                </svg>
+                <span>Delete</span>
               </button>
             </div>
           </div>
@@ -2012,28 +2172,37 @@ function renderAccessoriesHtml() {
         <div class="ps5-select-val">${settingsData.turnOffControllersAfter} ›</div>
       </div>
 
-      <div class="ps5-section-divider-title">Bluetooth Accessories</div>
+      <div class="ps5-section-divider-title">Bluetooth Accessories (${liveBluetoothInfo?.adapterEnabled ? 'Bluetooth On' : 'Windows Sync'})</div>
 
-      <div class="ps5-setting-card">
-        <div class="ps5-card-header-row">
-          <span style="font-size: 1.5rem;">🎮</span>
-          <div class="ps5-card-title-group">
-            <div class="ps5-card-title">DualSense Wireless Controller</div>
-            <div class="ps5-card-desc">Connected • Battery 100% • Bluetooth 5.1</div>
+      ${(liveBluetoothInfo?.devices && liveBluetoothInfo.devices.length > 0) ? liveBluetoothInfo.devices.map(dev => `
+        <div class="ps5-setting-card" style="margin-bottom: 8px;">
+          <div class="ps5-card-header-row">
+            <span style="font-size: 1.5rem;">${/controller|dualsense|xbox|gamepad/i.test(dev.name) ? '🎮' : /headset|airpods|buds|audio|speaker|wh-|wf-/i.test(dev.name) ? '🎧' : '🔵'}</span>
+            <div class="ps5-card-title-group">
+              <div class="ps5-card-title">${dev.name}</div>
+              <div class="ps5-card-desc">${dev.connected ? 'Connected via Windows Bluetooth' : 'Available • Paired in Windows'}</div>
+            </div>
+            <span class="ps5-badge-pill ${dev.connected ? 'is-active' : ''}">${dev.status}</span>
           </div>
-          <span class="ps5-badge-pill is-active">Active</span>
         </div>
-      </div>
+      `).join('') : `
+        <div class="ps5-setting-card">
+          <div class="ps5-card-header-row">
+            <span style="font-size: 1.5rem;">🔵</span>
+            <div class="ps5-card-title-group">
+              <div class="ps5-card-title">${liveBluetoothInfo?.adapterEnabled === false ? 'Bluetooth Adapter Off / Unavailable' : 'No Paired Bluetooth Devices Found'}</div>
+              <div class="ps5-card-desc">Pair a controller, headset, or keyboard in Windows Bluetooth Settings.</div>
+            </div>
+          </div>
+        </div>
+      `}
 
-      <div class="ps5-setting-card" style="margin-top: 8px;">
-        <div class="ps5-card-header-row">
-          <span style="font-size: 1.5rem;">🎧</span>
-          <div class="ps5-card-title-group">
-            <div class="ps5-card-title">PULSE 3D™ Wireless Headset</div>
-            <div class="ps5-card-desc">Registered • USB Wireless Adapter Ready</div>
-          </div>
-          <span class="ps5-badge-pill">Standby</span>
+      <div class="ps5-action-row" id="btn-open-windows-bluetooth" tabindex="0" role="button" style="margin-top: 8px;">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">Manage Windows Bluetooth Devices</div>
+          <div class="ps5-action-sub">Open Windows Bluetooth & devices settings to pair or connect accessories.</div>
         </div>
+        <span class="ps5-row-arrow">↗</span>
       </div>
 
       <div class="ps5-section-divider-title">Keyboard & Mouse</div>
@@ -3049,6 +3218,55 @@ function wireSubmenuInteractions(viewKey, container) {
         }
       });
     });
+
+    const wireStartupPrefToggle = (selector, prefKey) => {
+      const el = container.querySelector(selector);
+      if (!el) return;
+      const doToggle = (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        const current = getStartupPrefs();
+        const nextVal = !current[prefKey];
+        setStartupPrefs({ [prefKey]: nextVal });
+        el.setAttribute('aria-checked', String(nextVal));
+        const pill = el.querySelector('.ps5-toggle-pill');
+        if (pill) pill.classList.toggle('active', nextVal);
+        try { ps5Audio.playNavTick(); } catch (err) {}
+      };
+      el.onclick = doToggle;
+      el.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') doToggle(e);
+      };
+    };
+
+    wireStartupPrefToggle('#toggle-startup-animation', 'enableStartupAnimation');
+    wireStartupPrefToggle('#toggle-startup-sound', 'enableStartupSound');
+    wireStartupPrefToggle('#toggle-welcome-animation', 'enableWelcomeAnimation');
+    wireStartupPrefToggle('#toggle-auto-select-profile', 'autoSelectLastProfile');
+    wireStartupPrefToggle('#toggle-always-account-select', 'alwaysShowAccountSelection');
+    wireStartupPrefToggle('#toggle-fullscreen-startup', 'fullscreenStartup');
+    wireStartupPrefToggle('#toggle-skip-animations', 'skipAnimations');
+
+    container.querySelector('#btn-reset-first-time-setup')?.addEventListener('click', () => {
+      showPs5ConfirmDialog({
+        title: 'Reset First-Time Setup',
+        message: 'The initial PS5-inspired setup experience will run again the next time you launch MYRAA. Your installed games, user profiles, artwork, and store integrations will NOT be deleted.',
+        confirmText: 'Reset Setup',
+        cancelText: 'Cancel',
+        isDestructive: false,
+        onConfirm: () => {
+          setSetupCompleted(false);
+          window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+            detail: {
+              title: '🔄 First-Time Setup Reset',
+              subtitle: 'Initial setup will run on the next MYRAA launch. Game data and profiles preserved.'
+            }
+          }));
+        }
+      });
+    });
   }
 
   // 7. Storage
@@ -3107,8 +3325,15 @@ function wireSubmenuInteractions(viewKey, container) {
           cancelText: 'Cancel',
           isDestructive: true,
           onConfirm: () => {
+            const catalogGame = (typeof getPS5Games === 'function' ? getPS5Games() : []).find(g => g.id === id);
+            if (catalogGame) {
+              setGameInstalled(id, false);
+            } else if (PS5_MEDIA_APPS.some(app => app.id === id)) {
+              setMediaInstalled(id, false);
+            }
             settingsData.installedGames = (settingsData.installedGames || []).filter(g => g.id !== id);
             saveSettings();
+            window.dispatchEvent(new CustomEvent('ps5-catalog-changed'));
             window.dispatchEvent(new CustomEvent('ps5-show-notification', {
               detail: {
                 title: "🗑️ Game Deleted",
@@ -3122,8 +3347,7 @@ function wireSubmenuInteractions(viewKey, container) {
     });
 
     container.querySelector('#btn-restore-demo-games')?.addEventListener('click', () => {
-      settingsData.installedGames = [...INITIAL_INSTALLED_GAMES];
-      saveSettings();
+      syncInstalledGamesFromCatalog();
       renderSettingsView();
     });
   }
@@ -3220,6 +3444,9 @@ function wireSubmenuInteractions(viewKey, container) {
     wireOptionPicker(container, '#row-turn-off-controllers', 'Turn Off Controllers After', ['After 10 Minutes', 'After 30 Minutes', 'After 60 Minutes', 'Do Not Turn Off'], 'turnOffControllersAfter');
     wireOptionPicker(container, '#row-key-repeat', 'Key Repeat Delay', ['Short', 'Normal', 'Long'], 'keyRepeatDelay');
     wireOptionPicker(container, '#row-pointer-speed', 'Pointer Speed', ['Slow', 'Standard', 'Fast'], 'pointerSpeed');
+    container.querySelector('#btn-open-windows-bluetooth')?.addEventListener('click', () => {
+      window.electronAPI?.openBluetoothSettings?.();
+    });
   }
 
   // 11. Notifications
@@ -3402,6 +3629,9 @@ function wireOptionPicker(container, selector, title, options, stateKey, callbac
 
       optEl.addEventListener('click', selectVal);
       optEl.addEventListener('keydown', (e) => {
+        if (['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Escape'].includes(e.key)) {
+          e.stopPropagation();
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           selectVal();
@@ -3426,6 +3656,7 @@ function wireOptionPicker(container, selector, title, options, stateKey, callbac
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      e.stopPropagation();
       openPicker();
     }
   });
@@ -3483,6 +3714,8 @@ function wireToggle(container, selector, stateKey, callback) {
   el.onclick = toggle;
   el.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
       toggle(e);
     }
   };
@@ -3528,6 +3761,8 @@ function showPs5ConfirmDialog({ title, message, confirmText = 'OK', cancelText =
 
   modal.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       closeDialog();
     }
   });
@@ -3562,7 +3797,7 @@ function showHdrCalibrationWizardModal() {
             <div class="ps5-hdr-symbol-sun" style="opacity: ${brightness / 100}; transform: scale(${0.8 + (brightness / 250)});"></div>
           </div>
           <div style="font-size: 0.9rem; color: rgba(255,255,255,0.7); margin-top: 10px;">
-            Luminance Level: <strong>${brightness}</strong>
+            Luminance Level: <strong id="hdr-luminance-val">${brightness}</strong>
           </div>
           <input type="range" min="10" max="100" value="${brightness}" id="hdr-range" class="ps5-range-slider" style="margin-top: 14px;">
         </div>
@@ -3576,7 +3811,13 @@ function showHdrCalibrationWizardModal() {
 
     modal.querySelector('#hdr-range')?.addEventListener('input', (e) => {
       brightness = parseInt(e.target.value, 10);
-      renderStep();
+      const sun = modal.querySelector('.ps5-hdr-symbol-sun');
+      if (sun) {
+        sun.style.opacity = String(brightness / 100);
+        sun.style.transform = `scale(${0.8 + (brightness / 250)})`;
+      }
+      const valEl = modal.querySelector('#hdr-luminance-val');
+      if (valEl) valEl.textContent = String(brightness);
     });
 
     modal.querySelector('#btn-hdr-cancel')?.addEventListener('click', () => {
@@ -3659,6 +3900,10 @@ function showDisplayAreaAdjustmentModal() {
       modal.remove();
       renderSettingsView();
     });
+
+    setTimeout(() => {
+      modal.querySelector('#btn-display-save')?.focus({ preventScroll: true });
+    }, 20);
   };
 
   document.body.appendChild(modal);

@@ -12,7 +12,8 @@
    ========================================================================== */
 
 import { ps5Audio } from '../audio/ps5-audio.js';
-import { isSetupCompleted, showSetupScreen, setSetupCompleted } from './profile-manager.js';
+import { isSetupCompleted, setSetupCompleted, getStartupPrefs, reconcileStartupFromDisk } from './profile-manager.js';
+import { startFirstTimeSetupFlow, startNormalPostBootFlow } from './startup-flow.js';
 import { closeControlCenter } from './control-center.js';
 
 export const PS5_BOOT_THEMES = {
@@ -201,9 +202,9 @@ export function previewBootTheme(themeId) {
   const canvas = document.getElementById('ps5-boot-canvas');
   if (!bootScreen || !canvas) return;
 
-  // Cleanly hide any open modals during preview
-  document.querySelectorAll('.ps5-modal-overlay.active').forEach(m => m.classList.remove('active'));
-
+  // Keep the boot-theme modal open underneath the full-screen preview so that
+  // when the preview dissolves the user returns to where they were instead of
+  // being dropped back on the Home screen.
   isPreviewing = true;
   isBootFinished = false;
   isRestMode = false;
@@ -253,15 +254,18 @@ export function initBootScreen() {
   bootScreen.addEventListener('pointerdown', handleRestWake);
 
   // 2. Play iconic PS5 Boot Chord immediately (or on first interaction if blocked by autoplay)
+  const prefs = getStartupPrefs();
   let audioTriggered = false;
   const triggerAudio = () => {
-    if (!audioTriggered) {
+    if (!audioTriggered && prefs.enableStartupSound !== false) {
       audioTriggered = true;
       try {
         ps5Audio.playBootChord(currentThemeId);
       } catch (e) {}
     }
   };
+
+  reconcileStartupFromDisk().catch(() => {});
 
   triggerBootAudioFn = triggerAudio;
   triggerAudio();
@@ -284,7 +288,8 @@ export function initBootScreen() {
   window.addEventListener('pointerdown', handleUserUnlock, { passive: true });
   window.addEventListener('keydown', handleUserUnlock, { passive: true });
 
-  const AUTO_DISSOLVE_MS = isFirstBoot ? 2200 : 2200; // Always 2.2s for cinematic boot feel
+  const skipNormalBoot = !isFirstBoot && (prefs.skipAnimations || prefs.enableStartupAnimation === false);
+  const AUTO_DISSOLVE_MS = skipNormalBoot ? 120 : 2200; // Fast skip or 2.2s cinematic boot feel
  
    // 3. Initialize Live Canvas Animation
    if (canvas) {
@@ -310,6 +315,8 @@ export function initBootScreen() {
    if (isBootFinished || !bootScreen || isRestMode) return;
    isBootFinished = true;
 
+   // Mount setup overlay underneath before fading boot screen so Home never flashes
+   startFirstTimeSetupFlow();
    bootScreen.classList.add('fade-out');
 
    setTimeout(() => {
@@ -318,13 +325,18 @@ export function initBootScreen() {
        cancelAnimationFrame(animationFrameId);
        animationFrameId = null;
      }
-     showSetupScreen();
    }, 560);
  }
 
  function completeBoot(bootScreen) {
    if (isBootFinished || !bootScreen || isRestMode) return;
+   const wasPreview = isPreviewing;
    isBootFinished = true;
+
+   // Mount Account Selection / Welcome Back underneath before fading boot screen so Home never flashes
+   if (!wasPreview) {
+     startNormalPostBootFlow();
+   }
 
    // Dissolve boot screen with smooth cinematic blur & scale fade
    bootScreen.classList.add('fade-out');
@@ -335,10 +347,11 @@ export function initBootScreen() {
        cancelAnimationFrame(animationFrameId);
        animationFrameId = null;
      }
-     // Bug 3.4: Start ambient drone only after boot screen has completely dissolved
-     try {
-       ps5Audio.startAmbientDrone();
-     } catch (e) {}
+     if (wasPreview) {
+       try {
+         ps5Audio.startAmbientDrone();
+       } catch (e) {}
+     }
    }, 560);
  }
 

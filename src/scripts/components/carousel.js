@@ -10,7 +10,7 @@ import { PS5_GAMES, setGameInstalled, syncPCInstalledGames, deduplicateGameList,
 import { PS5_MEDIA_APPS, setMediaInstalled } from '../data/ps5-media-data.js';
 import { launchPCApp, scanLaptopForGames } from './pc-launcher.js';
 import { ps5Audio } from '../audio/ps5-audio.js';
-import { openOverlay, closeActiveOverlay } from './overlays.js';
+import { openOverlay, closeActiveOverlay, hasActiveOverlay } from './overlays.js';
 import { openMediaApp } from './media-launcher.js';
 import { performMultiStoreSync } from '../services/store-sync-service.js';
 import { getSteamDownload, resumeSteamDownload, pauseSteamDownload, formatBytes, normalizePercent } from '../services/steam-download-service.js';
@@ -34,7 +34,7 @@ if (typeof window !== 'undefined') {
     .catch(() => {});
 }
 
-import { PS5LogoEngine, normalizeGameLogo } from './ps5-logo-engine.js';
+import { PS5LogoEngine, normalizeGameLogo, prewarmLogo, getPrewarmedLogo, isLogoOpticalReady, cachePrewarmedLogo } from './ps5-logo-engine.js';
 
 function getValidPercent(val) {
   return normalizePercent(val);
@@ -625,7 +625,7 @@ export function initCarousel() {
   // Mouse Wheel Navigation: Carousel left / right navigation (smooth console glide)
   let lastWheelTime = 0;
   window.addEventListener('wheel', (e) => {
-    if (libraryModalOpen) return;
+    if (libraryModalOpen || hasActiveOverlay()) return;
     const now = Date.now();
     if (now - lastWheelTime < 110) return;
     lastWheelTime = now;
@@ -775,6 +775,12 @@ export function initCarousel() {
   window.addEventListener('ps5-media-installed', () => {
     loadTabItems();
   });
+
+  // Settings > Storage deletes games/apps from the live catalog; refresh the
+  // carousel so the Home screen and Storage stay in sync.
+  window.addEventListener('ps5-catalog-changed', () => {
+    loadTabItems();
+  });
 }
 
 const OFFICIAL_LOCAL_ASSETS = {
@@ -882,7 +888,7 @@ export function resolveAssetUrl(url, appId, type = 'tile') {
   return url;
 }
 
-function warmCarouselAssets(items, { includeHeroes = true, maxItems = 24 } = {}) {
+function warmCarouselAssets(items, { includeHeroes = true, includeLogos = true, maxItems = 24 } = {}) {
   const queue = (Array.isArray(items) ? items : []).slice(0, maxItems);
   let idx = 0;
 
@@ -902,7 +908,9 @@ function warmCarouselAssets(items, { includeHeroes = true, maxItems = 24 } = {})
       if (item.tileIcon) warmOne(resolveAssetUrl(item.tileIcon, item.appId, 'tile'));
       if (includeHeroes && idx < 10) {
         if (item.heroBg) warmOne(resolveAssetUrl(item.heroBg, item.appId, 'hero'));
-        if (item.logoImg) warmOne(resolveAssetUrl(item.logoImg, item.appId, 'logo'));
+      }
+      if (includeLogos && !item.isStore && !item.isExplore && !item.isLibrary) {
+        prewarmLogo(resolveAssetUrl(item.logoImg, item.appId, 'logo'));
       }
     }
     if (idx < queue.length) {
@@ -920,7 +928,7 @@ function warmCarouselAssets(items, { includeHeroes = true, maxItems = 24 } = {})
 }
 
 function preloadAssets() {
-  warmCarouselAssets([...PS5_GAMES, ...PS5_MEDIA_APPS], { includeHeroes: true, maxItems: 24 });
+  warmCarouselAssets([...PS5_GAMES, ...PS5_MEDIA_APPS], { includeHeroes: true, includeLogos: true, maxItems: 24 });
 }
 
 export function isItemActiveDownloading(item) {
@@ -1298,7 +1306,7 @@ function loadTabItems() {
   }
 
   // Preload newly introduced asset URLs in small async idle batches (never block input thread)
-  warmCarouselAssets(homeItems, { includeHeroes: false, maxItems: 24 });
+  warmCarouselAssets(homeItems, { includeHeroes: false, includeLogos: true, maxItems: 40 });
 
   renderCarouselTrack();
   updateActiveTile();
@@ -1604,6 +1612,19 @@ export function selectIndex(index) {
 
 let glideTimer = null;
 
+// Keep logos for the cards around the selection decoded in memory so a fast
+// left/right burst never waits on image load/decode when it settles.
+function prewarmLogoNeighborhood(index, radius = 2) {
+  if (!Array.isArray(homeItems) || homeItems.length === 0) return;
+  const start = Math.max(0, index - radius);
+  const end = Math.min(homeItems.length - 1, index + radius);
+  for (let i = start; i <= end; i++) {
+    const item = homeItems[i];
+    if (!item || item.isStore || item.isExplore || item.isLibrary) continue;
+    prewarmLogo(resolveAssetUrl(item.logoImg, item.appId, 'logo'));
+  }
+}
+
 function onSelectionChange(oldIdx, newIdx) {
   ps5Audio.playNavTick();
   if (typeof document !== 'undefined' && document.body) {
@@ -1614,6 +1635,7 @@ function onSelectionChange(oldIdx, newIdx) {
     }, 160);
   }
   updateActiveTile(oldIdx, newIdx);
+  prewarmLogoNeighborhood(newIdx);
   updateHeroDisplay(false);
 }
 
@@ -2262,9 +2284,20 @@ function updateHeroDisplay(immediate = false) {
       heroLogo.style.display = 'none';
       heroTitle.style.display = 'block';
     } else if (lastDisplayedLogoUrl !== resolvedLogo) {
-      // Immediately clear previous game's logo while gliding; load new logo in settled pass
-      heroLogo.style.display = 'none';
-      heroTitle.style.display = 'block';
+      const readyLogo = getPrewarmedLogo(resolvedLogo);
+      if (readyLogo && readyLogo.naturalWidth > 0 && isLogoOpticalReady(resolvedLogo)) {
+        // Already decoded ahead of time: show it right away instead of waiting for the settle pass
+        lastDisplayedLogoUrl = resolvedLogo;
+        heroLogo.src = resolvedLogo;
+        heroLogo.alt = item.title;
+        applyLogoOpticalDimensions(heroLogo, readyLogo);
+        heroLogo.style.display = 'block';
+        heroTitle.style.display = 'none';
+      } else {
+        // Immediately clear previous game's logo while gliding; load new logo in settled pass
+        heroLogo.style.display = 'none';
+        heroTitle.style.display = 'block';
+      }
     }
   } else if (heroTitle) {
     heroTitle.textContent = item.title;
@@ -2340,18 +2373,30 @@ function updateHeroDisplay(immediate = false) {
     if (lastDisplayedLogoUrl === resolvedLogo) return;
     lastDisplayedLogoUrl = resolvedLogo;
     const currentItemId = item.id;
+
+    const revealLogo = (img, url) => {
+      if (getCurrentItem()?.id !== currentItemId) return;
+      heroLogo.src = url;
+      heroLogo.alt = item.title;
+      applyLogoOpticalDimensions(heroLogo, img);
+      heroLogo.style.display = 'block';
+      heroTitle.style.display = 'none';
+    };
+
+    // Fast path: logo was decoded ahead of time (startup warm-up or a previous visit),
+    // so it can paint immediately instead of waiting on load + decode.
+    const readyLogo = getPrewarmedLogo(resolvedLogo);
+    if (readyLogo && readyLogo.naturalWidth > 0) {
+      revealLogo(readyLogo, resolvedLogo);
+      return;
+    }
+
     const testImg = new Image();
     testImg.decoding = 'async';
-    testImg.src = resolvedLogo;
 
     testImg.onload = () => {
-      if (getCurrentItem()?.id === currentItemId) {
-        heroLogo.src = resolvedLogo;
-        heroLogo.alt = item.title;
-        applyLogoOpticalDimensions(heroLogo, testImg);
-        heroLogo.style.display = 'block';
-        heroTitle.style.display = 'none';
-      }
+      cachePrewarmedLogo(resolvedLogo, testImg);
+      revealLogo(testImg, resolvedLogo);
     };
 
     testImg.onerror = () => {
@@ -2359,15 +2404,9 @@ function updateHeroDisplay(immediate = false) {
         const fallback = item.logoImg.replace('.svg', '.png');
         const fallbackImg = new Image();
         fallbackImg.decoding = 'async';
-        fallbackImg.src = fallback;
         fallbackImg.onload = () => {
-          if (getCurrentItem()?.id === currentItemId) {
-            heroLogo.src = fallback;
-            heroLogo.alt = item.title;
-            applyLogoOpticalDimensions(heroLogo, fallbackImg);
-            heroLogo.style.display = 'block';
-            heroTitle.style.display = 'none';
-          }
+          cachePrewarmedLogo(fallback, fallbackImg);
+          revealLogo(fallbackImg, fallback);
         };
         fallbackImg.onerror = () => {
           if (getCurrentItem()?.id === currentItemId) {
@@ -2375,6 +2414,7 @@ function updateHeroDisplay(immediate = false) {
             heroTitle.style.display = 'block';
           }
         };
+        fallbackImg.src = fallback;
         return;
       }
       if (getCurrentItem()?.id === currentItemId) {
@@ -2383,12 +2423,11 @@ function updateHeroDisplay(immediate = false) {
       }
     };
 
+    testImg.src = resolvedLogo;
+
     if (testImg.complete && testImg.naturalWidth > 0) {
-      heroLogo.src = resolvedLogo;
-      heroLogo.alt = item.title;
-      applyLogoOpticalDimensions(heroLogo, testImg);
-      heroLogo.style.display = 'block';
-      heroTitle.style.display = 'none';
+      cachePrewarmedLogo(resolvedLogo, testImg);
+      revealLogo(testImg, resolvedLogo);
     }
   };
 

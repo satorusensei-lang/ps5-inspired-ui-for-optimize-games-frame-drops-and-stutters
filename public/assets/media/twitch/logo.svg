@@ -1,4 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <path d="M40 24l-14 36v108h40v18h18l18-18h32l46-46V24H40zm122 90l-22 22h-32l-18 18v-18H58V42h104v72zm-18-45h-14v40h14V69zm-36 0H94v40h14V69z" transform="matrix(0.55 0 0 0.55 10 12)" fill="#9146ff"/>
-  <text x="120" y="78" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="52" font-weight="900" letter-spacing="-1">Twitch</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120">
+  <defs>
+    <filter id="twitchLogoShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.75"/>
+    </filter>
+  </defs>
+  <g filter="url(#twitchLogoShadow)">
+    <g transform="translate(10, 12) scale(0.185)">
+      <path d="M100 80l-30 80v240h90v40h40l40-40h70l100-100V80H100zm270 200l-50 50h-70l-40 40v-40h-70V120h230v160zm-40-100h-30v90h30V180zm-80 0h-30v90h30V180z" fill="#9146ff"/>
+    </g>
+    <text x="116" y="77" fill="#ffffff" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="52" font-weight="800" letter-spacing="-0.5">Twitch</text>
+  </g>
 </svg>

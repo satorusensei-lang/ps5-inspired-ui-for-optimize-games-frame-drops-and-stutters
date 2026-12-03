@@ -1,4 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120">
-  <path d="M74 23a92 92 0 0 0-23-7c-1 2-2 4-3 6a86 86 0 0 0-26 0c-1-2-2-4-3-6-8 1-16 4-23 7C2 44-2 65 1 86a93 93 0 0 0 28 14c2-3 4-6 6-9-3-1-6-3-9-5 1 0 1-1 2-2 17 8 36 8 53 0 1 1 1 2 2 2-3 2-6 4-9 5 2 3 4 6 6 9a93 93 0 0 0 28-14c3-23-4-44-14-63zM28 74c-5 0-10-5-10-11s4-11 10-11 10 5 10 11-5 11-10 11zm32 0c-5 0-10-5-10-11s4-11 10-11 10 5 10 11-5 11-10 11z" fill="#5865f2"/>
-  <text x="110" y="78" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="52" font-weight="900" letter-spacing="-1">Discord</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 120" width="440" height="120">
+  <defs>
+    <filter id="discordLogoShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.75"/>
+    </filter>
+  </defs>
+  <g filter="url(#discordLogoShadow)">
+    <g transform="translate(8, 12) scale(0.19)">
+      <path d="M374 153a252 252 0 0 0-62-19c-3 5-6 11-8 16a233 233 0 0 0-70 0c-2-5-5-11-8-16-22 4-43 11-62 19-39 58-50 115-44 171a254 254 0 0 0 76 39c6-8 11-17 16-26-9-3-17-7-24-12 2-1 4-3 6-4 47 22 98 22 144 0 2 1 4 3 6 4-7 5-15 9-24 12 5 9 10 18 16 26a254 254 0 0 0 76-39c7-64-10-120-44-171zm-162 139c-15 0-27-14-27-31s12-31 27-31 28 14 27 31c0 17-12 31-27 31zm88 0c-15 0-27-14-27-31s12-31 27-31 28 14 27 31c0 17-12 31-27 31z" fill="#5865f2"/>
+    </g>
+    <text x="116" y="77" fill="#ffffff" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="52" font-weight="800" letter-spacing="-0.5">Discord</text>
+  </g>
 </svg>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg_youtube" cx="70%" cy="38%" r="75%">
+      <stop offset="0%" stop-color="#ff0000" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#1a0406" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#09090d"/>
+    </radialGradient>
+    <linearGradient id="vignette_youtube" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#05070d" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#05070d" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#05070d" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#09090d"/>
+  <rect width="1920" height="1080" fill="url(#bg_youtube)"/>
+  <g opacity="0.14" transform="translate(1160, 280)">
+      <rect width="520" height="360" rx="72" fill="#ff0000"/>
+      <polygon points="215,115 355,180 215,245" fill="#ffffff"/>
+    </g>
+  <rect width="1920" height="1080" fill="url(#vignette_youtube)"/>
+</svg>

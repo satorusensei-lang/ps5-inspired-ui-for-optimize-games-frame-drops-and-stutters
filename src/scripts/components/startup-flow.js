@@ -1,0 +1,812 @@
+/* ==========================================================================
+   MYRAA Two-Stage Startup State Machine & Full-Screen PS5 Console UI
+   - Stage A (First Launch): FIRST_INSTALL -> INITIAL_SETUP -> SETUP_COMPLETED -> HOME_SCREEN
+   - Stage B (Subsequent): NORMAL_STARTUP -> ACCOUNT_SELECTION -> WELCOME_BACK -> HOME_SCREEN
+   ========================================================================== */
+
+import { ps5Audio } from '../audio/ps5-audio.js';
+import { syncPCGames } from './carousel.js';
+import {
+  PS5_PRESET_AVATARS,
+  sanitizeProfileAvatar,
+  getProfiles,
+  getActiveProfile,
+  getActiveProfileId,
+  createProfile,
+  selectProfile,
+  enterGuestProfile,
+  getStartupPrefs,
+  setStartupPrefs,
+  isSetupCompleted,
+  setSetupCompleted,
+  getIncompleteSetupStep,
+  setIncompleteSetupStep
+} from './profile-manager.js';
+
+export const STARTUP_STATES = {
+  FIRST_INSTALL: 'FIRST_INSTALL',
+  INITIAL_SETUP: 'INITIAL_SETUP',
+  SETUP_COMPLETED: 'SETUP_COMPLETED',
+  NORMAL_STARTUP: 'NORMAL_STARTUP',
+  ACCOUNT_SELECTION: 'ACCOUNT_SELECTION',
+  WELCOME_BACK: 'WELCOME_BACK',
+  HOME_SCREEN: 'HOME_SCREEN'
+};
+
+let currentState = STARTUP_STATES.HOME_SCREEN;
+let overlayEl = null;
+let wizardStep = 0;
+let wizardDraft = null;
+let controllerPollTimer = null;
+let welcomeTimer = null;
+let addUserMode = false;
+
+const LANGUAGES = [
+  { id: 'English (United States)', label: 'English (United States)', sub: 'Default System Language' },
+  { id: 'English (United Kingdom)', label: 'English (United Kingdom)', sub: 'UK English' }
+];
+
+const REGIONS = [
+  'United States',
+  'India',
+  'United Kingdom',
+  'Canada',
+  'Japan',
+  'Germany',
+  'France',
+  'Australia',
+  'Brazil'
+];
+
+export function getStartupState() {
+  return currentState;
+}
+
+export function isStartupOverlayActive() {
+  return Boolean(overlayEl && overlayEl.style.display !== 'none' && currentState !== STARTUP_STATES.HOME_SCREEN);
+}
+
+function ensureOverlayElement() {
+  if (overlayEl && document.body.contains(overlayEl)) return overlayEl;
+  overlayEl = document.createElement('div');
+  overlayEl.id = 'ps5-startup-overlay';
+  overlayEl.className = 'ps5-startup-overlay';
+  document.body.appendChild(overlayEl);
+  return overlayEl;
+}
+
+function hideStartupOverlay() {
+  if (controllerPollTimer) {
+    clearInterval(controllerPollTimer);
+    controllerPollTimer = null;
+  }
+  if (welcomeTimer) {
+    clearTimeout(welcomeTimer);
+    welcomeTimer = null;
+  }
+  currentState = STARTUP_STATES.HOME_SCREEN;
+  if (!overlayEl) return;
+  overlayEl.classList.add('fade-out');
+  setTimeout(() => {
+    if (overlayEl) {
+      overlayEl.style.display = 'none';
+      overlayEl.classList.remove('fade-out');
+      overlayEl.innerHTML = '';
+    }
+    try { ps5Audio.startAmbientDrone(); } catch (e) {}
+    document.querySelector('.ps5-tile.active')?.focus({ preventScroll: true });
+  }, 420);
+}
+
+function renderBottomHints({ showBack = true, selectLabel = 'Select' } = {}) {
+  return `
+    <div class="myra-console-hints">
+      <span><span class="ps5-glyph glyph-cross">✕</span> ${selectLabel}</span>
+      ${showBack ? `<span><span class="ps5-glyph glyph-circle">○</span> Back</span>` : ''}
+    </div>
+  `;
+}
+
+/* ==========================================================================
+   STAGE A: FULL-SCREEN PS5 FIRST-TIME SETUP
+   ========================================================================== */
+export function startFirstTimeSetupFlow() {
+  currentState = STARTUP_STATES.INITIAL_SETUP;
+  const prefs = getStartupPrefs();
+  const savedStep = getIncompleteSetupStep();
+  wizardStep = savedStep > 0 && savedStep <= 7 ? savedStep : 0;
+
+  wizardDraft = {
+    language: prefs.language || 'English (United States)',
+    region: prefs.region || 'United States',
+    displayMode: prefs.displayMode || 'borderless',
+    username: '',
+    avatar: PS5_PRESET_AVATARS[0].url,
+    enableStartupSound: prefs.enableStartupSound !== false,
+    enableStartupAnimation: prefs.enableStartupAnimation !== false,
+    controllerNavigation: prefs.controllerNavigation !== false,
+    autoSelectLastProfile: Boolean(prefs.autoSelectLastProfile),
+    fullscreenStartup: Boolean(prefs.fullscreenStartup)
+  };
+
+  if (typeof window !== 'undefined' && window.electronAPI?.getSystemInfo) {
+    window.electronAPI.getSystemInfo().then(info => {
+      if (info?.user && !wizardDraft.username) {
+        wizardDraft.username = info.user;
+        const input = overlayEl?.querySelector('#myra-setup-username');
+        if (input && !input.value) input.value = info.user;
+      }
+    }).catch(() => {});
+  }
+
+  ensureOverlayElement();
+  overlayEl.style.display = 'flex';
+  overlayEl.classList.remove('fade-out');
+  renderWizardStep();
+}
+
+function setWizardStep(nextStep) {
+  wizardStep = Math.max(0, Math.min(7, nextStep));
+  setIncompleteSetupStep(wizardStep);
+  try { ps5Audio.playNavTick(); } catch (e) {}
+  renderWizardStep();
+}
+
+function getDetectedControllerSummary() {
+  const gamepads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+  if (!gamepads.length) {
+    return {
+      connected: false,
+      label: 'No controller detected yet',
+      detail: 'Connect a DualSense, Xbox, or XInput controller via USB or Bluetooth, or continue with Keyboard & Mouse.'
+    };
+  }
+  const gp = gamepads[0];
+  const idLower = (gp.id || '').toLowerCase();
+  let kind = 'Standard XInput / PC Controller';
+  if (idLower.includes('dualsense') || idLower.includes('054c') || idLower.includes('playstation')) {
+    kind = 'PlayStation DualSense / DualShock Controller';
+  } else if (idLower.includes('xbox') || idLower.includes('045e')) {
+    kind = 'Xbox Wireless / XInput Controller';
+  }
+  return { connected: true, label: kind, detail: gp.id };
+}
+
+function renderWizardStep() {
+  if (!overlayEl) return;
+  if (controllerPollTimer) {
+    clearInterval(controllerPollTimer);
+    controllerPollTimer = null;
+  }
+
+  let screenHtml = '';
+
+  if (wizardStep === 0) {
+    // SCREEN 2: WELCOME
+    screenHtml = `
+      <div class="myra-fs-center">
+        <div class="myra-fs-eyebrow">MYRAA CONSOLE EXPERIENCE</div>
+        <h1 class="myra-fs-hero-title">WELCOME TO MYRAA</h1>
+        <p class="myra-fs-hero-sub">Your gaming experience starts here.</p>
+        <div class="myra-fs-actions-center">
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-next">Continue</button>
+        </div>
+      </div>
+      ${renderBottomHints({ showBack: false, selectLabel: 'Continue' })}
+    `;
+  } else if (wizardStep === 1) {
+    // SCREEN 3: LANGUAGE SELECTION
+    screenHtml = `
+      <div class="myra-fs-stage">
+        <div class="myra-fs-header">
+          <h1 class="myra-fs-title">Select Your Language</h1>
+          <p class="myra-fs-subtitle">Choose your preferred interface language for MYRAA.</p>
+        </div>
+        <div class="myra-console-list">
+          ${LANGUAGES.map(l => `
+            <button class="myra-console-row myra-setup-focusable ${wizardDraft.language === l.id ? 'selected' : ''}" data-lang="${l.id}">
+              <div class="myra-row-text">
+                <span class="myra-row-title">${l.label}</span>
+                <span class="myra-row-sub">${l.sub}</span>
+              </div>
+              <span class="myra-row-check">${wizardDraft.language === l.id ? '✓' : ''}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="myra-fs-footer-actions">
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-back">Back</button>
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-next">Next</button>
+        </div>
+      </div>
+      ${renderBottomHints()}
+    `;
+  } else if (wizardStep === 2) {
+    // SCREEN 4: REGION SELECTION
+    screenHtml = `
+      <div class="myra-fs-stage">
+        <div class="myra-fs-header">
+          <h1 class="myra-fs-title">Select Country or Region</h1>
+          <p class="myra-fs-subtitle">Select your current country or region of residence.</p>
+        </div>
+        <div class="myra-console-grid">
+          ${REGIONS.map(r => `
+            <button class="myra-console-row myra-setup-focusable ${wizardDraft.region === r ? 'selected' : ''}" data-region="${r}">
+              <span class="myra-row-title">${r}</span>
+              <span class="myra-row-check">${wizardDraft.region === r ? '✓' : ''}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="myra-fs-footer-actions">
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-back">Back</button>
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-next">Next</button>
+        </div>
+      </div>
+      ${renderBottomHints()}
+    `;
+  } else if (wizardStep === 3) {
+    // SCREEN 5: DISPLAY CONFIGURATION
+    const res = `${window.screen?.width || 1920} × ${window.screen?.height || 1080}`;
+    const modes = [
+      { id: 'windowed', label: 'Windowed Mode', sub: 'Resizable desktop window' },
+      { id: 'borderless', label: 'Borderless Fullscreen', sub: 'Maximized edge-to-edge console view (Recommended)' },
+      { id: 'fullscreen', label: 'Fullscreen Mode', sub: 'Exclusive full-screen immersion' }
+    ];
+    screenHtml = `
+      <div class="myra-fs-stage">
+        <div class="myra-fs-header">
+          <h1 class="myra-fs-title">Display Settings</h1>
+          <p class="myra-fs-subtitle">Detected Display Resolution: <strong>${res}</strong></p>
+        </div>
+        <div class="myra-console-list">
+          ${modes.map(m => `
+            <button class="myra-console-row myra-setup-focusable ${wizardDraft.displayMode === m.id ? 'selected' : ''}" data-display-mode="${m.id}">
+              <div class="myra-row-text">
+                <span class="myra-row-title">${m.label}</span>
+                <span class="myra-row-sub">${m.sub}</span>
+              </div>
+              <span class="myra-row-check">${wizardDraft.displayMode === m.id ? '✓' : ''}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="myra-fs-footer-actions">
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-back">Back</button>
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-next">Confirm Display</button>
+        </div>
+      </div>
+      ${renderBottomHints()}
+    `;
+  } else if (wizardStep === 4) {
+    // SCREEN 6: CONTROLLER SETUP
+    const ctrl = getDetectedControllerSummary();
+    screenHtml = `
+      <div class="myra-fs-stage">
+        <div class="myra-fs-header">
+          <h1 class="myra-fs-title">Controller Setup</h1>
+          <p class="myra-fs-subtitle">Supports PlayStation DualSense, Xbox, and standard XInput controllers.</p>
+        </div>
+        <div class="myra-console-status-row">
+          <span class="myra-ctrl-dot ${ctrl.connected ? 'connected' : ''}"></span>
+          <div>
+            <div class="myra-row-title" id="myra-ctrl-label">${ctrl.label}</div>
+            <div class="myra-row-sub" id="myra-ctrl-detail">${ctrl.detail}</div>
+          </div>
+        </div>
+        <div class="myra-fs-footer-actions">
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-back">Back</button>
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-skip">Skip</button>
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-next">Continue</button>
+        </div>
+      </div>
+      ${renderBottomHints()}
+    `;
+  } else if (wizardStep === 5) {
+    // SCREEN 7: CREATE USER PROFILE (Dedicated User Avatars — never game artwork)
+    screenHtml = `
+      <div class="myra-fs-stage">
+        <div class="myra-fs-header">
+          <h1 class="myra-fs-title">Create Your MYRAA Profile</h1>
+          <p class="myra-fs-subtitle">Choose an avatar and enter your local profile name.</p>
+        </div>
+        <div class="myra-avatar-strip">
+          ${PS5_PRESET_AVATARS.map(av => `
+            <button class="myra-avatar-circle myra-setup-focusable ${wizardDraft.avatar === av.url ? 'selected' : ''}" data-avatar="${av.url}" title="${av.name}">
+              <img src="${av.url}" alt="${av.name}" />
+            </button>
+          `).join('')}
+        </div>
+        <div class="myra-underline-field">
+          <label for="myra-setup-username">Username</label>
+          <input id="myra-setup-username" class="myra-console-input myra-setup-focusable" type="text" maxlength="24" value="${(wizardDraft.username || '').replace(/"/g, '&quot;')}" placeholder="Enter player name..." autocomplete="off" />
+        </div>
+        <div class="myra-fs-footer-actions">
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-back">Back</button>
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-next">Continue</button>
+        </div>
+      </div>
+      ${renderBottomHints()}
+    `;
+  } else if (wizardStep === 6) {
+    // SCREEN 8: BASIC PREFERENCES
+    const prefItems = [
+      { key: 'enableStartupSound', label: 'Startup Sound', sub: 'Play PS5-inspired chime on launch' },
+      { key: 'enableStartupAnimation', label: 'Startup Animations', sub: 'Show animated PS5 boot sequence' },
+      { key: 'controllerNavigation', label: 'Controller Navigation', sub: 'Enable DualSense / Xbox / XInput UI control' },
+      { key: 'autoSelectLastProfile', label: 'Default Startup Profile', sub: 'Automatically sign into last-used profile on launch' },
+      { key: 'fullscreenStartup', label: 'Fullscreen Startup', sub: 'Launch MYRAA in fullscreen automatically' }
+    ];
+    screenHtml = `
+      <div class="myra-fs-stage">
+        <div class="myra-fs-header">
+          <h1 class="myra-fs-title">BASIC PREFERENCES</h1>
+          <p class="myra-fs-subtitle">You can change these settings later.</p>
+        </div>
+        <div class="myra-console-list">
+          ${prefItems.map(p => `
+            <button class="myra-console-row myra-setup-focusable" data-pref-key="${p.key}" role="switch" aria-checked="${Boolean(wizardDraft[p.key])}">
+              <div class="myra-row-text">
+                <span class="myra-row-title">${p.label}</span>
+                <span class="myra-row-sub">${p.sub}</span>
+              </div>
+              <span class="ps5-toggle-pill ${wizardDraft[p.key] ? 'active' : ''}"></span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="myra-fs-footer-actions">
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-back">Back</button>
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-next">Continue</button>
+        </div>
+      </div>
+      ${renderBottomHints({ selectLabel: 'Toggle / Continue' })}
+    `;
+  } else if (wizardStep === 7) {
+    // SCREEN 9: SETUP COMPLETE
+    const displayUser = (wizardDraft.username || '').trim() || 'PlayStation Player';
+    const safeAvatar = sanitizeProfileAvatar(wizardDraft.avatar);
+    screenHtml = `
+      <div class="myra-fs-center">
+        <div class="myra-complete-ring">
+          <img src="${safeAvatar}" alt="${displayUser}" />
+        </div>
+        <div class="myra-fs-eyebrow">MYRAA • SETUP COMPLETE</div>
+        <h1 class="myra-fs-hero-title">YOU'RE ALL SET!</h1>
+        <p class="myra-fs-hero-sub">Welcome to MYRAA, <strong>${displayUser}</strong>.</p>
+        <div class="myra-fs-actions-center">
+          <button class="myra-pill-secondary myra-setup-focusable" id="myra-step-back">Back</button>
+          <button class="myra-pill-primary myra-setup-focusable" id="myra-step-finish">Start Gaming</button>
+        </div>
+      </div>
+      ${renderBottomHints({ selectLabel: 'Start Gaming' })}
+    `;
+  }
+
+  overlayEl.innerHTML = `
+    <div class="myra-startup-backdrop"></div>
+    <div class="myra-fs-shell">${screenHtml}</div>
+  `;
+
+  wireWizardStepEvents();
+}
+
+function wireWizardStepEvents() {
+  if (!overlayEl) return;
+
+  const updateSelectableGroup = (selector, attr, activeVal) => {
+    overlayEl.querySelectorAll(selector).forEach(el => {
+      const isSelected = el.getAttribute(attr) === activeVal;
+      el.classList.toggle('selected', isSelected);
+      const check = el.querySelector('.myra-row-check');
+      if (check) check.textContent = isSelected ? '✓' : '';
+    });
+  };
+
+  overlayEl.querySelectorAll('[data-lang]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      wizardDraft.language = btn.getAttribute('data-lang');
+      updateSelectableGroup('[data-lang]', 'data-lang', wizardDraft.language);
+      try { ps5Audio.playNavTick(); } catch (e) {}
+    });
+  });
+
+  overlayEl.querySelectorAll('[data-region]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      wizardDraft.region = btn.getAttribute('data-region');
+      updateSelectableGroup('[data-region]', 'data-region', wizardDraft.region);
+      try { ps5Audio.playNavTick(); } catch (e) {}
+    });
+  });
+
+  overlayEl.querySelectorAll('[data-display-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      wizardDraft.displayMode = btn.getAttribute('data-display-mode');
+      wizardDraft.fullscreenStartup = wizardDraft.displayMode === 'fullscreen';
+      updateSelectableGroup('[data-display-mode]', 'data-display-mode', wizardDraft.displayMode);
+      window.electronAPI?.setDisplayMode?.(wizardDraft.displayMode);
+      try { ps5Audio.playNavTick(); } catch (e) {}
+    });
+  });
+
+  overlayEl.querySelectorAll('[data-avatar]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      wizardDraft.avatar = btn.getAttribute('data-avatar');
+      overlayEl.querySelectorAll('[data-avatar]').forEach(b => {
+        b.classList.toggle('selected', b.getAttribute('data-avatar') === wizardDraft.avatar);
+      });
+      try { ps5Audio.playNavTick(); } catch (e) {}
+    });
+  });
+
+  const userInput = overlayEl.querySelector('#myra-setup-username');
+  if (userInput) {
+    userInput.addEventListener('input', () => {
+      wizardDraft.username = userInput.value;
+    });
+  }
+
+  overlayEl.querySelectorAll('[data-pref-key]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-pref-key');
+      const nextVal = !wizardDraft[key];
+      wizardDraft[key] = nextVal;
+      btn.setAttribute('aria-checked', String(nextVal));
+      const pill = btn.querySelector('.ps5-toggle-pill');
+      if (pill) pill.classList.toggle('active', nextVal);
+      try { ps5Audio.playNavTick(); } catch (e) {}
+    });
+  });
+
+  if (wizardStep === 4) {
+    let lastCtrlSig = '';
+    controllerPollTimer = setInterval(() => {
+      const ctrl = getDetectedControllerSummary();
+      const sig = `${ctrl.connected}|${ctrl.label}|${ctrl.detail}`;
+      if (sig === lastCtrlSig) return;
+      lastCtrlSig = sig;
+      const label = overlayEl?.querySelector('#myra-ctrl-label');
+      const detail = overlayEl?.querySelector('#myra-ctrl-detail');
+      const dot = overlayEl?.querySelector('.myra-ctrl-dot');
+      if (label) label.textContent = ctrl.label;
+      if (detail) detail.textContent = ctrl.detail;
+      if (dot) dot.classList.toggle('connected', ctrl.connected);
+    }, 350);
+  }
+
+  overlayEl.querySelector('#myra-step-back')?.addEventListener('click', () => {
+    if (wizardStep > 0) setWizardStep(wizardStep - 1);
+  });
+
+  overlayEl.querySelector('#myra-step-skip')?.addEventListener('click', () => {
+    setWizardStep(wizardStep + 1);
+  });
+
+  overlayEl.querySelector('#myra-step-next')?.addEventListener('click', () => {
+    if (wizardStep === 5) {
+      const nameVal = (overlayEl.querySelector('#myra-setup-username')?.value || wizardDraft.username || '').trim();
+      wizardDraft.username = nameVal.length >= 2 ? nameVal : 'PlayStation Player';
+    }
+    setWizardStep(wizardStep + 1);
+  });
+
+  overlayEl.querySelector('#myra-step-finish')?.addEventListener('click', () => {
+    completeInitialSetup();
+  });
+
+  setTimeout(() => {
+    const focusTarget = overlayEl?.querySelector('#myra-step-finish, #myra-step-next, .myra-console-row.selected, .myra-setup-focusable');
+    focusTarget?.focus({ preventScroll: true });
+  }, 40);
+}
+
+function completeInitialSetup() {
+  const finalName = (wizardDraft.username || '').trim() || 'PlayStation Player';
+  const safeAvatar = sanitizeProfileAvatar(wizardDraft.avatar);
+  setStartupPrefs({
+    language: wizardDraft.language,
+    region: wizardDraft.region,
+    displayMode: wizardDraft.displayMode,
+    enableStartupSound: wizardDraft.enableStartupSound,
+    enableStartupAnimation: wizardDraft.enableStartupAnimation,
+    controllerNavigation: wizardDraft.controllerNavigation,
+    autoSelectLastProfile: wizardDraft.autoSelectLastProfile,
+    fullscreenStartup: wizardDraft.fullscreenStartup
+  });
+
+  const existingProfiles = getProfiles();
+  if (existingProfiles.length === 0) {
+    createProfile({
+      username: finalName,
+      avatar: safeAvatar
+    });
+  } else {
+    const active = getActiveProfile();
+    if (active) {
+      selectProfile(active.id);
+    }
+  }
+
+  setSetupCompleted(true);
+  currentState = STARTUP_STATES.SETUP_COMPLETED;
+  try { ps5Audio.playSelectChime(); } catch (e) {}
+
+  syncPCGames(false).catch(() => {});
+  hideStartupOverlay();
+
+  window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+    detail: {
+      title: `👋 Welcome to MYRAA, ${finalName}!`,
+      subtitle: 'Initial setup complete. Your games and preferences are ready.'
+    }
+  }));
+}
+
+/* ==========================================================================
+   STAGE B: FULL-SCREEN ACCOUNT SELECTION & WELCOME BACK
+   ========================================================================== */
+export function startNormalPostBootFlow() {
+  if (!isSetupCompleted()) {
+    startFirstTimeSetupFlow();
+    return;
+  }
+
+  const prefs = getStartupPrefs();
+  if (prefs.fullscreenStartup) {
+    window.electronAPI?.setDisplayMode?.('fullscreen');
+  }
+
+  const profiles = getProfiles();
+  if (prefs.autoSelectLastProfile && !prefs.alwaysShowAccountSelection && profiles.length > 0) {
+    const active = getActiveProfile() || profiles[0];
+    selectProfile(active.id);
+    showWelcomeBackScreen(active);
+    return;
+  }
+
+  showAccountSelectionScreen();
+}
+
+function showAccountSelectionScreen() {
+  currentState = STARTUP_STATES.ACCOUNT_SELECTION;
+  addUserMode = false;
+  ensureOverlayElement();
+  overlayEl.style.display = 'flex';
+  overlayEl.classList.remove('fade-out');
+  renderAccountSelection();
+}
+
+function renderAccountSelection() {
+  if (!overlayEl) return;
+  const profiles = getProfiles();
+  const activeId = getActiveProfileId();
+
+  if (addUserMode) {
+    let selectedAvatar = PS5_PRESET_AVATARS[0].url;
+    overlayEl.innerHTML = `
+      <div class="myra-startup-backdrop"></div>
+      <div class="myra-fs-shell">
+        <div class="myra-fs-stage">
+          <div class="myra-fs-header">
+            <h1 class="myra-fs-title">Add User</h1>
+            <p class="myra-fs-subtitle">Create a new local MYRAA profile.</p>
+          </div>
+          <div class="myra-avatar-strip">
+            ${PS5_PRESET_AVATARS.map((av, idx) => `
+              <button class="myra-avatar-circle myra-setup-focusable ${idx === 0 ? 'selected' : ''}" data-new-avatar="${av.url}" title="${av.name}">
+                <img src="${av.url}" alt="${av.name}" />
+              </button>
+            `).join('')}
+          </div>
+          <div class="myra-underline-field">
+            <label for="myra-new-username">Username</label>
+            <input id="myra-new-username" class="myra-console-input myra-setup-focusable" type="text" maxlength="24" placeholder="Enter username..." autocomplete="off" />
+          </div>
+          <div class="myra-fs-footer-actions">
+            <button class="myra-pill-secondary myra-setup-focusable" id="myra-add-cancel">Cancel</button>
+            <button class="myra-pill-primary myra-setup-focusable" id="myra-add-confirm">Create & Sign In</button>
+          </div>
+        </div>
+        ${renderBottomHints()}
+      </div>
+    `;
+
+    overlayEl.querySelectorAll('[data-new-avatar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedAvatar = btn.getAttribute('data-new-avatar');
+        overlayEl.querySelectorAll('[data-new-avatar]').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        try { ps5Audio.playNavTick(); } catch (e) {}
+      });
+    });
+
+    overlayEl.querySelector('#myra-add-cancel')?.addEventListener('click', () => {
+      addUserMode = false;
+      renderAccountSelection();
+    });
+
+    overlayEl.querySelector('#myra-add-confirm')?.addEventListener('click', () => {
+      const name = (overlayEl.querySelector('#myra-new-username')?.value || '').trim();
+      if (name.length < 2) {
+        overlayEl.querySelector('#myra-new-username')?.focus();
+        return;
+      }
+      const created = createProfile({ username: name, avatar: selectedAvatar });
+      try { ps5Audio.playSelectChime(); } catch (e) {}
+      showWelcomeBackScreen(created);
+    });
+
+    setTimeout(() => overlayEl.querySelector('#myra-new-username')?.focus(), 40);
+    return;
+  }
+
+  overlayEl.innerHTML = `
+    <div class="myra-startup-backdrop"></div>
+    <div class="myra-fs-shell">
+      <div class="myra-fs-center">
+        <div class="myra-fs-eyebrow">WELCOME BACK TO MYRAA</div>
+        <h1 class="myra-fs-title" style="margin-bottom: 42px;">Who's using this controller?</h1>
+        <div class="myra-ps5-user-row">
+          <button class="myra-ps5-user-slot myra-setup-focusable" id="myra-btn-add-user">
+            <div class="myra-ps5-user-ring utility">+</div>
+            <div class="myra-ps5-user-name">Add User</div>
+          </button>
+          ${profiles.map(p => `
+            <button class="myra-ps5-user-slot myra-setup-focusable ${p.id === activeId ? 'last-used' : ''}" data-profile-id="${p.id}">
+              <div class="myra-ps5-user-ring">
+                <img src="${sanitizeProfileAvatar(p.avatar)}" alt="${p.username}" />
+              </div>
+              <div class="myra-ps5-user-name">${p.username}</div>
+              ${p.id === activeId ? '<div class="myra-ps5-user-badge">Last Used</div>' : ''}
+            </button>
+          `).join('')}
+          <button class="myra-ps5-user-slot myra-setup-focusable" id="myra-btn-guest-user">
+            <div class="myra-ps5-user-ring utility">👤</div>
+            <div class="myra-ps5-user-name">Guest User</div>
+          </button>
+        </div>
+      </div>
+      ${renderBottomHints({ showBack: false, selectLabel: 'Select Profile' })}
+    </div>
+  `;
+
+  overlayEl.querySelectorAll('[data-profile-id]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.getAttribute('data-profile-id');
+      const profile = selectProfile(id);
+      try { ps5Audio.playSelectChime(); } catch (err) {}
+      if (profile) showWelcomeBackScreen(profile);
+    });
+  });
+
+  overlayEl.querySelector('#myra-btn-add-user')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    addUserMode = true;
+    try { ps5Audio.playNavTick(); } catch (err) {}
+    renderAccountSelection();
+  });
+
+  overlayEl.querySelector('#myra-btn-guest-user')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const guest = enterGuestProfile();
+    try { ps5Audio.playSelectChime(); } catch (err) {}
+    showWelcomeBackScreen(guest);
+  });
+
+  setTimeout(() => {
+    const target = overlayEl?.querySelector('.myra-ps5-user-slot.last-used, [data-profile-id], .myra-ps5-user-slot');
+    target?.focus({ preventScroll: true });
+  }, 40);
+}
+
+function showWelcomeBackScreen(profile) {
+  const prefs = getStartupPrefs();
+  if (prefs.skipAnimations || !prefs.enableWelcomeAnimation) {
+    hideStartupOverlay();
+    return;
+  }
+
+  currentState = STARTUP_STATES.WELCOME_BACK;
+  ensureOverlayElement();
+  overlayEl.style.display = 'flex';
+  const safeAvatar = sanitizeProfileAvatar(profile.avatar);
+  overlayEl.innerHTML = `
+    <div class="myra-startup-backdrop"></div>
+    <div class="myra-fs-shell">
+      <div class="myra-fs-center">
+        <div class="myra-complete-ring">
+          <img src="${safeAvatar}" alt="${profile.username}" />
+        </div>
+        <h1 class="myra-fs-hero-title" style="font-size: 2.35rem;">WELCOME BACK, ${String(profile.username || 'Player').toUpperCase()}</h1>
+        <p class="myra-fs-hero-sub">Entering MYRAA Home...</p>
+      </div>
+      ${renderBottomHints({ showBack: false, selectLabel: 'Skip' })}
+    </div>
+  `;
+
+  setTimeout(() => {
+    if (!overlayEl || currentState !== STARTUP_STATES.WELCOME_BACK) return;
+    overlayEl.addEventListener('click', hideStartupOverlay, { once: true });
+  }, 180);
+
+  welcomeTimer = setTimeout(() => {
+    hideStartupOverlay();
+  }, 1500);
+}
+
+/* ==========================================================================
+   CONTROLLER & KEYBOARD NAVIGATION FOR STARTUP OVERLAY
+   ========================================================================== */
+export function navigateStartupOverlay(dir) {
+  if (!isStartupOverlayActive() || !overlayEl) return;
+  const focusables = Array.from(overlayEl.querySelectorAll('.myra-setup-focusable, button:not([disabled]), input:not([disabled])'))
+    .filter(el => el.offsetParent !== null);
+  if (!focusables.length) return;
+
+  const currentIdx = focusables.indexOf(document.activeElement);
+  if (currentIdx === -1) {
+    focusables[0]?.focus({ preventScroll: true });
+    try { ps5Audio.playNavTick(); } catch (e) {}
+    return;
+  }
+
+  const currentRect = focusables[currentIdx].getBoundingClientRect();
+  let bestIdx = -1;
+  let bestDist = Infinity;
+
+  for (let i = 0; i < focusables.length; i++) {
+    if (i === currentIdx) continue;
+    const r = focusables[i].getBoundingClientRect();
+    const dx = (r.left + r.width / 2) - (currentRect.left + currentRect.width / 2);
+    const dy = (r.top + r.height / 2) - (currentRect.top + currentRect.height / 2);
+    let valid = false;
+    if (dir === 'down' && dy > 10) valid = true;
+    else if (dir === 'up' && dy < -10) valid = true;
+    else if (dir === 'right' && dx > 10) valid = true;
+    else if (dir === 'left' && dx < -10) valid = true;
+    if (valid) {
+      const dist = (dir === 'up' || dir === 'down') ? Math.abs(dy) + Math.abs(dx) * 1.4 : Math.abs(dx) + Math.abs(dy) * 1.4;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+  }
+
+  if (bestIdx === -1) {
+    bestIdx = (dir === 'down' || dir === 'right')
+      ? (currentIdx + 1) % focusables.length
+      : (currentIdx - 1 + focusables.length) % focusables.length;
+  }
+
+  focusables[bestIdx]?.focus({ preventScroll: true });
+  const reduceMotion = document.body.classList.contains('ps5-accessibility-reduced-motion') ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  focusables[bestIdx]?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+  try { ps5Audio.playNavTick(); } catch (e) {}
+}
+
+export function activateStartupOverlay() {
+  if (!isStartupOverlayActive() || !overlayEl) return;
+  if (currentState === STARTUP_STATES.WELCOME_BACK) {
+    hideStartupOverlay();
+    return;
+  }
+  const active = document.activeElement;
+  if (active && overlayEl.contains(active) && typeof active.click === 'function') {
+    active.click();
+  }
+}
+
+export function backStartupOverlay() {
+  if (!isStartupOverlayActive()) return;
+  if (currentState === STARTUP_STATES.WELCOME_BACK) {
+    hideStartupOverlay();
+    return;
+  }
+  if (currentState === STARTUP_STATES.ACCOUNT_SELECTION && addUserMode) {
+    addUserMode = false;
+    renderAccountSelection();
+    return;
+  }
+  if (currentState === STARTUP_STATES.INITIAL_SETUP && wizardStep > 0) {
+    setWizardStep(wizardStep - 1);
+  }
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg_spotify" cx="70%" cy="38%" r="75%">
+      <stop offset="0%" stop-color="#1db954" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#072412" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#050907"/>
+    </radialGradient>
+    <linearGradient id="vignette_spotify" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#05070d" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#05070d" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#05070d" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#050907"/>
+  <rect width="1920" height="1080" fill="url(#bg_spotify)"/>
+  <g opacity="0.14" transform="translate(1260, 300)">
+      <circle cx="180" cy="180" r="180" fill="#1ed760"/>
+      <path d="M90 130c56-18 134-14 185 16" stroke="#050907" stroke-width="20" stroke-linecap="round" fill="none"/>
+      <path d="M102 180c48-14 114-10 158 14" stroke="#050907" stroke-width="18" stroke-linecap="round" fill="none"/>
+      <path d="M114 228c40-10 94-7 132 12" stroke="#050907" stroke-width="16" stroke-linecap="round" fill="none"/>
+    </g>
+  <rect width="1920" height="1080" fill="url(#vignette_spotify)"/>
+</svg>

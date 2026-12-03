@@ -123,72 +123,18 @@ export function initControlCenter() {
     toggleMusicPlayState();
   });
 
-  // Keyboard navigation for Control Center
+  // Close Control Center when a full-screen overlay requests it
+  window.addEventListener('ps5-close-control-center', () => {
+    closeControlCenter();
+  });
+
+  // Keyboard navigation for Control Center (only when no modal overlay is on top;
+  // Arrow/Escape navigation is handled centrally by controller-input.js)
   ccKeydownHandler = (e) => {
-    if (!isOpen) return;
-
-    const focusableSelectors = [
-      '#cc-dock-home',
-      '#cc-dock-library',
-      '#cc-dock-switcher',
-      '#cc-dock-notifications',
-      '#cc-dock-downloads',
-      '#cc-dock-gamebase',
-      '#cc-dock-music',
-      '#cc-dock-mic',
-      '#cc-dock-accessories',
-      '#cc-dock-profile',
-      '#cc-dock-boot-themes',
-      '#cc-dock-power',
-      '#cc-card-resume-btn',
-      '#cc-card-close-btn',
-      '#cc-card-party-btn',
-      '#cc-card-music-toggle'
-    ];
-
-    const focusableElements = focusableSelectors
-      .map(sel => document.querySelector(sel))
-      .filter(el => el && !el.hidden && el.offsetParent !== null);
-
-    const currentIndex = focusableElements.findIndex(el => el === document.activeElement);
-
-    switch (e.code) {
-      case 'ArrowLeft':
-        e.preventDefault();
-        if (currentIndex > 0) {
-          focusableElements[currentIndex - 1]?.focus();
-          ps5Audio.playNavTick();
-        }
-        break;
-      case 'ArrowRight':
-        e.preventDefault();
-        if (currentIndex < focusableElements.length - 1) {
-          focusableElements[currentIndex + 1]?.focus();
-          ps5Audio.playNavTick();
-        }
-        break;
-      case 'ArrowUp':
-      case 'ArrowDown':
-        e.preventDefault();
-        // Navigate between dock and cards
-        if (currentIndex >= 0 && currentIndex < 12) {
-          // In dock, go to cards
-          document.getElementById('cc-card-resume-btn')?.focus();
-          ps5Audio.playNavTick();
-        } else {
-          // In cards, go to dock home
-          document.getElementById('cc-dock-home')?.focus();
-          ps5Audio.playNavTick();
-        }
-        break;
-      case 'Escape':
-        e.preventDefault();
-        closeControlCenter();
-        break;
-      case 'Enter':
-      case 'Space':
-        // Let the button's click handler fire naturally
-        break;
+    if (!isOpen || hasActiveOverlay()) return;
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeControlCenter();
     }
   };
 

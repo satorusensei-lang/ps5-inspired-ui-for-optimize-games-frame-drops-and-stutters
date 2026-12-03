@@ -11,7 +11,7 @@
   </defs>
 
   <!-- Modern PS5 Media Squircle Card -->
-  <rect width="512" height="512" rx="96" fill="#14141c"/>
+  <rect width="512" height="512" fill="#14141c"/>
 
   <!-- Centered YouTube Music Official Disc -->
   <g filter="url(#tileGlow)" transform="translate(64, 64) scale(16)">

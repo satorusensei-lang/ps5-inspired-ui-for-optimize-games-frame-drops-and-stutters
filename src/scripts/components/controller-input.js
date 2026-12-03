@@ -19,7 +19,8 @@ import {
   exitGameHub,
   isHubActive,
   triggerActiveActivity,
-  handleItemSelect
+  handleItemSelect,
+  selectIndex
 } from './carousel.js';
 
 import { isRunning, exitGame } from './game-launcher.js';
@@ -29,6 +30,7 @@ import { ps5Audio } from '../audio/ps5-audio.js';
 import { isMediaAppOpen, closeMediaApp } from './media-launcher.js';
 import { isRestModeActive, exitRestMode, isBootScreenActive, skipBootScreen } from './boot-screen.js';
 import { isSettingsSubmenuActive, goBackSettings } from './settings-manager.js';
+import { isStartupOverlayActive, navigateStartupOverlay, activateStartupOverlay, backStartupOverlay } from './startup-flow.js';
 
 let gamepadPollInterval = null;
 let lastButtonStates = {};
@@ -43,6 +45,9 @@ let lastHudStates = {};
 export function initControllerInput() {
   // 1. Keyboard Navigation
   window.addEventListener('keydown', handleKeyboard);
+  window.addEventListener('pointerdown', () => {
+    document.body.classList.remove('ps5-gamepad-active');
+  });
 
   // 2. HTML5 Gamepad API Events
   window.addEventListener('gamepadconnected', (e) => {
@@ -87,6 +92,11 @@ export function initControllerInput() {
   document.getElementById('btn-header-search')?.addEventListener('click', () => {
     openLibraryModal('all');
   });
+
+  // 7. Transient dialogs (delete confirm, option pickers, etc.) are created
+  // outside the overlay registry. Track them so Cross/Circle always target the
+  // topmost dialog and focus returns to the row that opened it.
+  observeTransientDialogs();
 }
 
 function handleGamepadConnected(gp) {
@@ -140,7 +150,7 @@ function startGamepadPolling() {
     } else if (connectedControllerName) {
       handleGamepadDisconnected();
     }
-  }, 40);
+  }, 16);
 }
 
 function pollGamepad(gp) {
@@ -181,6 +191,13 @@ function pollGamepad(gp) {
   });
 
   const stickActive = Math.abs(leftStickX) > 0.38 || Math.abs(leftStickY) > 0.38 || dpadLeft || dpadRight || dpadUp || dpadDown;
+  const anyFaceOrShoulder = gp.buttons[0]?.pressed || gp.buttons[1]?.pressed || gp.buttons[2]?.pressed ||
+    gp.buttons[3]?.pressed || gp.buttons[4]?.pressed || gp.buttons[5]?.pressed ||
+    gp.buttons[8]?.pressed || gp.buttons[16]?.pressed;
+
+  if (stickActive || anyFaceOrShoulder) {
+    document.body.classList.add('ps5-gamepad-active');
+  }
 
   if (stickActive) {
     if (now - lastStickTime > 110) {
@@ -264,7 +281,30 @@ function pollGamepad(gp) {
 /* --------------------------------------------------------------------------
    Directional & Button Handlers
    -------------------------------------------------------------------------- */
+function getHeaderFocusables() {
+  const selectors = ['#tab-games', '#tab-media', '#btn-header-search', '#btn-header-settings', '#btn-header-profile'];
+  return selectors
+    .map(sel => document.querySelector(sel))
+    .filter(el => el && el.offsetParent !== null && window.getComputedStyle(el).display !== 'none');
+}
+
+function navigateHeader(dir) {
+  const items = getHeaderFocusables();
+  if (!items.length) return;
+  const idx = items.findIndex(el => el === document.activeElement || el.contains(document.activeElement));
+  const current = idx === -1 ? 0 : idx;
+  const nextIdx = dir === 'left'
+    ? (current - 1 + items.length) % items.length
+    : (current + 1) % items.length;
+  items[nextIdx]?.focus();
+  ps5Audio.playNavTick();
+}
+
 function handleNavLeft() {
+  if (isStartupOverlayActive()) {
+    navigateStartupOverlay('left');
+    return;
+  }
   const runningModal = document.getElementById('ps5-running-game-modal');
   if (runningModal && runningModal.classList.contains('active')) {
     const resumeBtn = document.getElementById('btn-resume-game');
@@ -275,18 +315,24 @@ function handleNavLeft() {
     return;
   }
 
-  if (isControlCenterOpen()) {
-    navigateControlCenter('left');
-  } else if (hasActiveOverlay()) {
+  if (hasOpenModal()) {
     navigateActiveOverlay('left');
+  } else if (isControlCenterOpen()) {
+    navigateControlCenter('left');
   } else if (isLibraryOpen()) {
     navigateLibraryModal('left');
+  } else if (document.activeElement?.closest('.ps5-header')) {
+    navigateHeader('left');
   } else {
     navigateCarousel('left');
   }
 }
 
 function handleNavRight() {
+  if (isStartupOverlayActive()) {
+    navigateStartupOverlay('right');
+    return;
+  }
   const runningModal = document.getElementById('ps5-running-game-modal');
   if (runningModal && runningModal.classList.contains('active')) {
     const exitBtn = document.getElementById('btn-exit-game');
@@ -297,24 +343,30 @@ function handleNavRight() {
     return;
   }
 
-  if (isControlCenterOpen()) {
-    navigateControlCenter('right');
-  } else if (hasActiveOverlay()) {
+  if (hasOpenModal()) {
     navigateActiveOverlay('right');
+  } else if (isControlCenterOpen()) {
+    navigateControlCenter('right');
   } else if (isLibraryOpen()) {
     navigateLibraryModal('right');
+  } else if (document.activeElement?.closest('.ps5-header')) {
+    navigateHeader('right');
   } else {
     navigateCarousel('right');
   }
 }
 
 function handleNavDown() {
+  if (isStartupOverlayActive()) {
+    navigateStartupOverlay('down');
+    return;
+  }
   if (isRunning()) return;
 
-  if (isControlCenterOpen()) {
-    navigateControlCenter('down');
-  } else if (hasActiveOverlay()) {
+  if (hasOpenModal()) {
     navigateActiveOverlay('down');
+  } else if (isControlCenterOpen()) {
+    navigateControlCenter('down');
   } else if (isLibraryOpen()) {
     navigateLibraryModal('down');
   } else if (document.activeElement?.classList.contains('ps5-tab') || document.activeElement?.closest('.ps5-header')) {
@@ -330,12 +382,16 @@ function handleNavDown() {
 }
 
 function handleNavUp() {
+  if (isStartupOverlayActive()) {
+    navigateStartupOverlay('up');
+    return;
+  }
   if (isRunning()) return;
 
-  if (isControlCenterOpen()) {
-    navigateControlCenter('up');
-  } else if (hasActiveOverlay()) {
+  if (hasOpenModal()) {
     navigateActiveOverlay('up');
+  } else if (isControlCenterOpen()) {
+    navigateControlCenter('up');
   } else if (isLibraryOpen()) {
     navigateLibraryModal('up');
   } else if (isHubActive()) {
@@ -344,23 +400,38 @@ function handleNavUp() {
     activeTile?.focus();
   } else {
     ps5Audio.playNavTick();
-    const activeTab = document.querySelector('.ps5-nav-tabs .ps5-tab.active') || document.getElementById('tab-games');
+    const activeTab = document.querySelector('.ps5-header-left .ps5-tab.active') || document.getElementById('tab-games');
     activeTab?.focus();
   }
 }
 
 function handleButtonCross() {
-  if (hasActiveOverlay()) {
+  if (isStartupOverlayActive()) {
+    activateStartupOverlay();
+    return;
+  }
+  if (hasOpenModal()) {
     const modal = getActiveModalElement();
+    if (!modal) return;
+
     const active = document.activeElement;
-    if (active && modal && modal.contains(active)) {
+    if (active && modal.contains(active)) {
       if (typeof active.click === 'function') {
         active.click();
         return;
       }
     }
-    const focused = modal?.querySelector('button:focus, [tabindex="0"]:focus, input:focus, .clickable:focus');
-    if (focused) focused.click();
+
+    const focused = modal.querySelector('button:focus, [tabindex="0"]:focus, input:focus, .clickable:focus');
+    if (focused) {
+      focused.click();
+      return;
+    }
+
+    // Nothing focused yet: focus the first actionable control so the next
+    // Cross press activates it instead of silently doing nothing.
+    const first = getModalFocusables(modal)[0];
+    if (first) first.focus();
     return;
   }
 
@@ -425,16 +496,37 @@ function handleButtonCross() {
     return;
   }
 
+  if (document.activeElement?.closest('.ps5-header') && typeof document.activeElement.click === 'function') {
+    document.activeElement.click();
+    return;
+  }
+
   handleItemSelect(getCurrentItem());
 }
 
 function handleButtonCircle() {
+  if (isStartupOverlayActive()) {
+    backStartupOverlay();
+    return true;
+  }
   if (isMediaAppOpen()) {
     closeMediaApp();
     return;
   }
 
-  if (hasActiveOverlay()) {
+  // Circle exits text entry first, matching PS5 on-screen keyboard behavior,
+  // instead of closing the whole dialog underneath the field.
+  const activeEl = document.activeElement;
+  if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+    activeEl.blur();
+    try { ps5Audio.playBackCancel(); } catch (e) {}
+    return true;
+  }
+
+  // Confirmation dialogs and option pickers sit above the registered overlay.
+  if (closeTopmostDialogIfOpen()) return true;
+
+  if (hasOpenModal()) {
     if (getActiveOverlayId() === 'ps5-settings-modal' && typeof isSettingsSubmenuActive === 'function' && isSettingsSubmenuActive()) {
       goBackSettings();
       return;
@@ -467,7 +559,7 @@ function handleButtonCircle() {
 }
 
 function handleButtonSquare() {
-  if (isLibraryOpen() || hasActiveOverlay() || isMediaAppOpen()) return;
+  if (isLibraryOpen() || hasOpenModal() || isMediaAppOpen()) return;
   openOverlay('ps5-options-menu');
 }
 
@@ -476,7 +568,7 @@ function handleButtonTriangle() {
     closeLibraryModal();
     return;
   }
-  if (hasActiveOverlay() || isMediaAppOpen()) return;
+  if (hasOpenModal() || isMediaAppOpen()) return;
   openLibraryModal('all');
 }
 
@@ -545,13 +637,93 @@ function navigateControlCenter(dir) {
   ps5Audio.playNavTick();
 }
 
-function getActiveModalElement() {
+/* --------------------------------------------------------------------------
+   Transient Dialog Routing (delete confirmations, option pickers, wizards)
+   -------------------------------------------------------------------------- */
+function getTopmostDialog() {
+  const dialogs = document.querySelectorAll('.ps5-dialog-overlay, .ps5-picker-overlay');
+  return dialogs.length ? dialogs[dialogs.length - 1] : null;
+}
+
+function getTopmostActiveOverlay() {
+  const dialog = getTopmostDialog();
+  if (dialog) return dialog;
+
   const overlayId = getActiveOverlayId();
   if (overlayId) {
     const el = document.getElementById(overlayId);
     if (el && el.classList.contains('active')) return el;
   }
-  return document.querySelector('.ps5-modal-overlay.active');
+
+  const active = Array.from(document.querySelectorAll('.ps5-modal-overlay.active'));
+  return active.length ? active[active.length - 1] : null;
+}
+
+function hasOpenModal() {
+  return !!getTopmostActiveOverlay() || hasActiveOverlay();
+}
+
+function closeTopmostDialogIfOpen() {
+  const dialog = getTopmostDialog();
+  if (!dialog) return false;
+
+  if (dialog.classList.contains('ps5-picker-overlay')) {
+    // Close directly so the same Escape keydown does not bubble into the
+    // settings back-navigation handler a second time.
+    const returnFocus = dialog.__ps5ReturnFocus;
+    dialog.remove();
+    try { ps5Audio.playBackCancel(); } catch (e) {}
+    if (returnFocus && document.contains(returnFocus) && typeof returnFocus.focus === 'function') {
+      returnFocus.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  const closeBtn = dialog.querySelector(
+    '#btn-dialog-cancel, #btn-display-cancel, #btn-cancel-rename, #btn-cancel-passcode, #btn-cancel-wifi, [id^="btn-close-"], [id*="-cancel"], [data-close-overlay]'
+  );
+  if (closeBtn && typeof closeBtn.click === 'function') {
+    closeBtn.click();
+  } else {
+    dialog.remove();
+  }
+  return true;
+}
+
+function observeTransientDialogs() {
+  if (typeof MutationObserver === 'undefined' || !document.body) return;
+
+  const observer = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches?.('.ps5-dialog-overlay, .ps5-picker-overlay')) {
+          node.__ps5ReturnFocus = document.activeElement;
+          setTimeout(() => {
+            if (!document.contains(node)) return;
+            if (!node.contains(document.activeElement)) {
+              const first = getModalFocusables(node)[0];
+              first?.focus({ preventScroll: true });
+            }
+          }, 45);
+        }
+      }
+      for (const node of mutation.removedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (!node.matches?.('.ps5-dialog-overlay, .ps5-picker-overlay')) continue;
+        const target = node.__ps5ReturnFocus;
+        if (target && document.contains(target) && typeof target.focus === 'function') {
+          target.focus({ preventScroll: true });
+        }
+      }
+    }
+  });
+
+  observer.observe(document.body, { childList: true });
+}
+
+function getActiveModalElement() {
+  return getTopmostActiveOverlay();
 }
 
 function getModalFocusables(modal) {
@@ -582,10 +754,29 @@ function navigateActiveOverlay(dir) {
   const modal = getActiveModalElement();
   if (!modal) return;
 
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl.tagName === 'INPUT' && activeEl.type === 'range' && (dir === 'left' || dir === 'right')) {
+    const step = Number(activeEl.step) || 5;
+    const min = activeEl.min !== '' ? Number(activeEl.min) : 0;
+    const max = activeEl.max !== '' ? Number(activeEl.max) : 100;
+    const current = Number(activeEl.value) || 0;
+    const next = dir === 'right' ? Math.min(max, current + step) : Math.max(min, current - step);
+    if (next !== current) {
+      activeEl.value = String(next);
+      activeEl.dispatchEvent(new Event('input', { bubbles: true }));
+      activeEl.dispatchEvent(new Event('change', { bubbles: true }));
+      ps5Audio.playNavTick();
+    }
+    return;
+  }
+
   const focusables = getModalFocusables(modal);
   if (!focusables.length) return;
 
-  const currentIdx = focusables.findIndex(el => el === document.activeElement || el.contains(document.activeElement));
+  let currentIdx = focusables.indexOf(document.activeElement);
+  if (currentIdx === -1) {
+    currentIdx = focusables.findIndex(el => el.contains(document.activeElement));
+  }
 
   if (currentIdx === -1) {
     focusables[0]?.focus();
@@ -771,7 +962,19 @@ function navigateLibraryModal(dir) {
 /* --------------------------------------------------------------------------
    Keyboard Fallback
    -------------------------------------------------------------------------- */
+// Some remotes, controller bridges and synthetic key events only populate
+// KeyboardEvent.key. Normalize those to the code values the handler expects.
+function normalizeKeyCode(key) {
+  if (!key) return '';
+  if (key === ' ' || key === 'Spacebar') return 'Space';
+  if (['Escape', 'Backspace', 'Enter', 'Home', 'End', 'Tab'].includes(key)) return key;
+  if (key.length === 1) return `Key${key.toUpperCase()}`;
+  return key;
+}
+
 function handleKeyboard(e) {
+  const code = e.code || normalizeKeyCode(e.key);
+
   if (isRestModeActive()) {
     e.preventDefault();
     exitRestMode();
@@ -779,7 +982,7 @@ function handleKeyboard(e) {
   }
 
   if (isBootScreenActive()) {
-    if (!['F11', 'F12', 'Escape'].includes(e.code)) {
+    if (!['F11', 'F12', 'Escape'].includes(code)) {
       if (skipBootScreen()) {
         e.preventDefault();
         ps5Audio.playNavTick();
@@ -790,25 +993,25 @@ function handleKeyboard(e) {
 
   // If typing in search or input fields, do not intercept navigation keys
   if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
-    if (e.code === 'Escape') {
+    if (code === 'Escape') {
       document.activeElement.blur();
     }
     return;
   }
 
-  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Home', 'End'].includes(e.code)) {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Home', 'End'].includes(code)) {
     e.preventDefault();
   }
 
   // Ctrl/Alt + Left/Right to quickly rearrange game cards
   if (e.ctrlKey || e.altKey) {
-    if (e.code === 'ArrowLeft') {
+    if (code === 'ArrowLeft') {
       const item = getCurrentItem();
       if (item && !item.isExplore && !item.isStore && !item.isLibrary) {
         window.moveGameInOrder?.(item.id, 'left');
         return;
       }
-    } else if (e.code === 'ArrowRight') {
+    } else if (code === 'ArrowRight') {
       const item = getCurrentItem();
       if (item && !item.isExplore && !item.isStore && !item.isLibrary) {
         window.moveGameInOrder?.(item.id, 'right');
@@ -819,13 +1022,13 @@ function handleKeyboard(e) {
 
   const keyLower = typeof e.key === 'string' ? e.key.toLowerCase() : '';
   let normalizedNav = '';
-  if (e.code === 'ArrowLeft' || e.key === 'ArrowLeft' || e.code === 'KeyA' || keyLower === 'a') {
+  if (code === 'ArrowLeft' || e.key === 'ArrowLeft' || code === 'KeyA' || keyLower === 'a') {
     normalizedNav = 'left';
-  } else if (e.code === 'ArrowRight' || e.key === 'ArrowRight' || e.code === 'KeyD' || keyLower === 'd') {
+  } else if (code === 'ArrowRight' || e.key === 'ArrowRight' || code === 'KeyD' || keyLower === 'd') {
     normalizedNav = 'right';
-  } else if (e.code === 'ArrowUp' || e.key === 'ArrowUp' || e.code === 'KeyW' || keyLower === 'w') {
+  } else if (code === 'ArrowUp' || e.key === 'ArrowUp' || code === 'KeyW' || keyLower === 'w') {
     normalizedNav = 'up';
-  } else if (e.code === 'ArrowDown' || e.key === 'ArrowDown' || e.code === 'KeyS' || keyLower === 's') {
+  } else if (code === 'ArrowDown' || e.key === 'ArrowDown' || code === 'KeyS' || keyLower === 's') {
     normalizedNav = 'down';
   }
 
@@ -843,20 +1046,21 @@ function handleKeyboard(e) {
     else if (normalizedNav === 'down') handleNavDown();
 
     if ((normalizedNav === 'left' || normalizedNav === 'right') &&
-        !isControlCenterOpen() && !hasActiveOverlay() && !isLibraryOpen() && !isMediaAppOpen() && !isHubActive()) {
+        !isControlCenterOpen() && !hasOpenModal() && !isLibraryOpen() && !isMediaAppOpen() && !isHubActive() &&
+        !document.activeElement?.closest('.ps5-header')) {
       document.querySelector('.ps5-tile.active')?.focus({ preventScroll: true });
     }
     return;
   }
 
-  if (e.code === 'Home' && !hasActiveOverlay() && !isControlCenterOpen() && !isLibraryOpen() && !isMediaAppOpen()) {
+  if (code === 'Home' && !hasOpenModal() && !isControlCenterOpen() && !isLibraryOpen() && !isMediaAppOpen()) {
     if (isHubActive()) exitGameHub();
     selectIndex(0);
     document.querySelector('.ps5-tile.active')?.focus({ preventScroll: true });
     return;
   }
 
-  if (e.code === 'End' && !hasActiveOverlay() && !isControlCenterOpen() && !isLibraryOpen() && !isMediaAppOpen()) {
+  if (code === 'End' && !hasOpenModal() && !isControlCenterOpen() && !isLibraryOpen() && !isMediaAppOpen()) {
     if (isHubActive()) exitGameHub();
     const tiles = document.querySelectorAll('.ps5-tile');
     if (tiles.length > 0) selectIndex(tiles.length - 1);
@@ -864,16 +1068,23 @@ function handleKeyboard(e) {
     return;
   }
 
-  switch (e.code) {
+  switch (code) {
 
     case 'Enter':
+    case 'NumpadEnter':
     case 'Space':
+      e.preventDefault();
       handleButtonCross();
       break;
 
     case 'Escape':
     case 'Backspace':
-      handleButtonCircle();
+      if (handleButtonCircle()) {
+        // A transient dialog/picker consumed this key. Stop it here so the
+        // settings screen does not also navigate back one level.
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
       break;
 
     case 'KeyP':
@@ -881,7 +1092,9 @@ function handleKeyboard(e) {
       break;
 
     case 'KeyO':
-      openOverlay('ps5-options-menu');
+      if (!hasOpenModal() && !isLibraryOpen() && !isMediaAppOpen()) {
+        openOverlay('ps5-options-menu');
+      }
       break;
 
     case 'KeyF':
@@ -889,8 +1102,10 @@ function handleKeyboard(e) {
       break;
 
     case 'KeyL':
-      if (isLibraryOpen()) closeLibraryModal();
-      else openLibraryModal();
+      if (!hasOpenModal() && !isMediaAppOpen()) {
+        if (isLibraryOpen()) closeLibraryModal();
+        else openLibraryModal();
+      }
       break;
 
     case 'KeyM':
@@ -902,20 +1117,24 @@ function handleKeyboard(e) {
     case 'KeyQ':
     case 'PageUp':
     case 'BracketLeft':
-      if (isHubActive()) exitGameHub();
-      switchTab('games');
-      const activeGameTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
-      activeGameTile?.focus();
+      if (!hasOpenModal() && !isLibraryOpen() && !isMediaAppOpen()) {
+        if (isHubActive()) exitGameHub();
+        switchTab('games');
+        const activeGameTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
+        activeGameTile?.focus();
+      }
       break;
 
     case 'Digit2':
     case 'KeyE':
     case 'PageDown':
     case 'BracketRight':
-      if (isHubActive()) exitGameHub();
-      switchTab('media');
-      const activeMediaTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
-      activeMediaTile?.focus();
+      if (!hasOpenModal() && !isLibraryOpen() && !isMediaAppOpen()) {
+        if (isHubActive()) exitGameHub();
+        switchTab('media');
+        const activeMediaTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
+        activeMediaTile?.focus();
+      }
       break;
   }
 }

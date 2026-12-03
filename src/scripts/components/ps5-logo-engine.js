@@ -17,6 +17,102 @@
 const boundsCache = new Map();
 const croppedUrlCache = new Map();
 
+/* --------------------------------------------------------------------------
+   Logo prewarming
+   - Decodes logos ahead of time so switching cards never waits on disk/GPU
+   - Keeps a small LRU of decoded bitmaps for instant, same-frame logo swaps
+   - Computes optical bounds/crop off the interaction path (idle time)
+   -------------------------------------------------------------------------- */
+const prewarmedLogos = new Map(); // url -> decoded HTMLImageElement
+const prewarmingUrls = new Set();
+const MAX_PREWARMED_LOGOS = 8;
+
+function trimPrewarmedLogos() {
+  while (prewarmedLogos.size > MAX_PREWARMED_LOGOS) {
+    const oldestUrl = prewarmedLogos.keys().next().value;
+    prewarmedLogos.delete(oldestUrl);
+  }
+}
+
+/**
+ * Returns an already decoded logo for the given URL, if one is cached.
+ * Lets the carousel paint a game logo in the same frame as the card switch.
+ */
+export function getPrewarmedLogo(url) {
+  if (!url) return null;
+  const img = prewarmedLogos.get(url);
+  if (!img) return null;
+  // Refresh LRU position: logos currently on screen must never be evicted first.
+  prewarmedLogos.delete(url);
+  prewarmedLogos.set(url, img);
+  return img;
+}
+
+/**
+ * True when a prewarmed logo can be painted without any canvas/crop work.
+ * Keeps heavy optical processing off the navigation path.
+ */
+export function isLogoOpticalReady(url) {
+  const img = url ? prewarmedLogos.get(url) : null;
+  if (!img || !img.naturalWidth) return false;
+  const key = img.src || img.currentSrc;
+  const bounds = key ? boundsCache.get(key) : null;
+  if (!bounds) return false;
+  if (bounds.isClean) return true;
+  return croppedUrlCache.has(key);
+}
+
+/**
+ * Registers an image the carousel already loaded so later switches reuse it.
+ */
+export function cachePrewarmedLogo(url, img) {
+  if (!url || !img || !img.naturalWidth) return;
+  prewarmedLogos.delete(url);
+  prewarmedLogos.set(url, img);
+  trimPrewarmedLogos();
+}
+
+/**
+ * Fetches + decodes a game logo and prepares its optical data in idle time.
+ * Safe to call repeatedly: each URL is processed once while cached.
+ */
+export function prewarmLogo(url) {
+  if (!url || typeof Image === 'undefined') return;
+  if (url.startsWith('data:') || url.startsWith('blob:')) return;
+  if (prewarmedLogos.has(url) || prewarmingUrls.has(url)) return;
+  prewarmingUrls.add(url);
+
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+
+  const settle = () => {
+    prewarmingUrls.delete(url);
+    if (!img.naturalWidth) return;
+    cachePrewarmedLogo(url, img);
+
+    // Canvas bounds/crop work is only needed for optical sizing: keep it idle.
+    const runOptical = () => {
+      try {
+        const bounds = detectVisibleBounds(img);
+        if (bounds && !bounds.isClean) getCroppedLogoUrl(img, bounds);
+      } catch (err) {}
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(runOptical, { timeout: 1200 });
+    } else {
+      setTimeout(runOptical, 60);
+    }
+  };
+
+  if (typeof img.decode === 'function') {
+    img.decode().then(settle, () => prewarmingUrls.delete(url));
+  } else {
+    img.onload = settle;
+    img.onerror = () => prewarmingUrls.delete(url);
+  }
+}
+
 /**
  * Detects the actual non-transparent visible bounds of an image.
  * Samples using a fast offscreen canvas (alpha threshold > 14).
@@ -270,5 +366,9 @@ export const PS5LogoEngine = {
   detectVisibleBounds,
   getCroppedLogoUrl,
   getOpticalDimensions,
-  normalizeGameLogo
+  normalizeGameLogo,
+  prewarmLogo,
+  getPrewarmedLogo,
+  isLogoOpticalReady,
+  cachePrewarmedLogo
 };

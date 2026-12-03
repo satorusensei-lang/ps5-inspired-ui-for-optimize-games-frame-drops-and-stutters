@@ -5,12 +5,25 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.0.4
+
+- **Two-Stage PS5 Startup & Multi-Profile System**:
+  - **First-Time Console Setup**: Full-screen PS5-inspired initial setup (Welcome, Language, Country/Region, Display Mode configuration, Live Controller detection, Local Profile & Avatar creation, Basic Preferences, and Setup Complete) with safe resume if interrupted.
+  - **Normal Startup & Account Selection**: Subsequent launches skip setup and present a full-screen horizontal PS5 profile switcher (`Add User`, saved local profiles with `Last Used` badge, and `Guest User`) followed by a smooth `WELCOME BACK` transition into the Home Screen.
+  - **Startup & System Settings**: Added toggles for startup animation, startup sound, welcome animation, auto-select last profile, always show account selection, fullscreen startup, skip animations, and **Reset First-Time Setup** (preserves all games, profiles, and integrations).
+  - **Dedicated Profile Avatars**: Separated user profile avatars (`public/assets/avatars/`) from game artwork so game covers never appear as profile pictures.
+- **Controller & Settings Navigation Fixes**:
+  - Fixed Control Center hijacking D-pad/stick input while Settings or overlays were open, added gamepad focus-ring visibility (`ps5-gamepad-active`), enabled header navigation to Search/Settings/Profile, added `NumpadEnter` activation, fixed `Delete` → `Left` navigation in Storage → Games and Apps, and added Left/Right slider adjustment.
+- **Real-Time Windows Hardware & Media Sync**:
+  - **Media Apps**: Automatically detects installed Windows media apps (`YouTube`, `YouTube Music`, `Spotify`, `Netflix`, `Discord`, `Twitch`) on startup and focus, with edge-to-edge tile cards, unclipped logos, and brand-matched hero backgrounds.
+  - **Live Windows Wi-Fi & Bluetooth**: Real-time sync in Settings for in-range Ready-to-Connect Wi-Fi networks (`Windows.Devices.WiFi` + `netsh`) and live Windows Bluetooth connected/available devices (`DEVPKEY_Device_IsConnected`).
+
 ## Features
 
 - **PS5 Home Carousel, Game Hub & Media Shelf**
   - Smooth GPU-composited tile carousel with custom/curated 4K hero backgrounds, logos, activity cards, trophies & friends widgets, profile switcher, control center, and synthesized UI sound effects (`src/scripts/`).
   - Full keyboard (`A`/`D` or Left/Right Arrow, `W`/`S` or Up/Down Arrow, `Home`/`End`, `Enter`/`Esc`, `P` Control Center, `O` Options, `L` Library, `M` Mute) and controller (DualSense / Xbox via HTML5 Gamepad API) navigation.
-  - Built-in Media App Launcher (`YouTube`, `YouTube Music`, `Spotify`, `Netflix`, `Discord`, `Twitch`, `Apple TV`, `Crunchyroll`) launching in frameless app windows.
+  - Built-in Media App Launcher (`YouTube`, `YouTube Music`, `Spotify`, `Netflix`, `Discord`, `Twitch`, `Apple TV`, `Crunchyroll`) launching in frameless app windows. Installed/uninstalled media app states persist across restarts and stay synced with Settings → Storage → Games and Apps.
 - **Strict, Verified Multi-Store Discovery**
   - **Steam**: Syncs **only your Steam Favorites** using live Steam client CDP data plus local Steam `userdata` collections (`cloudstorage`, `localconfig.vdf`, `sharedconfig.vdf`), with live download progress, pause/resume controls, and real-time watcher updates.
   - **Xbox / Microsoft Store**: Verifies genuinely owned PC game entitlements from Windows Store `PersistentEntitlementsCache.json` enriched with Xbox App `AsyncCache.db` artwork/metadata (`electron/xbox-sync.cjs`), filtering out unowned Game Pass catalog suggestions, DLC/add-ons, trials, mobile/console-only SKUs, and `Minecraft Launcher`, and deduplicating local Xbox folders cleanly.

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg_twitch" cx="70%" cy="38%" r="75%">
+      <stop offset="0%" stop-color="#9146ff" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#251047" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#080610"/>
+    </radialGradient>
+    <linearGradient id="vignette_twitch" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#05070d" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#05070d" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#05070d" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#080610"/>
+  <rect width="1920" height="1080" fill="url(#bg_twitch)"/>
+  <g opacity="0.15" transform="translate(1260, 280) scale(0.85)">
+      <path d="M100 80l-30 80v240h90v40h40l40-40h70l100-100V80H100zm270 200l-50 50h-70l-40 40v-40h-70V120h230v160zm-40-100h-30v90h30V180zm-80 0h-30v90h30V180z" fill="#ffffff"/>
+    </g>
+  <rect width="1920" height="1080" fill="url(#vignette_twitch)"/>
+</svg>

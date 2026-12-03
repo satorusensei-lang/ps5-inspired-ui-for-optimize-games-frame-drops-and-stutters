@@ -15,6 +15,7 @@ import { initSettingsManager } from './components/settings-manager.js';
 import { initArtworkModal } from './components/artwork-modal.js';
 import { initSteamDownloadService } from './services/steam-download-service.js';
 import { syncPCGames } from './components/carousel.js';
+import { syncMediaAppsFromHost } from './data/ps5-media-data.js';
 import { ps5Audio } from './audio/ps5-audio.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -49,9 +50,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Single silent Steam/Multi-Store synchronization after initial boot frame
+  // Single silent Steam/Multi-Store & Media Apps synchronization after initial boot frame
   setTimeout(() => {
     syncPCGames(true);
+    syncMediaAppsFromHost();
   }, 150);
 
   // Real-time Steam library watcher event from Electron desktop app
@@ -79,6 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (now - lastFocusSync > focusSyncCooldownMs) {
       lastFocusSync = now;
       syncPCGames(true);
+      syncMediaAppsFromHost();
     }
   });
 

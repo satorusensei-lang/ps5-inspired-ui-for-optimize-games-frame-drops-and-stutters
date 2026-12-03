@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg_ytmusic" cx="70%" cy="38%" r="75%">
+      <stop offset="0%" stop-color="#ff0033" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#2b050d" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#07070b"/>
+    </radialGradient>
+    <linearGradient id="vignette_ytmusic" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#05070d" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#05070d" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#05070d" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#07070b"/>
+  <rect width="1920" height="1080" fill="url(#bg_ytmusic)"/>
+  <g opacity="0.14" transform="translate(1420, 460)">
+      <circle r="240" fill="none" stroke="#ff3355" stroke-width="6"/>
+      <circle r="175" fill="none" stroke="#ffffff" stroke-width="4"/>
+      <circle r="110" fill="#ff0033"/>
+      <polygon points="-28,-46 52,0 -28,46" fill="#ffffff"/>
+    </g>
+  <rect width="1920" height="1080" fill="url(#vignette_ytmusic)"/>
+</svg>

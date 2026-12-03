@@ -8,6 +8,7 @@ import { launchPCApp, closePCApp, cancelPendingBoostMinimize, ensureAutoGameBoos
 import { openMediaApp, isMediaAppOpen, closeMediaApp } from './media-launcher.js';
 import { getSteamDownload, resumeSteamDownload, pauseSteamDownload } from '../services/steam-download-service.js';
 import { getGameBoostSettings } from './settings-manager.js';
+import { setMediaInstalled } from '../data/ps5-media-data.js';
 
 let isGameRunning = false;
 let currentGame = null;
@@ -116,9 +117,12 @@ export function initGameLauncher() {
             }
           }));
           setTimeout(() => {
-            item.installed = true;
-            item.badge = 'Installed';
-            item.liveStatus = 'Installed • Ready to Launch';
+            const installedApp = setMediaInstalled(item.id, true);
+            if (!installedApp) {
+              item.installed = true;
+              item.badge = 'Installed';
+              item.liveStatus = 'Installed • Ready to Launch';
+            }
             window.dispatchEvent(new CustomEvent('ps5-show-notification', {
               detail: {
                 title: `✅ ${item.title} Installed`,

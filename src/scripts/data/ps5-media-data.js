@@ -10,7 +10,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     genre: "Video Streaming",
     logoImg: "/assets/media/youtube/logo.svg",
     tileIcon: "/assets/media/youtube/tile.svg",
-    heroBg: "https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?auto=format&fit=crop&w=1920&q=80",
+    heroBg: "/assets/media/youtube/hero.svg",
     badge: "Installed",
     installed: true,
     installSize: "1.4 GB",
@@ -31,7 +31,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     genre: "Music & Podcasts",
     logoImg: "/assets/media/ytmusic/logo.svg",
     tileIcon: "/assets/media/ytmusic/tile.svg",
-    heroBg: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1920&q=80",
+    heroBg: "/assets/media/ytmusic/hero.svg",
     badge: "Installed",
     installed: true,
     installSize: "780 MB",
@@ -52,7 +52,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     genre: "Music & Podcasts",
     logoImg: "/assets/media/spotify/logo.svg",
     tileIcon: "/assets/media/spotify/tile.svg",
-    heroBg: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=1920&q=80",
+    heroBg: "/assets/media/spotify/hero.svg",
     badge: "Installed",
     installed: true,
     installSize: "850 MB",
@@ -77,7 +77,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     genre: "Movies & TV Series",
     logoImg: "/assets/media/netflix/logo.svg",
     tileIcon: "/assets/media/netflix/tile.svg",
-    heroBg: "https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?auto=format&fit=crop&w=1920&q=80",
+    heroBg: "/assets/media/netflix/hero.svg",
     badge: "Not Installed",
     installed: false,
     installSize: "2.1 GB",
@@ -97,7 +97,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     genre: "Communication & Guilds",
     logoImg: "/assets/media/discord/logo.svg",
     tileIcon: "/assets/media/discord/tile.svg",
-    heroBg: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=1920&q=80",
+    heroBg: "/assets/media/discord/hero.svg",
     badge: "Not Installed",
     installed: false,
     installSize: "1.2 GB",
@@ -117,7 +117,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     genre: "Live Streaming & Esports",
     logoImg: "/assets/media/twitch/logo.svg",
     tileIcon: "/assets/media/twitch/tile.svg",
-    heroBg: "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1920&q=80",
+    heroBg: "/assets/media/twitch/hero.svg",
     badge: "Not Installed",
     installed: false,
     installSize: "890 MB",
@@ -134,12 +134,89 @@ export const INITIAL_PS5_MEDIA_APPS = [
 
 export let PS5_MEDIA_APPS = JSON.parse(JSON.stringify(INITIAL_PS5_MEDIA_APPS));
 
-export function setMediaInstalled(id, isInstalled) {
+const MEDIA_INSTALL_STORAGE_KEY = 'ps5_media_install_state';
+
+function readSavedMediaInstallState() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(MEDIA_INSTALL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function persistMediaInstallState() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const state = {};
+    PS5_MEDIA_APPS.forEach(app => {
+      if (app && app.id) state[app.id] = Boolean(app.installed);
+    });
+    localStorage.setItem(MEDIA_INSTALL_STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.warn('[PS5 Media] Failed to persist installed media apps:', e);
+  }
+}
+
+function applyMediaInstallState(id, isInstalled) {
   const app = PS5_MEDIA_APPS.find(a => a.id === id);
-  if (app) {
-    app.installed = isInstalled;
-    app.badge = isInstalled ? "Installed" : "Not Installed";
-    app.storageType = isInstalled ? "Console Storage" : "Ready to Download";
+  if (!app) return null;
+  app.installed = Boolean(isInstalled);
+  app.badge = app.installed ? "Installed" : "Not Installed";
+  app.storageType = app.installed ? "Console Storage" : "Ready to Download";
+  if (app.installed) {
+    // Keep richer per-app status copy (e.g. YouTube's 4K HDR status) intact.
+    if (!app.liveStatus || app.liveStatus.includes('Not Installed')) {
+      app.liveStatus = "Installed • Ready to Launch";
+    }
+  } else {
+    app.liveStatus = `Not Installed • ${app.installSize || 'Download'} Download Required`;
   }
   return app;
+}
+
+// Restore install states so downloaded media apps survive a restart.
+const savedMediaInstallState = readSavedMediaInstallState();
+if (savedMediaInstallState) {
+  Object.keys(savedMediaInstallState).forEach(id => {
+    applyMediaInstallState(id, savedMediaInstallState[id]);
+  });
+}
+
+export function setMediaInstalled(id, isInstalled) {
+  const app = applyMediaInstallState(id, isInstalled);
+  if (app) persistMediaInstallState();
+  return app;
+}
+
+export async function syncMediaAppsFromHost() {
+  if (typeof window === 'undefined' || !window.electronAPI?.detectInstalledMediaApps) {
+    return false;
+  }
+  try {
+    const res = await window.electronAPI.detectInstalledMediaApps();
+    if (!res?.success || !res.installed || typeof res.installed !== 'object') {
+      return false;
+    }
+    let changed = false;
+    PS5_MEDIA_APPS.forEach(app => {
+      if (!app?.id || !(app.id in res.installed)) return;
+      const nextInstalled = Boolean(res.installed[app.id]);
+      if (Boolean(app.installed) !== nextInstalled) {
+        applyMediaInstallState(app.id, nextInstalled);
+        changed = true;
+      }
+    });
+    if (changed) {
+      persistMediaInstallState();
+      window.dispatchEvent(new CustomEvent('ps5-catalog-changed'));
+    }
+    return changed;
+  } catch (err) {
+    console.warn('[PS5 Media] Host media app detection failed:', err);
+    return false;
+  }
 }

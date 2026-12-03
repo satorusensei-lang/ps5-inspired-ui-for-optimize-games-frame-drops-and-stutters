@@ -14,48 +14,231 @@ const STORAGE_KEY = 'ps5_account_name';
 const DEFAULT_NAME = 'PlayStation Master';
 const AVATAR_KEY = 'ps5_avatar_url';
 const SETUP_COMPLETED_KEY = 'ps5_setup_completed';
+const PROFILES_KEY = 'ps5_profiles_v1';
+const ACTIVE_PROFILE_KEY = 'ps5_active_profile_id';
+const STARTUP_PREFS_KEY = 'ps5_startup_prefs_v1';
+const SETUP_STEP_KEY = 'ps5_setup_incomplete_step';
+
+const DEFAULT_STARTUP_PREFS = {
+  enableStartupAnimation: true,
+  enableStartupSound: true,
+  enableWelcomeAnimation: true,
+  autoSelectLastProfile: false,
+  alwaysShowAccountSelection: true,
+  fullscreenStartup: false,
+  skipAnimations: false,
+  controllerNavigation: true,
+  language: 'English (United States)',
+  region: 'United States',
+  displayMode: 'borderless'
+};
+
+let guestActive = false;
+let guestProfile = null;
+
+function persistStartupStateToDisk() {
+  if (typeof window === 'undefined' || !window.electronAPI?.savePersistentSettings) return;
+  try {
+    window.electronAPI.savePersistentSettings({
+      setupCompleted: isSetupCompleted(),
+      incompleteSetupStep: getIncompleteSetupStep(),
+      profiles: getProfiles(),
+      activeProfileId: getActiveProfileId(),
+      startupPrefs: getStartupPrefs()
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export async function reconcileStartupFromDisk() {
+  if (typeof window === 'undefined' || !window.electronAPI?.loadPersistentSettings) return false;
+  try {
+    const disk = await window.electronAPI.loadPersistentSettings();
+    if (!disk || typeof disk !== 'object') return false;
+    if (typeof disk.setupCompleted === 'boolean') {
+      if (disk.setupCompleted) localStorage.setItem(SETUP_COMPLETED_KEY, 'true');
+      else localStorage.removeItem(SETUP_COMPLETED_KEY);
+    }
+    if (typeof disk.incompleteSetupStep === 'number' && disk.incompleteSetupStep > 0 && !localStorage.getItem(SETUP_STEP_KEY)) {
+      localStorage.setItem(SETUP_STEP_KEY, String(disk.incompleteSetupStep));
+    }
+    if (Array.isArray(disk.profiles) && disk.profiles.length > 0 && !localStorage.getItem(PROFILES_KEY)) {
+      localStorage.setItem(PROFILES_KEY, JSON.stringify(disk.profiles));
+    }
+    if (disk.activeProfileId && !localStorage.getItem(ACTIVE_PROFILE_KEY)) {
+      localStorage.setItem(ACTIVE_PROFILE_KEY, disk.activeProfileId);
+    }
+    if (disk.startupPrefs && typeof disk.startupPrefs === 'object') {
+      const merged = { ...DEFAULT_STARTUP_PREFS, ...getStartupPrefs(), ...disk.startupPrefs };
+      localStorage.setItem(STARTUP_PREFS_KEY, JSON.stringify(merged));
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function getStartupPrefs() {
+  try {
+    const raw = localStorage.getItem(STARTUP_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_STARTUP_PREFS };
+    return { ...DEFAULT_STARTUP_PREFS, ...JSON.parse(raw) };
+  } catch (e) {
+    return { ...DEFAULT_STARTUP_PREFS };
+  }
+}
+
+export function setStartupPrefs(partial = {}) {
+  const next = { ...getStartupPrefs(), ...partial };
+  try {
+    localStorage.setItem(STARTUP_PREFS_KEY, JSON.stringify(next));
+  } catch (e) {}
+  persistStartupStateToDisk();
+  return next;
+}
+
+export function getIncompleteSetupStep() {
+  try {
+    const v = localStorage.getItem(SETUP_STEP_KEY);
+    return v ? Number(v) : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+export function setIncompleteSetupStep(step) {
+  try {
+    if (step === null || step === undefined) localStorage.removeItem(SETUP_STEP_KEY);
+    else localStorage.setItem(SETUP_STEP_KEY, String(step));
+  } catch (e) {}
+  persistStartupStateToDisk();
+}
+
+export function getProfiles() {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map(p => ({ ...p, avatar: sanitizeProfileAvatar(p.avatar) }));
+      }
+    }
+  } catch (e) {}
+  // Migrate legacy single-profile keys if setup was already completed
+  const legacyName = localStorage.getItem(STORAGE_KEY);
+  const legacyAvatar = localStorage.getItem(AVATAR_KEY);
+  if (legacyName || localStorage.getItem(SETUP_COMPLETED_KEY) === 'true') {
+    const now = new Date().toISOString();
+    const migrated = [{
+      id: 'profile_1',
+      username: legacyName || DEFAULT_NAME,
+      avatar: legacyAvatar || PS5_PRESET_AVATARS[0].url,
+      createdAt: now,
+      lastUsedAt: now,
+      preferences: {}
+    }];
+    try {
+      localStorage.setItem(PROFILES_KEY, JSON.stringify(migrated));
+      localStorage.setItem(ACTIVE_PROFILE_KEY, migrated[0].id);
+    } catch (e) {}
+    return migrated;
+  }
+  return [];
+}
+
+function saveProfiles(profiles) {
+  try {
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+  } catch (e) {}
+  persistStartupStateToDisk();
+}
+
+export function getActiveProfileId() {
+  if (guestActive) return 'guest';
+  try {
+    return localStorage.getItem(ACTIVE_PROFILE_KEY) || getProfiles()[0]?.id || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function getActiveProfile() {
+  if (guestActive && guestProfile) return guestProfile;
+  const profiles = getProfiles();
+  const id = getActiveProfileId();
+  return profiles.find(p => p.id === id) || profiles[0] || null;
+}
+
+export function isGuestSession() {
+  return guestActive;
+}
+
+export function createProfile({ username, avatar, preferences = {} }) {
+  const cleanName = (username || '').trim().slice(0, 24) || DEFAULT_NAME;
+  const cleanAvatar = avatar || PS5_PRESET_AVATARS[0].url;
+  const profiles = getProfiles();
+  const now = new Date().toISOString();
+  const newProfile = {
+    id: `profile_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    username: cleanName,
+    avatar: cleanAvatar,
+    createdAt: now,
+    lastUsedAt: now,
+    preferences
+  };
+  profiles.push(newProfile);
+  saveProfiles(profiles);
+  selectProfile(newProfile.id);
+  return newProfile;
+}
+
+export function selectProfile(profileId) {
+  const profiles = getProfiles();
+  const target = profiles.find(p => p.id === profileId);
+  if (!target) return null;
+  guestActive = false;
+  guestProfile = null;
+  target.lastUsedAt = new Date().toISOString();
+  saveProfiles(profiles);
+  try {
+    localStorage.setItem(ACTIVE_PROFILE_KEY, target.id);
+    localStorage.setItem(STORAGE_KEY, target.username);
+    localStorage.setItem(AVATAR_KEY, target.avatar);
+  } catch (e) {}
+  updateAllAccountNameDisplays(target.username);
+  updateAllAvatarDisplays(target.avatar);
+  persistStartupStateToDisk();
+  return target;
+}
+
+export function enterGuestProfile() {
+  guestActive = true;
+  guestProfile = {
+    id: 'guest',
+    username: 'Guest User',
+    avatar: PS5_PRESET_AVATARS[0].url,
+    isGuest: true
+  };
+  updateAllAccountNameDisplays(guestProfile.username);
+  updateAllAvatarDisplays(guestProfile.avatar);
+  return guestProfile;
+}
+
+export function sanitizeProfileAvatar(url) {
+  if (!url || typeof url !== 'string' || url.includes('/assets/games/')) {
+    return PS5_PRESET_AVATARS[0].url;
+  }
+  return url;
+}
 
 export const PS5_PRESET_AVATARS = [
-  {
-    id: 'jin-sakai',
-    name: 'Ghost of Tsushima Jin',
-    url: '/assets/games/got/tile.webp'
-  },
-  {
-    id: 'spider-man',
-    name: "Marvel's Spider-Man 2",
-    url: '/assets/games/spiderman2/tile.webp'
-  },
-  {
-    id: 'kratos',
-    name: 'God of War Kratos',
-    url: '/assets/games/gow/tile.webp'
-  },
-  {
-    id: 'ellie',
-    name: 'The Last of Us Ellie',
-    url: '/assets/games/tlou1/tile.webp'
-  },
-  {
-    id: 'wukong',
-    name: 'Black Myth: Wukong',
-    url: '/assets/games/wukong/ps5_tile.webp'
-  },
-  {
-    id: 'leon',
-    name: 'Resident Evil 4 Leon',
-    url: '/assets/games/re4/tile.webp'
-  },
-  {
-    id: 'forza',
-    name: 'Forza Horizon',
-    url: '/assets/games/forza6/tile.jpg'
-  },
-  {
-    id: 'valorant',
-    name: 'VALORANT Jett',
-    url: '/assets/games/valorant/ps5_master.png'
-  }
+  { id: 'astro', name: 'Astro Bot', url: '/assets/avatars/avatar-1.svg' },
+  { id: 'knight', name: 'Cosmic Knight', url: '/assets/avatars/avatar-2.svg' },
+  { id: 'samurai', name: 'Cyber Samurai', url: '/assets/avatars/avatar-3.svg' },
+  { id: 'fox', name: 'Neon Fox', url: '/assets/avatars/avatar-4.svg' },
+  { id: 'explorer', name: 'Starlight Explorer', url: '/assets/avatars/avatar-5.svg' },
+  { id: 'wolf', name: 'Midnight Wolf', url: '/assets/avatars/avatar-6.svg' },
+  { id: 'dragon', name: 'Emerald Dragon', url: '/assets/avatars/avatar-7.svg' },
+  { id: 'phoenix', name: 'Solar Phoenix', url: '/assets/avatars/avatar-8.svg' }
 ];
 
 export function getAccountName() {
@@ -80,9 +263,20 @@ export function setAccountName(newName) {
 
   const finalName = trimmed.slice(0, 24);
 
-  try {
-    localStorage.setItem(STORAGE_KEY, finalName);
-  } catch (e) {}
+  if (!guestActive) {
+    try {
+      localStorage.setItem(STORAGE_KEY, finalName);
+    } catch (e) {}
+    const profiles = getProfiles();
+    const activeId = getActiveProfileId();
+    const active = profiles.find(p => p.id === activeId);
+    if (active) {
+      active.username = finalName;
+      saveProfiles(profiles);
+    }
+  } else if (guestProfile) {
+    guestProfile.username = finalName;
+  }
 
   updateAllAccountNameDisplays(finalName);
 
@@ -102,7 +296,7 @@ export function setAccountName(newName) {
 
 export function getAccountAvatar() {
   try {
-    return localStorage.getItem(AVATAR_KEY) || PS5_PRESET_AVATARS[0].url;
+    return sanitizeProfileAvatar(localStorage.getItem(AVATAR_KEY));
   } catch (e) {
     return PS5_PRESET_AVATARS[0].url;
   }
@@ -110,9 +304,20 @@ export function getAccountAvatar() {
 
 export function setAccountAvatar(avatarUrl) {
   if (!avatarUrl) return false;
-  try {
-    localStorage.setItem(AVATAR_KEY, avatarUrl);
-  } catch (e) {}
+  if (!guestActive) {
+    try {
+      localStorage.setItem(AVATAR_KEY, avatarUrl);
+    } catch (e) {}
+    const profiles = getProfiles();
+    const activeId = getActiveProfileId();
+    const active = profiles.find(p => p.id === activeId);
+    if (active) {
+      active.avatar = avatarUrl;
+      saveProfiles(profiles);
+    }
+  } else if (guestProfile) {
+    guestProfile.avatar = avatarUrl;
+  }
   updateAllAvatarDisplays(avatarUrl);
   return true;
 }
@@ -135,6 +340,18 @@ export function updateAllAvatarDisplays(avatarUrl = getAccountAvatar()) {
   document.querySelectorAll('.ps5-avatar-img, .profile-avatar-large img').forEach(img => {
     img.src = avatarUrl;
   });
+
+  // Home-screen profile badge: the markup starts as a gradient disc with a "P"
+  // initial. Swap it to the selected avatar so the HUD matches the profile screen.
+  const headerDisc = document.getElementById('ps5-header-avatar-disc');
+  if (headerDisc && avatarUrl) {
+    headerDisc.style.backgroundImage = `url("${avatarUrl}"), linear-gradient(135deg, #3b82f6, #7c3aed)`;
+    headerDisc.style.backgroundSize = 'cover';
+    headerDisc.style.backgroundPosition = 'center';
+    headerDisc.style.backgroundRepeat = 'no-repeat';
+    const initial = headerDisc.querySelector('.ps5-avatar-initial');
+    if (initial) initial.style.display = 'none';
+  }
 }
 
 export function isSetupCompleted() {
@@ -149,10 +366,13 @@ export function setSetupCompleted(completed = true) {
   try {
     if (completed) {
       localStorage.setItem(SETUP_COMPLETED_KEY, 'true');
+      localStorage.removeItem(SETUP_STEP_KEY);
     } else {
       localStorage.removeItem(SETUP_COMPLETED_KEY);
+      localStorage.removeItem(SETUP_STEP_KEY);
     }
   } catch (e) {}
+  persistStartupStateToDisk();
 }
 
 export function showSetupScreen() {

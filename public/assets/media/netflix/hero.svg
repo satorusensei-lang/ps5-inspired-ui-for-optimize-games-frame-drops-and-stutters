@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg_netflix" cx="70%" cy="38%" r="75%">
+      <stop offset="0%" stop-color="#e50914" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#260406" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#060608"/>
+    </radialGradient>
+    <linearGradient id="vignette_netflix" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#05070d" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#05070d" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#05070d" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#060608"/>
+  <rect width="1920" height="1080" fill="url(#bg_netflix)"/>
+  <g opacity="0.16" transform="translate(1320, 260)">
+      <path d="M0 0h72v400H0z" fill="#b81d24"/>
+      <path d="M150 0h72v400h-72z" fill="#b81d24"/>
+      <path d="M0 0l222 400h-72L0 58z" fill="#e50914"/>
+    </g>
+  <rect width="1920" height="1080" fill="url(#vignette_netflix)"/>
+</svg>

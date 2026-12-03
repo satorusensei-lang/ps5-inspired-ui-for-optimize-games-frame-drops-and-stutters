@@ -1788,6 +1788,26 @@ ipcMain.handle('window:is-fullscreen', () => {
   return mainWindow ? mainWindow.isFullScreen() : false;
 });
 
+ipcMain.handle('window:set-display-mode', (_event, mode) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  if (mode === 'fullscreen') {
+    mainWindow.setFullScreen(true);
+    return true;
+  }
+  if (mode === 'borderless') {
+    if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+    mainWindow.maximize();
+    return true;
+  }
+  if (mode === 'windowed') {
+    if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    return true;
+  }
+  return false;
+});
+
 ipcMain.handle('window:close', () => {
   app.quit();
 });
@@ -2110,44 +2130,184 @@ ipcMain.handle('settings:save', async (_event, newSettings) => {
   return { success: true, settings: store.data };
 });
 
-// Live Windows Wi-Fi Network Query
+// Live Windows Wi-Fi Network Query (In-Range Ready-to-Connect Networks Only)
+function queryWinRtAvailableWifi() {
+  const ps = [
+    'Add-Type -AssemblyName System.Runtime.WindowsRuntime;',
+    '$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq "IAsyncOperation`1" })[0];',
+    'function Await($op, $t) { $m = $asTask.MakeGenericMethod($t); $task = $m.Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }',
+    '[Windows.Devices.WiFi.WiFiAdapter,Windows.Devices.WiFi,ContentType=WindowsRuntime] | Out-Null;',
+    '$adapters = Await ([Windows.Devices.WiFi.WiFiAdapter]::FindAllAdaptersAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.WiFi.WiFiAdapter]]);',
+    'if ($adapters.Count -gt 0) { $adapters[0].NetworkReport.AvailableNetworks | Where-Object { $_.Ssid } | Select-Object Ssid, SignalBars, @{N="Auth";E={$_.SecuritySettings.NetworkAuthenticationType.ToString()}} | ConvertTo-Json -Compress } else { "[]" }'
+  ].join(' ');
+  return new Promise((resolve) => {
+    const proc = child_process.spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', '-'],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }
+    );
+    let stdout = '';
+    const timer = setTimeout(() => {
+      try { proc.kill(); } catch {}
+      resolve([]);
+    }, 4500);
+    proc.stdout.on('data', (chunk) => {
+      if (stdout.length < 256 * 1024) stdout += chunk.toString('utf8');
+    });
+    proc.on('error', () => { clearTimeout(timer); resolve([]); });
+    proc.on('close', () => {
+      clearTimeout(timer);
+      if (!stdout.trim()) return resolve([]);
+      try {
+        let list = JSON.parse(stdout.trim());
+        if (!Array.isArray(list)) list = [list];
+        resolve(list);
+      } catch (e) {
+        resolve([]);
+      }
+    });
+    proc.stdin.end(ps);
+  });
+}
+
 ipcMain.handle('system:get-wifi-networks', async () => {
   if (process.platform !== 'win32') {
-    return { connected: null, networks: [] };
+    return { connected: false, ssid: '', signal: 0, radio: '', interface: 'Wi-Fi', ipAddress: '', networks: [] };
   }
   try {
-    const [netsRes, ifaceRes] = await Promise.allSettled([
+    const [netsRes, ifaceRes, winRtNets] = await Promise.allSettled([
       execFileAsync('netsh.exe', ['wlan', 'show', 'networks', 'mode=bssid'], { windowsHide: true, timeout: 4000 }),
-      execFileAsync('netsh.exe', ['wlan', 'show', 'interfaces'], { windowsHide: true, timeout: 4000 })
+      execFileAsync('netsh.exe', ['wlan', 'show', 'interfaces'], { windowsHide: true, timeout: 4000 }),
+      queryWinRtAvailableWifi()
     ]);
-    const networks = [];
+    const netMap = new Map();
     const stdout = netsRes.status === 'fulfilled' ? netsRes.value.stdout : '';
     if (stdout) {
-      const blocks = stdout.split(/SSID \d+\s*:\s*/i).slice(1);
+      const blocks = stdout.split(/^\s*SSID \d+\s*:\s*/im).slice(1);
       for (const block of blocks) {
         const lines = block.split(/\r?\n/);
         const ssid = (lines[0] || '').trim();
         if (!ssid) continue;
         const auth = (block.match(/Authentication\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
-        const signal = (block.match(/Signal\s*:\s*(\d+)%/i)?.[1] || '0').trim();
+        const signal = parseInt((block.match(/Signal\s*:\s*(\d+)%/i)?.[1] || '0').trim(), 10) || 0;
         const band = (block.match(/Band\s*:\s*([^\r\n]+)/i)?.[1] || '5 GHz').trim();
-        networks.push({ ssid, auth, signal: parseInt(signal, 10), band });
+        const key = ssid.toLowerCase();
+        if (!netMap.has(key) || signal > netMap.get(key).signal) {
+          netMap.set(key, { ssid, auth, signal, band, saved: false });
+        }
       }
     }
-    let connected = null;
+    const rtList = winRtNets.status === 'fulfilled' && Array.isArray(winRtNets.value) ? winRtNets.value : [];
+    for (const n of rtList) {
+      const ssid = String(n?.Ssid || '').trim();
+      if (!ssid) continue;
+      const bars = Number(n?.SignalBars) || 0;
+      const signal = Math.min(100, Math.max(20, bars * 25));
+      const auth = String(n?.Auth || 'WPA2').replace(/RsnaPsk/i, 'WPA2-Personal').replace(/Open/i, 'None');
+      const key = ssid.toLowerCase();
+      if (!netMap.has(key) || signal > netMap.get(key).signal) {
+        netMap.set(key, { ssid, auth, signal, band: 'Wi-Fi', saved: false });
+      }
+    }
+    const networks = Array.from(netMap.values()).sort((a, b) => b.signal - a.signal);
+    let connectedObj = null;
     const stdout2 = ifaceRes.status === 'fulfilled' ? ifaceRes.value.stdout : '';
     if (stdout2) {
       const state = (stdout2.match(/State\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
-      const curSsid = (stdout2.match(/\bSSID\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
+      const ifaceName = (stdout2.match(/Name\s*:\s*([^\r\n]+)/i)?.[1] || 'Wi-Fi').trim();
+      const curSsid = (stdout2.match(/^\s*SSID\s*:\s*([^\r\n]+)/im)?.[1] || '').trim();
       const curSignal = (stdout2.match(/Signal\s*:\s*(\d+)%/i)?.[1] || '0').trim();
       const curRadio = (stdout2.match(/Radio type\s*:\s*([^\r\n]+)/i)?.[1] || '').trim();
-      if (state.toLowerCase().includes('connected') && curSsid) {
-        connected = { ssid: curSsid, signal: parseInt(curSignal, 10), radio: curRadio };
+      if (state.toLowerCase() === 'connected' && curSsid) {
+        connectedObj = {
+          ssid: curSsid,
+          signal: parseInt(curSignal, 10) || 0,
+          radio: curRadio || 'Wi-Fi',
+          iface: ifaceName
+        };
       }
     }
-    return { connected, networks };
+    let ipAddress = '';
+    try {
+      const ifaces = os.networkInterfaces();
+      for (const [ifName, addrs] of Object.entries(ifaces)) {
+        if (!Array.isArray(addrs)) continue;
+        if (connectedObj && !ifName.toLowerCase().includes('wi-fi') && !ifName.toLowerCase().includes('wlan') && !ifName.toLowerCase().includes(connectedObj.iface.toLowerCase())) continue;
+        const v4 = addrs.find(a => a.family === 'IPv4' && !a.internal);
+        if (v4?.address) { ipAddress = v4.address; break; }
+      }
+    } catch (e) {}
+
+    return {
+      connected: Boolean(connectedObj),
+      ssid: connectedObj?.ssid || '',
+      signal: connectedObj?.signal || 0,
+      radio: connectedObj?.radio || '',
+      interface: connectedObj?.iface || 'Wi-Fi',
+      ipAddress,
+      networks
+    };
   } catch (e) {
-    return { connected: null, networks: [] };
+    return { connected: false, ssid: '', signal: 0, radio: '', interface: 'Wi-Fi', ipAddress: '', networks: [] };
+  }
+});
+
+// Live Windows Bluetooth Adapter & Paired/Connected Devices Query
+ipcMain.handle('system:get-bluetooth-devices', async () => {
+  if (process.platform !== 'win32') {
+    return { adapterEnabled: false, devices: [] };
+  }
+  const ps = "$devs = Get-PnpDevice -Class Bluetooth -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -and $_.FriendlyName -notmatch 'Microsoft|Enumerator|Generic|RFCOMM|Protocol|Intel\\(R\\) Wireless|Realtek Bluetooth|Qualcomm|MediaTek|Broadcom|Avrcp|Hands-Free|Stereo' } | ForEach-Object { $p = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName '{83DA6326-97A6-4088-9453-A1923F573B29} 15' -ErrorAction SilentlyContinue; [PSCustomObject]@{ FriendlyName = $_.FriendlyName; Status = $_.Status; IsConnected = [bool]($p -and $p.Data -eq $true) } }; [PSCustomObject]@{ adapter = [bool](Get-PnpDevice -Class Bluetooth -Status OK -ErrorAction SilentlyContinue | Select-Object -First 1); devices = @($devs) } | ConvertTo-Json -Depth 3 -Compress";
+  return new Promise((resolve) => {
+    const proc = child_process.spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', '-'],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }
+    );
+    let stdout = '';
+    const timer = setTimeout(() => {
+      try { proc.kill(); } catch {}
+      resolve({ adapterEnabled: false, devices: [] });
+    }, 4500);
+    proc.stdout.on('data', (chunk) => {
+      if (stdout.length < 256 * 1024) stdout += chunk.toString('utf8');
+    });
+    proc.on('error', () => {
+      clearTimeout(timer);
+      resolve({ adapterEnabled: false, devices: [] });
+    });
+    proc.on('close', () => {
+      clearTimeout(timer);
+      if (!stdout.trim()) return resolve({ adapterEnabled: false, devices: [] });
+      try {
+        const parsed = JSON.parse(stdout.trim());
+        const rawList = Array.isArray(parsed.devices) ? parsed.devices : (parsed.devices ? [parsed.devices] : []);
+        const seen = new Set();
+        const devices = [];
+        for (const d of rawList) {
+          const name = String(d?.FriendlyName || '').trim();
+          if (!name || seen.has(name.toLowerCase())) continue;
+          seen.add(name.toLowerCase());
+          const connected = Boolean(d?.IsConnected);
+          devices.push({
+            name,
+            connected,
+            status: connected ? 'Connected' : 'Available'
+          });
+        }
+        devices.sort((a, b) => Number(b.connected) - Number(a.connected));
+        resolve({ adapterEnabled: Boolean(parsed.adapter), devices });
+      } catch (e) {
+        resolve({ adapterEnabled: false, devices: [] });
+      }
+    });
+    proc.stdin.end(ps);
+  });
+});
+
+ipcMain.handle('system:open-bluetooth-settings', () => {
+  if (process.platform === 'win32') {
+    shell.openExternal('ms-settings:bluetooth').catch(() => {});
   }
 });
 
@@ -4818,6 +4978,81 @@ async function controlSteamDownload(appId, action) {
     return { success: false, error: e.message || 'Steam download command failed.' };
   }
 }
+
+function collectShortcutNames(dirPath, outSet, depth = 0) {
+  if (!dirPath || depth > 4) return;
+  try {
+    if (!fs.existsSync(dirPath)) return;
+    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        collectShortcutNames(full, outSet, depth + 1);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.lnk')) {
+        outSet.add(entry.name.slice(0, -4).toLowerCase().trim());
+      }
+    }
+  } catch (e) {}
+}
+
+function detectInstalledMediaApps() {
+  const localAppData = process.env.LOCALAPPDATA || '';
+  const appData = process.env.APPDATA || '';
+  const programData = process.env.ProgramData || process.env.ALLUSERSPROFILE || '';
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+
+  const shortcuts = new Set();
+  collectShortcutNames(path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), shortcuts);
+  collectShortcutNames(path.join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), shortcuts);
+
+  let uwpPackages = [];
+  try {
+    const pkgDir = path.join(localAppData, 'Packages');
+    if (localAppData && fs.existsSync(pkgDir)) {
+      uwpPackages = fs.readdirSync(pkgDir).map(n => n.toLowerCase());
+    }
+  } catch (e) {}
+
+  const anyExists = (paths) => paths.some(p => {
+    try { return Boolean(p) && fs.existsSync(p); } catch (e) { return false; }
+  });
+  const hasPackage = (prefixes) => uwpPackages.some(pkg => prefixes.some(pref => pkg.startsWith(pref)));
+
+  return {
+    youtube: shortcuts.has('youtube') || hasPackage(['google.youtube', 'youtube']),
+    'youtube-music': shortcuts.has('youtube music') || anyExists([
+      path.join(localAppData, 'youtube-music-desktop-app', 'YouTube Music Desktop App.exe'),
+      path.join(localAppData, 'Programs', 'youtube-music', 'YouTube Music.exe'),
+      path.join(localAppData, 'Programs', 'YouTube Music', 'YouTube Music.exe')
+    ]),
+    spotify: shortcuts.has('spotify') || anyExists([
+      path.join(appData, 'Spotify', 'Spotify.exe'),
+      path.join(localAppData, 'Spotify', 'Spotify.exe'),
+      path.join(programFiles, 'Spotify', 'Spotify.exe'),
+      path.join(programFilesX86, 'Spotify', 'Spotify.exe')
+    ]) || hasPackage(['spotifyab.spotifymusic']),
+    netflix: shortcuts.has('netflix') || hasPackage(['4df9e0f8.netflix']),
+    discord: shortcuts.has('discord') || anyExists([
+      path.join(localAppData, 'Discord', 'Update.exe'),
+      path.join(localAppData, 'DiscordCanary', 'Update.exe'),
+      path.join(localAppData, 'DiscordPTB', 'Update.exe')
+    ]) || hasPackage(['discord.', '5319275a.discord']),
+    twitch: shortcuts.has('twitch') || anyExists([
+      path.join(appData, 'Twitch', 'Bin', 'Twitch.exe'),
+      path.join(localAppData, 'Twitch', 'Bin', 'Twitch.exe')
+    ]) || hasPackage(['twitchinteractive.'])
+  };
+}
+
+ipcMain.handle('media:detect-installed', async () => {
+  try {
+    return { success: true, installed: detectInstalledMediaApps() };
+  } catch (err) {
+    return { success: false, installed: {} };
+  }
+});
 
 ipcMain.handle('steam:get-downloads', async () => {
   try {

@@ -266,6 +266,10 @@ export function openOverlay(overlayId) {
   const modal = document.getElementById(overlayId);
   if (!modal) return;
 
+  if (['ps5-settings-modal', 'ps5-profile-modal', 'ps5-boot-themes-modal', 'ps5-library-modal', 'ps5-store-modal'].includes(overlayId)) {
+    window.dispatchEvent(new CustomEvent('ps5-close-control-center'));
+  }
+
   activeOverlayId = overlayId;
   ps5Audio.playSelectChime();
   modal.classList.add('active');
