@@ -581,7 +581,7 @@ body.is-fullscreen .ps5-desktop-controls:hover {
 }
 
 .ps5-hero-logo {
-  max-height: 96px;
+  max-height: 88px;
   max-width: 440px;
   width: auto;
   height: auto;
@@ -596,7 +596,7 @@ body.is-fullscreen .ps5-desktop-controls:hover {
 
 .ps5-game-title {
   font-family: 'SST', sans-serif;
-  font-size: 42px;
+  font-size: 34px;
   font-weight: 700;
   line-height: 1.1;
   color: #ffffff;

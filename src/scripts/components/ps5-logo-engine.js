@@ -76,7 +76,7 @@ export function cachePrewarmedLogo(url, img) {
  * Fetches + decodes a game logo and prepares its optical data in idle time.
  * Safe to call repeatedly: each URL is processed once while cached.
  */
-export function prewarmLogo(url) {
+export function prewarmLogo(url, { eager = false } = {}) {
   if (!url || typeof Image === 'undefined') return;
   if (url.startsWith('data:') || url.startsWith('blob:')) return;
   if (prewarmedLogos.has(url) || prewarmingUrls.has(url)) return;
@@ -91,14 +91,16 @@ export function prewarmLogo(url) {
     if (!img.naturalWidth) return;
     cachePrewarmedLogo(url, img);
 
-    // Canvas bounds/crop work is only needed for optical sizing: keep it idle.
+    // Canvas bounds/crop work is only needed for optical sizing: keep it idle unless eager.
     const runOptical = () => {
       try {
         const bounds = detectVisibleBounds(img);
         if (bounds && !bounds.isClean) getCroppedLogoUrl(img, bounds);
       } catch (err) {}
     };
-    if (typeof requestIdleCallback === 'function') {
+    if (eager) {
+      runOptical();
+    } else if (typeof requestIdleCallback === 'function') {
       requestIdleCallback(runOptical, { timeout: 1200 });
     } else {
       setTimeout(runOptical, 60);
@@ -282,26 +284,26 @@ export function getCroppedLogoUrl(img, bounds) {
  */
 export function getOpticalDimensions(aspect, viewportHeight = 1080) {
   const vh = viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 1080);
-  const scale = vh < 740 ? 0.80 : vh < 900 ? 0.90 : 1.0;
+  const scale = vh < 740 ? 0.88 : vh < 900 ? 0.94 : 1.0;
 
   let maxHeight, maxWidth;
 
-  if (aspect >= 3.8) {
-    // Ultra-wide banner logos (e.g. wide text banners)
-    maxHeight = Math.round(72 * scale);
-    maxWidth = Math.round(460 * scale);
+  if (aspect >= 3.5) {
+    // Wide & ultra-wide wordmarks (e.g. Forza Horizon 5, God of War, Call of Duty)
+    maxHeight = Math.round(68 * scale);
+    maxWidth = Math.round(440 * scale);
   } else if (aspect >= 2.2) {
-    // Wide cinematic logos (e.g. Spider-Man 2, Ghost of Tsushima, Horizon)
-    maxHeight = Math.round(88 * scale);
-    maxWidth = Math.round(420 * scale);
+    // Wide cinematic logos
+    maxHeight = Math.round(66 * scale);
+    maxWidth = Math.round(340 * scale);
   } else if (aspect >= 1.4) {
-    // Standard horizontal logos (e.g. Tekken 8, RE4, God of War)
-    maxHeight = Math.round(94 * scale);
-    maxWidth = Math.round(360 * scale);
+    // Standard stacked horizontal logos (e.g. Spider-Man: Miles Morales)
+    maxHeight = Math.round(84 * scale);
+    maxWidth = Math.round(240 * scale);
   } else {
-    // Square or compact/portrait emblems (e.g. crests or stacked text)
-    maxHeight = Math.round(102 * scale);
-    maxWidth = Math.round(220 * scale);
+    // Square or compact/stacked emblems
+    maxHeight = Math.round(66 * scale);
+    maxWidth = Math.round(145 * scale);
   }
 
   return {
@@ -335,10 +337,11 @@ export function normalizeGameLogo(logoEl, img, options = {}) {
   const aspect = bounds ? bounds.aspect : (targetImg.naturalWidth / targetImg.naturalHeight);
 
   // 2. If the image has >10% transparent padding and is not yet cropped, crop it for tight optical rendering
-  if (bounds && !bounds.isClean && options.autoCrop !== false) {
+  const origSrc = targetImg.src || targetImg.currentSrc || logoEl.src;
+  if (bounds && !bounds.isClean && options.autoCrop !== false && !origSrc.startsWith('data:image/png;base64')) {
     const croppedUrl = getCroppedLogoUrl(targetImg, bounds);
-    if (croppedUrl && croppedUrl !== logoEl.src && !logoEl.dataset.isCropped) {
-      logoEl.dataset.isCropped = '1';
+    if (croppedUrl && croppedUrl !== logoEl.src && logoEl.dataset.croppedFor !== origSrc) {
+      logoEl.dataset.croppedFor = origSrc;
       logoEl.src = croppedUrl;
     }
   }

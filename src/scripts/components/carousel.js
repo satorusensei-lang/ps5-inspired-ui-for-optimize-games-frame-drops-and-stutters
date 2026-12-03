@@ -910,7 +910,7 @@ function warmCarouselAssets(items, { includeHeroes = true, includeLogos = true, 
         if (item.heroBg) warmOne(resolveAssetUrl(item.heroBg, item.appId, 'hero'));
       }
       if (includeLogos && !item.isStore && !item.isExplore && !item.isLibrary) {
-        prewarmLogo(resolveAssetUrl(item.logoImg, item.appId, 'logo'));
+        prewarmLogo(resolveAssetUrl(item.logoImg, item.appId, 'logo'), { eager: idx < 4 });
       }
     }
     if (idx < queue.length) {
@@ -923,7 +923,7 @@ function warmCarouselAssets(items, { includeHeroes = true, includeLogos = true, 
   };
 
   if (queue.length > 0) {
-    setTimeout(preloadNextBatch, 180);
+    preloadNextBatch();
   }
 }
 
@@ -2390,6 +2390,7 @@ function updateHeroDisplay(immediate = false) {
       revealLogo(readyLogo, resolvedLogo);
       return;
     }
+    prewarmLogo(resolvedLogo, { eager: true });
 
     const testImg = new Image();
     testImg.decoding = 'async';

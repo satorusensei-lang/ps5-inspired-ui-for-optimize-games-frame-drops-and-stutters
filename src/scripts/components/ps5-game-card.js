@@ -202,7 +202,7 @@ export const PS5GameCard = {
               <span class="ps5-badge-text ps5-badge-dl-text">${escapeHtml(badgeLabel)}</span>
             </div>
           ` : `
-            ${platformBadgeText === 'STEAM' ? '' : `<div class="ps5-tile-platform-badge shown">${escapeHtml(platformBadgeText)}</div>`}
+            ${currentTab === 'media' ? `<div class="ps5-tile-platform-badge shown">${escapeHtml(platformBadgeText)}</div>` : ''}
           `}
           ${resolvedIcon ? `
             <img class="ps5-tile-img" src="${resolvedIcon}" alt="${escapeHtml(item.title)}" loading="eager" decoding="async" onerror="if (!this.dataset.cdnTried && '${item.appId || ''}') { this.dataset.cdnTried='1'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/library_600x900_2x.jpg'; } else if (this.dataset.cdnTried==='1' && '${item.appId || ''}') { this.dataset.cdnTried='2'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/header.jpg'; } else { this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex'; }" />

@@ -1046,7 +1046,7 @@ function handleKeyboard(e) {
     else if (normalizedNav === 'down') handleNavDown();
 
     if ((normalizedNav === 'left' || normalizedNav === 'right') &&
-        !isControlCenterOpen() && !hasOpenModal() && !isLibraryOpen() && !isMediaAppOpen() && !isHubActive() &&
+        !isStartupOverlayActive() && !isControlCenterOpen() && !hasOpenModal() && !isLibraryOpen() && !isMediaAppOpen() && !isHubActive() &&
         !document.activeElement?.closest('.ps5-header')) {
       document.querySelector('.ps5-tile.active')?.focus({ preventScroll: true });
     }

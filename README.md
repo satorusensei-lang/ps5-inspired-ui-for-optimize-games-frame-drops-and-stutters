@@ -13,10 +13,12 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
   - **Startup & System Settings**: Added toggles for startup animation, startup sound, welcome animation, auto-select last profile, always show account selection, fullscreen startup, skip animations, and **Reset First-Time Setup** (preserves all games, profiles, and integrations).
   - **Dedicated Profile Avatars**: Separated user profile avatars (`public/assets/avatars/`) from game artwork so game covers never appear as profile pictures.
 - **Controller & Settings Navigation Fixes**:
-  - Fixed Control Center hijacking D-pad/stick input while Settings or overlays were open, added gamepad focus-ring visibility (`ps5-gamepad-active`), enabled header navigation to Search/Settings/Profile, added `NumpadEnter` activation, fixed `Delete` → `Left` navigation in Storage → Games and Apps, and added Left/Right slider adjustment.
+  - Fixed Control Center hijacking D-pad/stick input while Settings or overlays were open, added gamepad focus-ring visibility (`ps5-gamepad-active`), enabled header navigation to Search/Settings/Profile, added `NumpadEnter` activation, fixed `Delete` → `Left` navigation in Storage → Games and Apps, fixed `A`/`D` navigation in Profile Selection, and added Left/Right slider adjustment.
+- **Logo & Tile Visual Polish**:
+  - Normalized hero game logos to a uniform PS5 medium footprint (including trimmed *Forza Horizon 5* & balanced *Spider-Man* logos), enabled immediate eager logo loading on launch, and moved storefront badges exclusively to the info bar below game tiles.
 - **Real-Time Windows Hardware & Media Sync**:
   - **Media Apps**: Automatically detects installed Windows media apps (`YouTube`, `YouTube Music`, `Spotify`, `Netflix`, `Discord`, `Twitch`) on startup and focus, with edge-to-edge tile cards, unclipped logos, and brand-matched hero backgrounds.
-  - **Live Windows Wi-Fi & Bluetooth**: Real-time sync in Settings for in-range Ready-to-Connect Wi-Fi networks (`Windows.Devices.WiFi` + `netsh`) and live Windows Bluetooth connected/available devices (`DEVPKEY_Device_IsConnected`).
+  - **Live Windows Wi-Fi & Bluetooth**: Real-time sync in Settings for in-range Ready-to-Connect Wi-Fi networks (`Windows.Devices.WiFi` + `netsh`) and live Windows Bluetooth Connected/Available devices (`DEVPKEY_Device_IsConnected`).
 
 ## Features
 
