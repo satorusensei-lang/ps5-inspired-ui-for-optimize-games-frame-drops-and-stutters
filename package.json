@@ -16,6 +16,8 @@
     "dev": "vite",
     "build": "vite build",
     "verify:agent": "node scripts/verify-agent-grounding.mjs",
+    "verify:hardware": "node scripts/verify-hardware-profile.mjs",
+    "audit:hardware": "node scripts/hardware-audit.mjs",
     "preview": "vite preview",
     "desktop": "cross-env NODE_ENV=development concurrently -k -s first \"npm run dev\" \"electron .\"",
     "desktop:app": "electron .",

@@ -9,6 +9,25 @@ const { readXboxAccountGames, stripXboxPlatformSuffix, mergeXboxMetadataIntoReco
 const { createGameBoostManager } = require('./game-boost.cjs');
 const { reconcileSteamSnapshot } = require('./steam-download-sync.cjs');
 
+// Read-only hardware audit CLI. Runs before any window/IPC setup and exits.
+// Usage: MYRAA.exe --hardware-audit   (or: npm run audit:hardware)
+if (process.argv.includes('--hardware-audit')) {
+  (async () => {
+    try {
+      const { collectHardwareProfile } = require('./hardware-profile.cjs');
+      const { resolvePerformancePlan } = require('./perf-profiles.cjs');
+      const hardware = await collectHardwareProfile({ forceRefresh: true });
+      const plan = resolvePerformancePlan(hardware);
+      process.stdout.write(JSON.stringify({ hardware, plan }, null, 2) + '\n');
+      process.exit(0);
+    } catch (err) {
+      process.stderr.write(`[hardware-audit] ${err?.stack || err}\n`);
+      process.exit(1);
+    }
+  })();
+  return;
+}
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'app',
@@ -1723,6 +1742,29 @@ ipcMain.handle('boost:get-status', async (_event, options = {}) => {
     return { success: true, ...(await gameBoost.getRunningBoostCandidates(options || {})) };
   } catch (err) {
     return { success: false, error: err.message, candidates: [], totalRamMb: 0 };
+  }
+});
+
+// Read-only hardware inventory + resolved performance plan. No system changes.
+ipcMain.handle('hardware:get-profile', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false, error: 'Unauthorized IPC sender' };
+  try {
+    const { collectHardwareProfile } = require('./hardware-profile.cjs');
+    return { success: true, profile: await collectHardwareProfile() };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('hardware:get-plan', async (event, options = {}) => {
+  if (!isTrustedIpcSender(event)) return { success: false, error: 'Unauthorized IPC sender' };
+  try {
+    const { collectHardwareProfile } = require('./hardware-profile.cjs');
+    const { resolvePerformancePlan } = require('./perf-profiles.cjs');
+    const hardware = await collectHardwareProfile();
+    return { success: true, plan: resolvePerformancePlan(hardware, options || {}) };
+  } catch (err) {
+    return { success: false, error: err.message };
   }
 });
 

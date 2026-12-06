@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isFullscreen: () => ipcRenderer.invoke('window:is-fullscreen'),
   setDisplayMode: (mode) => ipcRenderer.invoke('window:set-display-mode', mode),
   getBoostStatus: (opts) => ipcRenderer.invoke('boost:get-status', opts),
+  getHardwareProfile: () => ipcRenderer.invoke('hardware:get-profile'),
+  getPerformancePlan: (opts) => ipcRenderer.invoke('hardware:get-plan', opts),
   enableGameBoost: (opts) => ipcRenderer.invoke('boost:enable', opts),
   disableGameBoost: (opts) => ipcRenderer.invoke('boost:disable', opts),
   closeWindow: () => ipcRenderer.invoke('window:close'),

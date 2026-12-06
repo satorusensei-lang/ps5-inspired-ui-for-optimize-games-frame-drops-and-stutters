@@ -36,6 +36,10 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
   - Suspends MYRAA UI background throttling, Chromium GPU animations, and gamepad polling while in-game (`setBackgroundThrottling`, `window:idle-state`).
   - Optionally switches Windows Power Plan (`High Performance` / `Ultimate Performance` or `Best Performance` overlay), unparks CPU cores (`CPMINCORES` / `CPMINCORES1`) and sets processor performance boost mode to `Aggressive` plus boost policy to `100` when the active plan and driver expose them, enables Windows Game Mode (`AllowAutoGameMode` / `AutoGameModeEnabled`), sets Windows High-Performance GPU preference per executable while preserving other DirectX per-app tokens, disables Windows Game DVR/background capture and fullscreen optimizations (`DISABLEDXMAXIMIZEDWINDOWEDMODE`) per game executable, disables EcoQoS power throttling (and raises I/O priority when elevated), applies foreground scheduler quantization (`Win32PrioritySeparation=26`) and disables power throttling (`PowerThrottlingOff=1`) when elevated, turns off Nagle-style TCP ack coalescing on active IPv4 adapters when elevated, purges the standby memory list while trimming only background helpers, applies the MMCSS `Games` task profile and removes network throttling when MYRAA is elevated, sets `ABOVE_NORMAL` CPU priority on game processes, suppresses Windows notification toasts, throttles background OS indexers, and closes user-configured background browsers/chat apps/unused launchers with exclusion controls. Hardware detection adapts the tuning for Intel hybrid P/E-core CPUs, AMD Ryzen (including X3D), and NVIDIA/AMD/Intel hybrid GPU laptops.
   - Automatically records applied state to `game_boost_journal.json` in Electron `userData` and restores every prior Windows power/registry/toast setting on game exit (and recovers leftover journal state on next startup).
+- **Read-Only Hardware Audit & Capability Graph (`electron/hardware-profile.cjs`, `electron/perf-profiles.cjs`)**
+  - Inventories the exact CPU topology (Intel P/E cores via `GetLogicalProcessorInformationEx`, AMD CCD/L3 groups and 3D V-Cache), GPU adapters/VRAM/driver, RAM rated vs configured speed and channels, storage media/bus type, display refresh, power plan, Game Mode, HAGS and VBS/HVCI.
+  - Resolves a hardware-class-aware plan split into **safe** (automatic, reversible), **opt-in** (explicit consent, some need elevation/reboot) and **guidance** (vendor/driver/BIOS actions). It never changes system state and never guesses aggressively when hardware is unknown.
+  - Run `npm run audit:hardware` for a human report or `npm run audit:hardware -- --json` for machine-readable output. The same report is available to the renderer through `getHardwareProfile()` / `getPerformancePlan()`.
 
 ## Repository Structure
 
@@ -47,6 +51,8 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 │   ├── main.cjs                    # Electron main process, store scanners, Launch Guard & IPC
 │   ├── preload.cjs                 # Context-isolated renderer IPC bridge
 │   ├── game-boost.cjs              # Reversible Windows Game Boost & journal recovery
+│   ├── hardware-profile.cjs        # Read-only CPU/GPU/RAM/storage inventory + capability graph
+│   ├── perf-profiles.cjs           # Hardware-class-aware safe/opt-in/guidance plan resolver
 │   ├── steam-download-sync.cjs     # Paused/active Steam progress reconciliation
 │   └── xbox-sync.cjs               # Store entitlement verification & Xbox record merge helpers
 ├── public/assets/                  # Bundled icons, fonts, game art, and media assets
@@ -54,6 +60,8 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 │   ├── bump-version.mjs            # Auto-bumps patch version (1.0.1 -> 1.0.2...) across local & CI
 │   ├── publish-github.mjs          # One-command build + git push + GitHub Release uploader
 │   ├── verify-agent-grounding.mjs  # Verifies required files, local imports, and static assets
+│   ├── verify-hardware-profile.mjs # Synthetic CPU-topology / plan-resolver regression tests
+│   ├── hardware-audit.mjs          # Read-only hardware audit + resolved plan CLI
 │   └── verify-steam-download-snapshot.mjs
 ├── src/
 │   ├── scripts/
@@ -87,6 +95,12 @@ npm run desktop
 # 3. Verify imports, scripts & assets
 npm run verify:agent
 
+# 3a. Read-only hardware audit + resolved performance plan (no changes applied)
+npm run audit:hardware
+
+# 3b. Synthetic hardware/resolver regression tests
+npm run verify:hardware
+
 # 4. Build Vite production bundle (dist/)
 npm run build
 
@@ -111,6 +125,7 @@ npm run dist:msix
 ## Safety, Recovery & Disclaimers
 
 - **Reversible System Changes**: Power plan, core parking (`CPMINCORES`), processor performance boost mode, Windows Game Mode, Game DVR/background capture, per-exe fullscreen-optimization flags, MMCSS/network-throttling registry values (only when writable), toast suppression, and closed background apps are tracked in `game_boost_journal.json` inside `%APPDATA%\MYRAA` and restored on game exit or next app startup (`recoverLeftoverBoostOnStartup`). Standby memory purging is not a persisted setting and needs no restore.
+- **Read-Only Audit First**: `npm run audit:hardware` only reads WMI/CIM, the registry, `powercfg`, and the documented CPU topology API. It applies nothing and writes nothing. Unknown hardware falls back to the safe baseline instead of an aggressive guess.
 - **Configurable Boost Toggles**: You can disable individual boost actions or add excluded apps in Settings (`ps5-settings-modal`), and always create a Windows Restore Point if testing system-level tuning on a primary workstation.
 - **No Universal FPS Guarantee**: Stutter and frame-time improvements come from reducing MYRAA's own GPU/CPU footprint and stopping background app contention during gameplay; actual results vary by hardware, drivers, Windows settings, and the specific game.
 
