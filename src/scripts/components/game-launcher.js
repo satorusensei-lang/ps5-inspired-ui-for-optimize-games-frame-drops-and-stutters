@@ -9,6 +9,7 @@ import { openMediaApp, isMediaAppOpen, closeMediaApp } from './media-launcher.js
 import { getSteamDownload, resumeSteamDownload, pauseSteamDownload } from '../services/steam-download-service.js';
 import { getGameBoostSettings } from './settings-manager.js';
 import { setMediaInstalled } from '../data/ps5-media-data.js';
+import { isSteamCatalogEntry } from '../data/ps5-games-data.js';
 
 let isGameRunning = false;
 let currentGame = null;
@@ -24,12 +25,35 @@ export function initGameLauncher() {
 
   // Pause MYRAA animations/particles & release GPU compositor surfaces when minimized/hidden behind a game
   let isNativeWindowIdle = false;
+  let lastIdleState = null;
+  const forceRepaint = () => {
+    try {
+      // Touch layout and opacity to make Chromium rebuild the composited layers
+      // after the window is restored from a minimized/in-game state.
+      void document.body.offsetHeight;
+      document.body.style.transform = 'translateZ(0)';
+      requestAnimationFrame(() => {
+        try { document.body.style.transform = ''; } catch (e) {}
+      });
+    } catch (e) {}
+  };
   const syncIdleClass = (forceIdle = false) => {
     const shouldIdle = Boolean(forceIdle || document.hidden || isGameRunning);
     document.body.classList.toggle('game-boost-idle', shouldIdle);
     document.body.classList.toggle('window-hidden-vram-save', Boolean(shouldIdle && (isNativeWindowIdle || document.hidden)));
+    if (lastIdleState === true && !shouldIdle) forceRepaint();
+    lastIdleState = shouldIdle;
   };
   document.addEventListener('visibilitychange', () => syncIdleClass(false));
+  window.addEventListener('focus', () => {
+    isNativeWindowIdle = false;
+    syncIdleClass(false);
+    forceRepaint();
+  });
+  window.addEventListener('pageshow', () => {
+    isNativeWindowIdle = false;
+    syncIdleClass(false);
+  });
   if (window.electronAPI?.onWindowIdleState) {
     window.electronAPI.onWindowIdleState((isIdle) => {
       isNativeWindowIdle = Boolean(isIdle);
@@ -91,8 +115,21 @@ export function initGameLauncher() {
     launchGame(e.detail);
   });
 
-  window.addEventListener('ps5-request-launch', async () => {
+  window.addEventListener('ps5-request-launch', async (e) => {
+    // Control Centre / console Resume explicitly asks for the running session.
+    // If the currently focused card is the same game, treat Play as Resume too.
+    const wantsResume = Boolean(e?.detail?.resume);
     const item = getCurrentItem();
+    if (isGameRunning && currentGame) {
+      const sameGame = item && (
+        item.id === currentGame.id ||
+        (item.appId && currentGame.appId && String(item.appId) === String(currentGame.appId))
+      );
+      if (wantsResume || !item || sameGame) {
+        resumeGameplay();
+        return;
+      }
+    }
     if (item) {
       if (item.isExplore) {
         window.ps5OpenExploreHub?.();
@@ -194,7 +231,7 @@ export function initGameLauncher() {
           return;
         }
       }
-      if (!item.installed && item.appId) {
+      if (!item.installed && isSteamCatalogEntry(item) && item.appId) {
         if (window.electronAPI?.launchGame) {
           window.electronAPI.launchGame({ uri: `steam://install/${item.appId}`, title: item.title });
         } else {
@@ -222,6 +259,9 @@ export function initGameLauncher() {
   window.addEventListener('ps5-request-close', () => {
     exitGame();
   });
+  window.addEventListener('ps5-request-close-game', () => {
+    exitGame();
+  });
 
   if (exitBtn) {
     exitBtn.addEventListener('click', () => {
@@ -246,21 +286,38 @@ export function initGameLauncher() {
   // Resume Gameplay: Dismiss the overlay and yield focus to the running game window
   if (resumeBtn) {
     resumeBtn.addEventListener('click', () => {
-      ps5Audio.playSelectChime();
-      if (launchTransitionTimer) clearTimeout(launchTransitionTimer);
-      modal?.classList.remove('active');
-      // In desktop Electron mode, minimize the launcher so Windows immediately gives focus to the game & overlays
-      if (window.electronAPI?.minimizeWindow) {
-        window.electronAPI.minimizeWindow();
-      }
-      window.dispatchEvent(new CustomEvent('ps5-show-notification', {
-        detail: {
-          title: `🎮 Resumed: ${currentGame?.title || 'Game'}`,
-          subtitle: "Direct gameplay active • Press PS Button (P) for Control Centre"
-        }
-      }));
+      resumeGameplay();
     });
   }
+}
+
+export function resumeGameplay() {
+  if (!isGameRunning && !currentGame) return false;
+  ps5Audio.playSelectChime();
+  if (launchTransitionTimer) clearTimeout(launchTransitionTimer);
+  const modal = document.getElementById('ps5-running-game-modal');
+  modal?.classList.remove('active');
+  // In desktop Electron mode, bring the actual game window forward. If the
+  // backend cannot find it, minimize MYRAA so Windows hands focus to the game.
+  if (window.electronAPI?.focusRunningGame) {
+    window.electronAPI.focusRunningGame({
+      pid: currentGame?.pid,
+      appId: currentGame?.appId,
+      execPath: currentGame?.execPath,
+      title: currentGame?.title
+    }).catch(() => {
+      window.electronAPI?.minimizeWindow?.();
+    });
+  } else if (window.electronAPI?.minimizeWindow) {
+    window.electronAPI.minimizeWindow();
+  }
+  window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+    detail: {
+      title: `🎮 Resumed: ${currentGame?.title || 'Game'}`,
+      subtitle: "Direct gameplay active • Press PS Button (P) for Control Centre"
+    }
+  }));
+  return true;
 }
 
 export function isRunning() {
@@ -308,10 +365,14 @@ export function launchGame(game) {
       gameBg.style.backgroundImage = activeBg;
     } else if (game.heroBg) {
       gameBg.style.backgroundImage = `url('${game.heroBg}')`;
+    } else {
+      // Never leave the fullscreen launch HUD on a flat black surface.
+      gameBg.style.backgroundImage = 'radial-gradient(ellipse at 30% 20%, #1e3a8a 0%, #0f172a 45%, #020617 100%)';
     }
     gameBg.style.backgroundSize = game.heroBgSize || 'cover';
     gameBg.style.backgroundPosition = game.heroBgPos || 'center center';
   }
+  document.body.classList.remove('window-hidden-vram-save');
 
   // Show official game logo if available, or crisp title
   const resolvedLogo = resolveAssetUrl(game.logoImg, game.appId, 'logo');

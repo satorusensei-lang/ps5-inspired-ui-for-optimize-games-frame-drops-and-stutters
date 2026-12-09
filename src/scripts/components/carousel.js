@@ -1376,12 +1376,15 @@ function renderCarouselTrack() {
     }
 
     // Separator logic for carousel groups:
+    // 0. PlayStation Store ('store')
     // 1. Downloaded/installed games ('installed')
     // 2. Downloading, updating, or paused games ('downloading')
     // 3. Downloadable games (not installed & no active download) ('downloadable')
-    // Shows a single separator between adjacent groups that contain items.
+    // Shows a single separator between adjacent groups:
+    //   PS Store | Installed Games | [Downloads |] Owned Games
     const getItemGroup = (it) => {
-      if (!it || it.isStore || it.isLibrary || it.isExplore) return null;
+      if (!it || it.isLibrary || it.isExplore) return null;
+      if (it.isStore) return 'store';
       if (isItemActiveDownloading(it)) return 'downloading';
       if (it.installed) return 'installed';
       return 'downloadable';
@@ -1397,7 +1400,9 @@ function renderCarouselTrack() {
     if (currentTab === 'games') {
       if (currGroup && prevGroup && currGroup !== prevGroup) {
         showDivider = true;
-        dividerTitle = currGroup === 'downloading' ? 'Downloads' : 'Owned Games';
+        if (currGroup === 'installed') dividerTitle = 'Installed Games';
+        else if (currGroup === 'downloading') dividerTitle = 'Downloads';
+        else dividerTitle = 'Owned Games';
       }
     } else {
       const isDl = isItemActiveDownloading(item);
@@ -3248,7 +3253,11 @@ window.ps5DownloadGame = (id) => {
 
   if (storeKey === 'epic') {
     if (item.launchUri) {
-      try { window.location.href = item.launchUri; } catch (e) {}
+      if (window.electronAPI?.launchGame) {
+        window.electronAPI.launchGame({ uri: item.launchUri, appId: item.appId, title: item.title }).catch(() => {});
+      } else {
+        try { window.location.href = item.launchUri; } catch (e) {}
+      }
     }
     window.dispatchEvent(new CustomEvent('ps5-show-notification', {
       detail: {

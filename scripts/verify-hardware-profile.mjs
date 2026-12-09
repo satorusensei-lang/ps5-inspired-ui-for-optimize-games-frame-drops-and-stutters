@@ -7,11 +7,14 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { analyzeCpuTopology, classifyCpuClass, classifyGpuClass } = require('../electron/hardware-profile.cjs');
-const { resolvePerformancePlan } = require('../electron/perf-profiles.cjs');
+const { analyzeCpuTopology, classifyCpuClass, classifyGpuClass, detectGameHints } = require('../electron/hardware-profile.cjs');
+const { resolvePerformancePlan, buildAudit } = require('../electron/perf-profiles.cjs');
 
 let passed = 0;
 function test(name, fn) {
@@ -229,6 +232,96 @@ test('Low RAM + HDD + XMP off produce guidance, not automatic hardware changes',
   assert.ok(plan.warnings.some((w) => /below its rated speed/i.test(w)));
   assert.ok(plan.warnings.some((w) => /only 8 GB free/i.test(w)));
   assert.ok(!plan.safe.some((i) => /ram|storage/i.test(i.id)));
+});
+
+test('Capability gates block unsupported power and GPU settings', () => {
+  const plan = resolvePerformancePlan(baseHardware({
+    platform: {
+      isLaptop: true, onBattery: false, isElevated: true, osBuild: 26100,
+      hagsState: 'default', hagsEnabled: false, vbsEnabled: false, hvciEnabled: false,
+      gameModeEnabled: true,
+      capabilities: {
+        supportsHags: false,
+        supportsCoreParking: false,
+        supportsPerfEpp: false,
+        supportsPerfBoost: false,
+        supportsSysCoolPol: false
+      }
+    }
+  }));
+  const activeIds = [...plan.safe, ...plan.optIn].map((i) => i.id);
+  const blockedIds = plan.blocked.map((i) => i.id);
+  assert.ok(!activeIds.includes('core-unpark'));
+  assert.ok(!activeIds.includes('perf-epp'));
+  assert.ok(!activeIds.includes('active-cooling'));
+  assert.ok(!activeIds.includes('hags'));
+  assert.ok(blockedIds.includes('core-unpark'));
+  assert.ok(blockedIds.includes('perf-epp'));
+  assert.ok(blockedIds.includes('active-cooling'));
+  assert.ok(blockedIds.includes('hags'));
+});
+
+test('Anti-cheat title blocks HIGH priority and affinity opt-ins', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'myraa-hw-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'EasyAntiCheat'));
+    fs.writeFileSync(path.join(dir, 'UnityPlayer.dll'), '');
+    const exe = path.join(dir, 'Game.exe');
+    fs.writeFileSync(exe, '');
+    const gameHints = detectGameHints(exe);
+    assert.equal(gameHints.engine, 'unity');
+    assert.ok(gameHints.antiCheat.includes('easy-anticheat'));
+
+    const plan = resolvePerformancePlan(baseHardware({
+      cpu: {
+        vendor: 'intel', model: 'i7-13620H', physicalCores: 10, logicalCores: 16,
+        class: 'intel-hybrid', topology: analyzeCpuTopology(intelHybridRaw, intelCpu)
+      }
+    }), { gameHints });
+    const optInIds = plan.optIn.map((i) => i.id);
+    const blockedIds = plan.blocked.map((i) => i.id);
+    assert.ok(!optInIds.includes('high-priority'));
+    assert.ok(!optInIds.includes('pcore-affinity'));
+    assert.ok(blockedIds.includes('high-priority'));
+    assert.ok(blockedIds.includes('pcore-affinity'));
+    assert.ok(plan.warnings.some((w) => /Anti-cheat detected/i.test(w)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Telemetry warnings surface in the plan and audit', () => {
+  const telemetry = {
+    available: true,
+    collectedAt: new Date().toISOString(),
+    cpu: { percentPerformance: 100 },
+    gpu: { nvidia: null, windows: { engines: [], maxUtilization: 0 } },
+    thermal: { zones: [], maxTempC: null, throttledZones: 0 },
+    memory: { availableMBytes: 512 },
+    disk: { percentDiskTime: 0, avgDiskQueueLength: 0 },
+    events: { whea: [], bugchecks: [] },
+    warnings: [{ id: 'memory.low', severity: 'warning', message: 'Less than 1 GB of physical memory is available.' }]
+  };
+  const plan = resolvePerformancePlan(baseHardware(), { telemetry });
+  assert.ok(plan.warnings.some((w) => /Less than 1 GB/i.test(w)));
+  assert.equal(plan.telemetry.available, true);
+  assert.equal(plan.telemetry.warningCount, 1);
+
+  const audit = buildAudit({
+    hardware: baseHardware({
+      memory: { totalMb: 8192, class: 'low', ratedSpeedMhz: 3200, configuredSpeedMhz: 2133, belowRatedSpeed: true },
+      storage: { class: 'hdd', fastestMedia: 'hdd', hasHdd: true, lowDiskSpace: true, systemFreeGb: 8 }
+    }),
+    telemetry,
+    gameHints: null
+  });
+  assert.equal(audit.mode, 'audit');
+  assert.equal(audit.readOnly, true);
+  assert.ok(audit.findings.some((f) => f.id === 'ram.speed'));
+  assert.ok(audit.findings.some((f) => f.id === 'storage.hdd'));
+  assert.ok(audit.findings.some((f) => f.id === 'memory.low'));
+  assert.ok(audit.counts.safe > 0);
+  assert.ok(audit.counts.blocked >= 0);
 });
 
 if (process.exitCode) {

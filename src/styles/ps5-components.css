@@ -7990,6 +7990,225 @@ body.ps5-gamepad-active .ps5-wifi-item:focus {
   to { transform: rotate(360deg); }
 }
 
+/* ==========================================================================
+   Update Notification Dialog (startup + Settings > System)
+   ========================================================================== */
+.ps5-update-box {
+  width: 640px;
+  max-width: 92vw;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.myraa-update-eyebrow {
+  font-family: var(--ps-font);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(125, 211, 252, 0.9);
+  margin-bottom: 6px;
+}
+
+.myraa-update-sub {
+  margin-top: 8px;
+}
+
+.myraa-update-meta {
+  margin-top: 8px;
+  font-family: var(--ps-font);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.myraa-update-notes {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow-y: auto;
+  max-height: 42vh;
+  min-height: 84px;
+  text-align: left;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.myraa-update-notes::-webkit-scrollbar {
+  width: 8px;
+}
+
+.myraa-update-notes::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+}
+
+.myraa-update-section-title {
+  font-family: var(--ps-font);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(125, 211, 252, 0.9);
+  margin: 14px 0 7px;
+}
+
+.myraa-update-section-title:first-child {
+  margin-top: 0;
+}
+
+.myraa-update-bullet {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 6px 0;
+}
+
+.myraa-update-bullet-dot {
+  flex: none;
+  color: #67e8f9;
+  line-height: 1.5;
+}
+
+.myraa-update-bullet-text {
+  flex: 1;
+  font-family: var(--ps-font);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.84);
+  overflow-wrap: anywhere;
+}
+
+.myraa-update-raw {
+  font-family: var(--ps-font);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.myraa-update-releases-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-family: var(--ps-font);
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.myraa-update-releases-label {
+  flex: none;
+  font-weight: 600;
+}
+
+.myraa-update-releases-link {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  margin: 0;
+  color: #7dd3fc;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.myraa-update-releases-link:hover,
+.myraa-update-releases-link:focus-visible {
+  color: #bae6fd;
+  outline: 2px solid rgba(125, 211, 252, 0.6);
+  outline-offset: 2px;
+}
+
+.myraa-update-progress {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  text-align: left;
+}
+
+.myraa-update-progress[hidden] {
+  display: none;
+}
+
+.myraa-update-progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--ps-font);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.myraa-update-progress-percent {
+  color: #7dd3fc;
+  font-variant-numeric: tabular-nums;
+}
+
+.myraa-update-progress-track {
+  margin-top: 10px;
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.myraa-update-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 55%, #7dd3fc 100%);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+  transition: width 140ms ease-out;
+}
+
+.myraa-update-progress-fill.is-complete {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 55%, #67e8f9 100%);
+  box-shadow: 0 0 16px rgba(52, 211, 153, 0.6);
+}
+
+.myraa-update-progress-fill.is-error {
+  background: linear-gradient(90deg, #ef4444 0%, #f87171 100%);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.5);
+}
+
+.myraa-update-progress-detail {
+  margin-top: 8px;
+  font-family: var(--ps-font);
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.66);
+  font-variant-numeric: tabular-nums;
+}
+
+.myraa-update-actions {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.myraa-update-actions .ps5-btn-primary,
+.myraa-update-actions .ps5-btn-secondary {
+  min-width: 120px;
+}
+
 /* Accessibility Live Overrides */
 body.ps5-accessibility-bold,
 body.ps5-accessibility-bold * {

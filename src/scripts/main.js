@@ -13,6 +13,7 @@ import { initBootScreen } from './components/boot-screen.js';
 import { initProfileManager } from './components/profile-manager.js';
 import { initSettingsManager } from './components/settings-manager.js';
 import { initArtworkModal } from './components/artwork-modal.js';
+import { initUpdateNotifier } from './components/update-notifier.js';
 import { initSteamDownloadService } from './services/steam-download-service.js';
 import { syncPCGames } from './components/carousel.js';
 import { syncMediaAppsFromHost } from './data/ps5-media-data.js';
@@ -39,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['Profile Manager', initProfileManager],
     ['Settings Manager', initSettingsManager],
     ['Artwork Modal', initArtworkModal],
+    ['Update Notifier', initUpdateNotifier],
     ['Desktop Controls', initDesktopControls]
   ];
 

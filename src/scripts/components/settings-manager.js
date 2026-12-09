@@ -22,6 +22,15 @@ import { openOverlay, closeActiveOverlay } from './overlays.js';
 import { getAccountName, setAccountName, getStartupPrefs, setStartupPrefs, setSetupCompleted } from './profile-manager.js';
 import { getPS5Games, setGameInstalled } from '../data/ps5-games-data.js';
 import { PS5_MEDIA_APPS, setMediaInstalled } from '../data/ps5-media-data.js';
+import {
+  MYRAA_RELEASES_URL,
+  formatUpdateDate,
+  formatUpdateVersion,
+  markUpdateSeen,
+  openUpdateUrl,
+  renderUpdateNotes,
+  startInAppUpdateDownload
+} from './update-notes.js';
 
 // Navigation State
 let currentView = 'main'; // 'main' or submenu key
@@ -34,6 +43,10 @@ let isScreenReaderActive = false;
 let liveWifiInfo = null;
 let liveBluetoothInfo = null;
 let liveStorageDrives = null;
+let hardwareAuditCache = null;
+let hardwareAuditLoading = false;
+let hardwareAuditAttempted = false;
+let myraaAppVersion = '';
 let lastWifiSig = '';
 let lastBtSig = '';
 
@@ -120,6 +133,7 @@ const DEFAULT_SETTINGS = {
   boostSuppressPopups: true,
   boostRestoreClosedApps: false,
   boostExcludedApps: [],
+  hardwareOptIns: [],
 
   // 5. Storage
   installedGames: [...INITIAL_INSTALLED_GAMES],
@@ -422,6 +436,16 @@ export function initSettingsManager() {
   loadSettings();
   applyAllSystemSettings();
 
+  if (window.electronAPI?.getSystemInfo) {
+    window.electronAPI.getSystemInfo().then(info => {
+      if (info?.appVersion) {
+        myraaAppVersion = String(info.appVersion);
+        const label = document.getElementById('system-software-version-label');
+        if (label) label.textContent = getSystemSoftwareVersionText();
+      }
+    }).catch(() => {});
+  }
+
   // Initial & real-time Windows Wi-Fi and Bluetooth synchronization
   refreshLiveWifiAndBluetooth({ renderIfChanged: true });
   setInterval(() => {
@@ -678,6 +702,13 @@ function renderSettingsView() {
     case 'system':
       viewTitle = 'System';
       contentHtml = renderSystemHtml();
+      break;
+    case 'performance-boost':
+      viewTitle = 'Performance Boost';
+      contentHtml = renderPerformanceBoostHtml();
+      if (!hardwareAuditCache && !hardwareAuditAttempted && window.electronAPI?.getHardwareAudit) {
+        loadHardwareAuditForSettings();
+      }
       break;
     case 'storage':
       viewTitle = 'Storage';
@@ -1235,7 +1266,7 @@ function renderSteamDiagnosticsHtml() {
       <div class="ps5-action-row" tabindex="0">
         <div class="ps5-action-text-col">
           <div class="ps5-action-label">Epic Games Store</div>
-          <div class="ps5-action-sub">${stores.epic?.statusLabel || 'Not Detected on Host'} • Manifest scan & Installations.jsonl</div>
+          <div class="ps5-action-sub">${stores.epic?.statusLabel || 'Not Detected on Host'} • eglv2 library cache + legacy manifests</div>
         </div>
         <button class="ps5-btn-standard" id="btn-sync-epic" style="padding: 6px 14px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">
           Sync Epic
@@ -1486,6 +1517,11 @@ function renderFamilyControlsHtml() {
 /* ==========================================================================
    4. SYSTEM SUBMENU (Software, HDMI, Date/Time, Language, Remote, Power, Resets)
    ========================================================================== */
+function getSystemSoftwareVersionText() {
+  const version = myraaAppVersion ? `Version ${myraaAppVersion}` : 'Windows Desktop build';
+  return `${version} • Check for updates and view release notes.`;
+}
+
 function renderSystemHtml() {
   return `
     <div class="ps5-row-action-list">
@@ -1502,7 +1538,15 @@ function renderSystemHtml() {
       <div class="ps5-action-row" id="btn-check-system-update" tabindex="0" role="button">
         <div class="ps5-action-text-col">
           <div class="ps5-action-label">System Software Update and Settings</div>
-          <div class="ps5-action-sub">Version 1.2.1 (PS5 Unified Edition - Windows Desktop) • Check for updates and preferences.</div>
+          <div class="ps5-action-sub" id="system-software-version-label">${getSystemSoftwareVersionText()}</div>
+        </div>
+        <span class="ps5-row-arrow">›</span>
+      </div>
+
+      <div class="ps5-action-row" id="btn-performance-boost" tabindex="0" role="button">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">Performance Boost &amp; Hardware Optimization</div>
+          <div class="ps5-action-sub">Hardware-aware boost plan, opt-in tweaks, and the safety audit for this PC.</div>
         </div>
         <span class="ps5-row-arrow">›</span>
       </div>
@@ -1681,6 +1725,258 @@ function renderSystemHtml() {
     </div>
   `;
 }
+
+/* ==========================================================================
+   Performance Boost (hardware plan + opt-in consent + safety audit)
+   ========================================================================== */
+function escapePerformanceText(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderPerformanceBoostHtml() {
+  const audit = hardwareAuditCache;
+  const auditUnavailable = !window.electronAPI?.getHardwareAudit;
+
+  if (!audit) {
+    const message = auditUnavailable
+      ? 'The hardware audit is only available in the desktop app.'
+      : (hardwareAuditLoading
+          ? 'Scanning CPU, GPU, memory, storage, display and power state…'
+          : (hardwareAuditAttempted
+              ? 'Hardware audit could not be read. Use Re-scan Hardware to try again.'
+              : 'Loading hardware audit…'));
+    return `
+      <div class="ps5-row-action-list">
+        <div class="ps5-section-divider-title">Performance Boost</div>
+        <div class="ps5-action-row">
+          <div class="ps5-action-text-col">
+            <div class="ps5-action-label">${escapePerformanceText(message)}</div>
+            <div class="ps5-action-sub">Read-only detection. Nothing is changed until a game launches.</div>
+          </div>
+        </div>
+        ${auditUnavailable ? '' : `
+          <div class="ps5-section-divider-title">Actions</div>
+          <div class="ps5-action-row" id="btn-refresh-hardware-audit" tabindex="0" role="button">
+            <div class="ps5-action-text-col">
+              <div class="ps5-action-label">Re-scan Hardware</div>
+              <div class="ps5-action-sub">Refresh CPU/GPU/memory/storage/display/power detection and the boost plan.</div>
+            </div>
+            <span class="ps5-row-arrow">›</span>
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  const plan = audit.plan || {};
+  const optIns = new Set(Array.isArray(settingsData.hardwareOptIns) ? settingsData.hardwareOptIns : []);
+  const safe = Array.isArray(plan.safe) ? plan.safe : [];
+  const optIn = Array.isArray(plan.optIn) ? plan.optIn : [];
+  const blocked = Array.isArray(plan.blocked) ? plan.blocked : [];
+  const findings = Array.isArray(audit.findings) ? audit.findings : [];
+  const guidance = Array.isArray(plan.guidance) ? plan.guidance : [];
+  const warnings = Array.isArray(plan.warnings) ? plan.warnings : [];
+
+  const safeRows = safe.length
+    ? safe.map(item => `
+        <div class="ps5-action-row">
+          <div class="ps5-action-text-col">
+            <div class="ps5-action-label">${escapePerformanceText(item.label)}</div>
+            <div class="ps5-action-sub">${escapePerformanceText(item.detail || '')}</div>
+          </div>
+          <div class="ps5-select-val">Auto</div>
+        </div>
+      `).join('')
+    : '<div class="ps5-action-row"><div class="ps5-action-text-col"><div class="ps5-action-label">No automatic actions available</div></div></div>';
+
+  const optInRows = optIn.length
+    ? optIn.map(item => {
+        const enabled = optIns.has(item.id);
+        const flags = [
+          item.requiresElevation ? 'Admin' : '',
+          item.requiresReboot ? 'Reboot' : '',
+          item.risk === 'high' ? 'High impact' : ''
+        ].filter(Boolean).join(' • ');
+        return `
+          <div class="ps5-action-row ps5-toggle-row" id="toggle-optin-${escapePerformanceText(item.id)}" tabindex="0" role="switch" aria-checked="${enabled}">
+            <div class="ps5-action-text-col">
+              <div class="ps5-action-label">${escapePerformanceText(item.label)}</div>
+              <div class="ps5-action-sub">${escapePerformanceText(item.detail || '')}${flags ? ` (${escapePerformanceText(flags)})` : ''}</div>
+            </div>
+            <div class="ps5-toggle-pill ${enabled ? 'active' : ''}">
+              <div class="ps5-toggle-thumb"></div>
+            </div>
+          </div>
+        `;
+      }).join('')
+    : '<div class="ps5-action-row"><div class="ps5-action-text-col"><div class="ps5-action-label">No opt-in actions for this hardware</div><div class="ps5-action-sub">Everything this PC supports is already in the automatic tier.</div></div></div>';
+
+  const blockedRows = blocked.length
+    ? blocked.map(item => `
+        <div class="ps5-action-row">
+          <div class="ps5-action-text-col">
+            <div class="ps5-action-label">${escapePerformanceText(item.label)}</div>
+            <div class="ps5-action-sub">${escapePerformanceText(item.reason || 'Not available on this hardware.')}</div>
+          </div>
+        </div>
+      `).join('')
+    : '';
+
+  const findingRows = findings.length
+    ? findings.map(item => `
+        <div class="ps5-action-row">
+          <div class="ps5-action-text-col">
+            <div class="ps5-action-label">${escapePerformanceText(item.title || item.id || 'Finding')}</div>
+            <div class="ps5-action-sub">${escapePerformanceText(item.message || '')}</div>
+          </div>
+          <div class="ps5-select-val">${escapePerformanceText(String(item.severity || 'info').toUpperCase())}</div>
+        </div>
+      `).join('')
+    : '';
+
+  const guidanceRows = guidance.length
+    ? guidance.map(item => `
+        <div class="ps5-action-row">
+          <div class="ps5-action-text-col">
+            <div class="ps5-action-label">${escapePerformanceText(item.topic || 'Guidance')}</div>
+            <div class="ps5-action-sub">${escapePerformanceText(item.text || '')}</div>
+          </div>
+        </div>
+      `).join('')
+    : '';
+
+  const warningRows = warnings.length
+    ? warnings.map(item => `
+        <div class="ps5-action-row">
+          <div class="ps5-action-text-col">
+            <div class="ps5-action-sub">${escapePerformanceText(typeof item === 'string' ? item : (item.message || item.text || ''))}</div>
+          </div>
+        </div>
+      `).join('')
+    : '';
+
+  const counts = audit.counts || {};
+  return `
+    <div class="ps5-row-action-list">
+      <div class="ps5-section-divider-title">Hardware Profile</div>
+      <div class="ps5-action-row">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">${escapePerformanceText(audit.summary || 'Hardware detected')}</div>
+          <div class="ps5-action-sub">Applied automatically at game launch while the boost is active and restored on exit.</div>
+        </div>
+        <div class="ps5-select-val">${Number(counts.safe || 0)} auto • ${Number(counts.optIn || 0)} opt-in</div>
+      </div>
+
+      <div class="ps5-section-divider-title">Automatic (Safe &amp; Reversible)</div>
+      ${safeRows}
+
+      <div class="ps5-section-divider-title">Opt-In (Explicit Consent)</div>
+      ${optInRows}
+
+      ${blocked.length ? `<div class="ps5-section-divider-title">Blocked On This Hardware</div>${blockedRows}` : ''}
+
+      ${findings.length ? `<div class="ps5-section-divider-title">Audit Findings</div>${findingRows}` : ''}
+
+      ${warningRows ? `<div class="ps5-section-divider-title">Warnings</div>${warningRows}` : ''}
+
+      ${guidanceRows ? `<div class="ps5-section-divider-title">Manual Recommendations</div>${guidanceRows}` : ''}
+
+      <div class="ps5-section-divider-title">Actions</div>
+      <div class="ps5-action-row" id="btn-refresh-hardware-audit" tabindex="0" role="button">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">Re-scan Hardware</div>
+          <div class="ps5-action-sub">Refresh CPU/GPU/memory/storage/display/power detection and the boost plan.</div>
+        </div>
+        <span class="ps5-row-arrow">›</span>
+      </div>
+      <div class="ps5-action-row" id="btn-reset-hardware-optins" tabindex="0" role="button">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">Reset Opt-Ins</div>
+          <div class="ps5-action-sub">Turn off every opt-in tweak and return to the automatic safe plan.</div>
+        </div>
+        <span class="ps5-row-arrow">›</span>
+      </div>
+    </div>
+  `;
+}
+
+async function loadHardwareAuditForSettings(force = false) {
+  if (!window.electronAPI?.getHardwareAudit) return;
+  if (hardwareAuditLoading) return;
+  hardwareAuditLoading = true;
+  hardwareAuditAttempted = true;
+  try {
+    const res = await window.electronAPI.getHardwareAudit({ refresh: Boolean(force) });
+    if (res?.success && res.audit) {
+      hardwareAuditCache = res.audit;
+    }
+  } catch (e) {
+    console.warn('[PS5 Settings] Hardware audit failed:', e?.message || e);
+  } finally {
+    hardwareAuditLoading = false;
+    if (currentView === 'performance-boost') renderSettingsView();
+  }
+}
+
+async function saveHardwareOptIns(nextIds) {
+  const clean = [...new Set((Array.isArray(nextIds) ? nextIds : []).filter(Boolean))];
+  settingsData.hardwareOptIns = clean;
+  saveSettings();
+  if (window.electronAPI?.setHardwareOptIns) {
+    try {
+      await window.electronAPI.setHardwareOptIns(clean);
+    } catch (e) {
+      console.warn('[PS5 Settings] Failed to save hardware opt-ins:', e?.message || e);
+    }
+  }
+}
+
+function wirePerformanceBoostInteractions(container) {
+  if (!container) return;
+
+  (container.querySelectorAll('[id^="toggle-optin-"]') || []).forEach((el) => {
+    const flip = async (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      const id = el.id.replace('toggle-optin-', '');
+      if (!id) return;
+      const current = new Set(Array.isArray(settingsData.hardwareOptIns) ? settingsData.hardwareOptIns : []);
+      if (current.has(id)) current.delete(id);
+      else current.add(id);
+      try { ps5Audio.playNavTick(); } catch (err) {}
+
+      const enabled = current.has(id);
+      el.setAttribute('aria-checked', String(enabled));
+      el.querySelector('.ps5-toggle-pill')?.classList.toggle('active', enabled);
+      await saveHardwareOptIns([...current]);
+    };
+    el.addEventListener('click', flip);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') flip(e);
+    });
+  });
+
+  container.querySelector('#btn-refresh-hardware-audit')?.addEventListener('click', () => {
+    hardwareAuditCache = null;
+    try { ps5Audio.playNavTick(); } catch (err) {}
+    renderSettingsView();
+    loadHardwareAuditForSettings(true);
+  });
+
+  container.querySelector('#btn-reset-hardware-optins')?.addEventListener('click', async () => {
+    try { ps5Audio.playNavTick(); } catch (err) {}
+    await saveHardwareOptIns([]);
+    renderSettingsView();
+  });
+}
+
 
 /* ==========================================================================
    Live Installed Games Sync
@@ -3106,7 +3402,15 @@ function wireSubmenuInteractions(viewKey, container) {
   }
 
   // 6. System
+  if (viewKey === 'performance-boost') {
+    wirePerformanceBoostInteractions(container);
+  }
+
   if (viewKey === 'system') {
+    container.querySelector('#btn-performance-boost')?.addEventListener('click', () => {
+      navigateToSettingsView('performance-boost');
+    });
+
     container.querySelector('#btn-edit-console-name')?.addEventListener('click', () => {
       showConsoleNameRenameModal();
     });
@@ -4210,37 +4514,158 @@ function showConsoleNameRenameModal() {
 }
 
 // 9. System Software Update Check Modal
-function showSystemUpdateCheckModal() {
+async function showSystemUpdateCheckModal() {
   try { ps5Audio.playSelectChime(); } catch (e) {}
 
   const modal = document.createElement('div');
   modal.className = 'ps5-modal-overlay active ps5-dialog-overlay';
   modal.innerHTML = `
-    <div class="ps5-dialog-box ps5-fade-in" style="width: 520px; text-align: center; padding: 36px 28px;">
+    <div class="ps5-dialog-box ps5-fade-in ps5-update-box" style="text-align: center; padding: 36px 28px;">
       <div class="ps5-connecting-spinner" id="update-spinner"></div>
       <div class="ps5-dialog-title" id="update-title" style="margin-top: 18px;">Checking for Updates...</div>
-      <div class="ps5-dialog-sub" id="update-sub">Connecting to PlayStation Network servers.</div>
+      <div class="ps5-dialog-sub" id="update-sub">Contacting GitHub Releases.</div>
     </div>
   `;
-
   document.body.appendChild(modal);
 
-  setTimeout(() => {
-    const spinner = modal.querySelector('#update-spinner');
-    const title = modal.querySelector('#update-title');
-    const sub = modal.querySelector('#update-sub');
-    if (spinner) spinner.style.display = 'none';
-    if (title) title.textContent = 'The latest version of the system software is already installed.';
-    if (sub) sub.innerHTML = 'Current Version: <strong>24.01-08.60.00.00-00.00.00.0.1 (Official Release)</strong>';
+  let info = null;
+  if (window.electronAPI?.checkForUpdates) {
+    try {
+      info = await window.electronAPI.checkForUpdates({ force: true });
+    } catch (e) {
+      info = { success: false, error: e?.message || 'Update check failed.' };
+    }
+  } else {
+    info = {
+      success: false,
+      unavailable: true,
+      error: 'Update checks are only available in the MYRAA desktop app.'
+    };
+  }
 
-    const actions = document.createElement('div');
-    actions.className = 'ps5-dialog-actions';
-    actions.style.marginTop = '24px';
-    actions.innerHTML = `<button class="ps5-btn-primary" id="btn-close-update-check">OK</button>`;
-    modal.querySelector('.ps5-dialog-box')?.appendChild(actions);
+  const box = modal.querySelector('.ps5-dialog-box');
+  if (!box) return;
+  box.textContent = '';
 
-    modal.querySelector('#btn-close-update-check')?.addEventListener('click', () => modal.remove());
-  }, 1400);
+  const make = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+
+  const title = make('div', 'ps5-dialog-title');
+  const subtitle = make('div', 'ps5-dialog-sub myraa-update-sub');
+  const actions = make('div', 'ps5-dialog-actions myraa-update-actions');
+  const closeBtn = make('button', 'ps5-btn-secondary', 'Close');
+  closeBtn.type = 'button';
+  closeBtn.id = 'btn-close-update-check';
+  closeBtn.addEventListener('click', () => modal.remove());
+
+  box.appendChild(title);
+  box.appendChild(subtitle);
+
+  if (info?.success && info.updateAvailable) {
+    const latest = formatUpdateVersion(info.latestVersion);
+    const current = formatUpdateVersion(info.currentVersion);
+    title.textContent = 'Update Available';
+    subtitle.textContent = latest
+      ? `${latest} is available. You are currently on ${current || 'an older version'}.`
+      : 'A newer version of MYRAA is available.';
+
+    const metaParts = [];
+    if (info.releaseName) metaParts.push(info.releaseName);
+    const published = formatUpdateDate(info.publishedAt);
+    if (published) metaParts.push(`Released ${published}`);
+    if (metaParts.length) {
+      box.appendChild(make('div', 'myraa-update-meta', metaParts.join(' • ')));
+    }
+
+    const notes = make('div', 'myraa-update-notes');
+    renderUpdateNotes(notes, info, { compact: false });
+    box.appendChild(notes);
+
+    const progressHost = make('div', 'myraa-update-progress');
+    progressHost.hidden = true;
+    box.appendChild(progressHost);
+
+    let cleanupDownload = null;
+    const dismissModal = () => {
+      cleanupDownload?.();
+      cleanupDownload = null;
+      modal.remove();
+    };
+
+    const renderInitialActions = () => {
+      actions.textContent = '';
+
+      const settingsCloseBtn = make('button', 'ps5-btn-secondary', 'Close');
+      settingsCloseBtn.type = 'button';
+      settingsCloseBtn.id = 'btn-close-update-check';
+      settingsCloseBtn.addEventListener('click', dismissModal);
+      actions.appendChild(settingsCloseBtn);
+
+      if (info.downloadUrl) {
+        const downloadBtn = make('button', 'ps5-btn-primary', 'Download Update');
+        downloadBtn.type = 'button';
+        downloadBtn.addEventListener('click', () => {
+          cleanupDownload = startInAppUpdateDownload({
+            info,
+            progressHost,
+            actionsEl: actions,
+            secondaryCloseLabel: 'Close',
+            onClose: dismissModal,
+            onRestoreInitialActions: renderInitialActions
+          });
+        });
+        actions.appendChild(downloadBtn);
+      }
+
+      const openBtn = make('button', info.downloadUrl ? 'ps5-btn-secondary' : 'ps5-btn-primary', 'View Release');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', () => {
+        markUpdateSeen(info);
+        openUpdateUrl(info.releaseUrl || info.releasesUrl || MYRAA_RELEASES_URL);
+        dismissModal();
+      });
+      actions.appendChild(openBtn);
+    };
+
+    renderInitialActions();
+    box.appendChild(actions);
+    return;
+  }
+
+  if (info?.success) {
+    title.textContent = 'MYRAA is up to date.';
+    subtitle.textContent = `Current version: ${formatUpdateVersion(info.currentVersion) || 'unknown'}. Latest release: ${formatUpdateVersion(info.latestVersion) || 'unknown'}.`;
+
+    const releasesBtn = make('button', 'ps5-btn-secondary', 'Release History');
+    releasesBtn.type = 'button';
+    releasesBtn.addEventListener('click', () => {
+      openUpdateUrl(info.releasesUrl || MYRAA_RELEASES_URL);
+      modal.remove();
+    });
+    actions.appendChild(releasesBtn);
+    actions.appendChild(closeBtn);
+    box.appendChild(actions);
+    return;
+  }
+
+  title.textContent = info?.unavailable ? 'Desktop App Required' : 'Could Not Check for Updates';
+  subtitle.textContent = info?.error || 'Check your internet connection and try again.';
+
+  if (!info?.unavailable) {
+    const releasesBtn = make('button', 'ps5-btn-secondary', 'Open Releases');
+    releasesBtn.type = 'button';
+    releasesBtn.addEventListener('click', () => {
+      openUpdateUrl(info?.releasesUrl || MYRAA_RELEASES_URL);
+      modal.remove();
+    });
+    actions.appendChild(releasesBtn);
+  }
+  actions.appendChild(closeBtn);
+  box.appendChild(actions);
 }
 
 // 10. Backup and Restore Dialog

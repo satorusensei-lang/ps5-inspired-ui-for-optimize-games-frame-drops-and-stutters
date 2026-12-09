@@ -56,6 +56,15 @@ const KERNEL_SCHEDULING_TWEAKS = [
 // 100 lets every P-core / CCD boost to its highest allowed clock under load.
 const PERFBOOSTPOL_GUID = '45bcc044-d885-43e2-8605-ee0ec6e96b59';
 
+// Energy Performance Preference (0 = maximum performance, 100 = max efficiency)
+// and the laptop/desktop system cooling policy (0 = passive, 1 = active). Both
+// are only written when the resolved hardware plan says the active power plan
+// exposes them, and both are journaled/restored with the rest of the boost.
+const PERFEPP_GUID = '36687f9e-e3a5-4dbf-b1dc-15eb381c6863';
+const SYSCOOLPOL_GUID = '94d3a615-a899-4ac5-ae2b-e4d8f634367f';
+const HAGS_REG_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers';
+const HIGH_PRIORITY_VALUE = os.constants?.priority?.PRIORITY_HIGH ?? -14;
+
 // Nagle-style packet coalescing adds avoidable online-game latency. Applied per
 // active IPv4 adapter (HKLM, journaled, best-effort when elevated).
 const TCPIP_INTERFACES_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces';
@@ -222,6 +231,11 @@ function createGameBoostManager(getUserDataDir) {
     perfBoostModeSet: false,
     previousPerfBoostPolicy: null,
     perfBoostPolicySet: false,
+    previousPerfEpp: null,
+    perfEppSet: false,
+    previousSysCoolPol: null,
+    sysCoolPolSet: false,
+    gpuPreferenceTweaks: [],
     gameDvrTweaks: [],
     gameModeExtraTweaks: [],
     mmcssTweaks: [],
@@ -233,19 +247,30 @@ function createGameBoostManager(getUserDataDir) {
     closedApps: [],
     freedMb: 0,
     prioritizedPids: [],
+    highPriorityPids: [],
     ioPrioritizedPids: [],
+    affinityPids: [],
+    affinityOptIn: '',
+    affinityMask: '',
+    highPriorityOptIn: false,
+    timerResolutionPid: 0,
+    nvidiaPowerLimitApplied: false,
+    previousNvidiaPowerLimit: null,
     throttledHelperPids: [],
     gpuConfiguredExes: [],
-    hardwareProfile: null
+    hardwareProfile: null,
+    hardwarePlan: null
   };
 
   let inFlightEnablePromise = null;
   let cachedHardwareProfile = null;
   let cachedPowerSchemes = null;
   let powerSchemesCachedAt = 0;
+  let timerResolutionProc = null;
   const knownGpuConfiguredExes = new Set();
   const gamePriorityExtraPids = new Set();
   const pendingFsoEntries = [];
+  const pendingGpuPreferenceEntries = [];
   let mmcssWriteDenied = false;
   let systemTweaksWriteDenied = false;
   let networkTweaksWriteDenied = false;
@@ -517,6 +542,181 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     }
   }
 
+  // Energy Performance Preference: 0 = maximum performance. Only called when the
+  // resolved plan confirms the active power plan exposes PERFEPP.
+  async function applyPerfEpp(planGuid) {
+    const prev = await getCoreParkingAcIndex(planGuid, PERFEPP_GUID);
+    if (prev === null || prev === 0) return null;
+    return (await setCoreParkingAcIndex(planGuid, 0, PERFEPP_GUID)) ? prev : null;
+  }
+
+  // System cooling policy: 1 = active (fan ramps before clocks drop). Laptop-only.
+  async function applySysCoolPol(planGuid) {
+    const prev = await getCoreParkingAcIndex(planGuid, SYSCOOLPOL_GUID);
+    if (prev === null || prev === 1) return null;
+    return (await setCoreParkingAcIndex(planGuid, 1, SYSCOOLPOL_GUID)) ? prev : null;
+  }
+
+  /**
+   * Persistent HAGS toggle (user opt-in). Unlike the per-session tweaks this is
+   * not reverted on game exit: HwSchMode only takes effect after a reboot.
+   */
+  async function setHagsEnabled(enabled) {
+    if (process.platform !== 'win32') return { success: false, error: 'Windows only', requiresReboot: false };
+    const previous = await queryRegDword(HAGS_REG_KEY, 'HwSchMode');
+    const applied = enabled ? 2 : 1;
+    const ok = await setRegDword(HAGS_REG_KEY, 'HwSchMode', applied);
+    return {
+      success: ok,
+      previous,
+      applied,
+      requiresReboot: ok,
+      requiresElevation: !ok
+    };
+  }
+
+  /**
+   * Raises the system timer resolution (timeBeginPeriod(1)) from a small helper
+   * process for the duration of the boost. Windows timer resolution is global,
+   * so the helper does not need to inject into the game process.
+   */
+  async function startTimerResolutionHelper() {
+    if (process.platform !== 'win32' || timerResolutionProc) {
+      return timerResolutionProc?.pid || 0;
+    }
+    const script = `
+      $ErrorActionPreference = 'SilentlyContinue'
+      $src = @'
+using System;
+using System.Runtime.InteropServices;
+public static class MyraaTimerResolution {
+  [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint period);
+  [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint period);
+}
+'@
+      Add-Type -TypeDefinition $src -ErrorAction SilentlyContinue | Out-Null
+      if (-not ('MyraaTimerResolution' -as [type])) { return }
+      [MyraaTimerResolution]::timeBeginPeriod(1) | Out-Null
+      try { while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 } } finally { [MyraaTimerResolution]::timeEndPeriod(1) | Out-Null }
+    `;
+    try {
+      const proc = child_process.spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'],
+        { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }
+      );
+      proc.on('exit', () => { if (timerResolutionProc === proc) timerResolutionProc = null; });
+      proc.on('error', () => { if (timerResolutionProc === proc) timerResolutionProc = null; });
+      try { proc.stdin.end(script); } catch (e) {}
+      timerResolutionProc = proc;
+      return proc.pid || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function stopTimerResolutionHelper(pid = 0) {
+    if (timerResolutionProc) {
+      try { timerResolutionProc.kill(); } catch (e) {}
+      timerResolutionProc = null;
+    }
+    const target = Number(pid);
+    if (Number.isFinite(target) && target > 0) {
+      try {
+        child_process.execFile('taskkill.exe', ['/PID', String(target), '/T', '/F'], { windowsHide: true }, () => {});
+      } catch (e) {}
+    }
+  }
+
+  /**
+   * Applies a logical-CPU affinity mask to running game PIDs and returns the
+   * previous masks so they can be restored when the boost ends.
+   */
+  async function applyGameProcessAffinity(pids = [], maskHex = '') {
+    const cleanMask = String(maskHex || '').replace(/^0x/i, '').replace(/[^0-9a-f]/gi, '');
+    if (process.platform !== 'win32' || !cleanMask || !/^[0-9a-f]+$/i.test(cleanMask)) return [];
+    const targets = [...new Set(
+      (Array.isArray(pids) ? pids : [])
+        .map(p => Number(p))
+        .filter(p => Number.isFinite(p) && p > 0)
+    )];
+    if (targets.length === 0) return [];
+    const script = `
+      $ErrorActionPreference = 'SilentlyContinue'
+      $mask = [int64]0x${cleanMask}
+      $done = @()
+      foreach ($targetPid in @(${targets.join(',')})) {
+        try {
+          $proc = Get-Process -Id ([int]$targetPid) -ErrorAction Stop
+          $prev = [int64]$proc.ProcessorAffinity
+          if ($prev -ne $mask) {
+            $proc.ProcessorAffinity = [IntPtr]$mask
+            $done += [PSCustomObject]@{ pid = [int]$targetPid; prev = ('{0:X}' -f $prev) }
+          }
+        } catch {}
+      }
+      if ($done.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($done) -Compress }
+    `;
+    try {
+      const res = await runPowershellJson(script);
+      const rows = Array.isArray(res) ? res : (res ? [res] : []);
+      return rows
+        .map(row => ({ pid: Number(row.pid), prevMask: String(row.prev || '') }))
+        .filter(row => Number.isFinite(row.pid) && row.pid > 0);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  async function restoreProcessAffinity(entries = []) {
+    if (process.platform !== 'win32' || !Array.isArray(entries) || entries.length === 0) return;
+    for (const entry of entries) {
+      if (!entry || !entry.pid || !entry.prevMask) continue;
+      await applyGameProcessAffinity([entry.pid], entry.prevMask).catch(() => {});
+    }
+  }
+
+  /**
+   * Opt-in desktop NVIDIA power-limit raise. The resolved plan blocks this on
+   * laptops and on battery, so it only runs on desktop NVIDIA cards on AC.
+   */
+  async function applyNvidiaPowerLimit() {
+    if (process.platform !== 'win32') return null;
+    try {
+      const { stdout } = await execFileAsync(
+        'nvidia-smi.exe',
+        ['--query-gpu=power.limit,power.default_limit', '--format=csv,noheader,nounits'],
+        { windowsHide: true, timeout: 6000 }
+      );
+      const first = String(stdout || '').split(/\r?\n/).map(l => l.trim()).find(Boolean);
+      if (!first) return null;
+      const [current, target] = first.split(',').map(v => Number(v.trim()));
+      if (!Number.isFinite(current) || !Number.isFinite(target)) return null;
+      if (target <= current + 0.5) return { applied: false, previous: current };
+      await execFileAsync('nvidia-smi.exe', ['-pl', String(Math.round(target))], {
+        windowsHide: true,
+        timeout: 10000
+      });
+      return { applied: true, previous: current, appliedLimit: target };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function restoreNvidiaPowerLimit(previousLimit) {
+    const watts = Number(previousLimit);
+    if (process.platform !== 'win32' || !Number.isFinite(watts) || watts <= 0) return false;
+    try {
+      await execFileAsync('nvidia-smi.exe', ['-pl', String(Math.round(watts))], {
+        windowsHide: true,
+        timeout: 10000
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function switchPowerOverlayScheme(targetGuid) {
     if (process.platform !== 'win32' || !targetGuid || !/^[0-9a-f-]{36}$/i.test(targetGuid)) {
       return { switched: false, previousGuid: '' };
@@ -765,6 +965,20 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
       }
     }
 
+    if (state.perfEppSet && state.previousPerfEpp !== null && Number.isFinite(state.previousPerfEpp)) {
+      const targetPlan = appliedGuid || prevGuid;
+      if (targetPlan) {
+        await setCoreParkingAcIndex(targetPlan, state.previousPerfEpp, PERFEPP_GUID).catch(() => {});
+      }
+    }
+
+    if (state.sysCoolPolSet && state.previousSysCoolPol !== null && Number.isFinite(state.previousSysCoolPol)) {
+      const targetPlan = appliedGuid || prevGuid;
+      if (targetPlan) {
+        await setCoreParkingAcIndex(targetPlan, state.previousSysCoolPol, SYSCOOLPOL_GUID).catch(() => {});
+      }
+    }
+
     if (prevGuid && prevGuid !== appliedGuid) {
       restoredPower = await setPowerSchemeGuid(prevGuid);
     }
@@ -783,9 +997,19 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     await restoreRegistryTweaks(state.kernelSchedulingTweaks);
     await restoreRegistryTweaks(state.networkLatencyTweaks);
     await restoreRegistryTweaks(state.fsoExes);
+    await restoreRegistryTweaks(state.gpuPreferenceTweaks);
+
+    stopTimerResolutionHelper(state.timerResolutionPid);
+    await restoreProcessAffinity(state.affinityPids);
+    if (state.nvidiaPowerLimitApplied) {
+      await restoreNvidiaPowerLimit(state.previousNvidiaPowerLimit).catch(() => {});
+    }
 
     const normalVal = os.constants?.priority?.PRIORITY_NORMAL ?? 0;
     for (const p of state.prioritizedPids || []) {
+      try { os.setPriority(p, normalVal); } catch (e) {}
+    }
+    for (const p of state.highPriorityPids || []) {
       try { os.setPriority(p, normalVal); } catch (e) {}
     }
 
@@ -902,7 +1126,7 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
    * Registers game executables under Windows DirectX High Performance GPU preference (GpuPreference=2;),
    * assigning discrete NVIDIA / AMD Radeon / Intel Arc GPU over integrated graphics.
    */
-  async function applyHighPerfGpuPreferences(exePaths = []) {
+  async function applyHighPerfGpuPreferences(exePaths = [], options = {}) {
     if (process.platform !== 'win32' || !Array.isArray(exePaths) || exePaths.length === 0) return [];
     const validPaths = [...new Set(
       exePaths
@@ -914,6 +1138,7 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
 
     const regPath = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences';
     const configured = [];
+    const journaled = [];
     for (const fullExe of validPaths) {
       try {
         const existing = await queryRegString(regPath, fullExe);
@@ -921,13 +1146,21 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
           .split(';')
           .map(t => t.trim())
           .filter(Boolean);
-        if (tokens.some(t => /^GpuPreference=2$/i.test(t))) {
+        const hasPreferredGpu = tokens.some(t => /^GpuPreference=2$/i.test(t));
+        const hasSwapEffect = tokens.some(t => /^SwapEffectUpgradeEnable=1$/i.test(t));
+        const needGpuPreference = !hasPreferredGpu;
+        const needSwapEffect = options.includeSwapEffect === true && !hasSwapEffect;
+        if (!needGpuPreference && !needSwapEffect) {
           knownGpuConfiguredExes.add(fullExe);
           continue;
         }
-        // Keep unrelated per-exe DirectX tokens (e.g. SwapEffectUpgradeEnable)
-        // and only replace the GPU preference itself.
-        const preserved = tokens.filter(t => !/^GpuPreference=/i.test(t));
+        // Keep unrelated per-exe DirectX tokens and only replace the ones we own.
+        const preserved = tokens.filter(t => {
+          if (/^GpuPreference=/i.test(t)) return false;
+          if (needSwapEffect && /^SwapEffectUpgradeEnable=/i.test(t)) return false;
+          return true;
+        });
+        if (options.includeSwapEffect === true) preserved.push('SwapEffectUpgradeEnable=1');
         const nextValue = ['GpuPreference=2', ...preserved].join(';') + ';';
         await execFileAsync(
           'reg.exe',
@@ -936,7 +1169,25 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
         );
         knownGpuConfiguredExes.add(fullExe);
         configured.push(fullExe);
+        journaled.push({
+          key: regPath,
+          name: fullExe,
+          type: 'string',
+          value: nextValue,
+          prev: existing.found ? existing.value : null
+        });
       } catch (e) {}
+    }
+    if (journaled.length > 0) {
+      for (const entry of journaled) {
+        if (!pendingGpuPreferenceEntries.some(p => String(p.name).toLowerCase() === String(entry.name).toLowerCase())) {
+          pendingGpuPreferenceEntries.push(entry);
+        }
+      }
+      if (options.journal !== false && activeBoostState.active) {
+        activeBoostState.gpuPreferenceTweaks = [...(activeBoostState.gpuPreferenceTweaks || []), ...journaled];
+        writeJournal(activeBoostState);
+      }
     }
     return configured;
   }
@@ -1249,10 +1500,25 @@ public static class MyraaProcBoost {
 
     const dryRun = Boolean(options.dryRun);
     const shouldCloseApps = options.boostAutoCloseApps !== false;
-    const shouldBoostPower = options.boostHighPerformancePower !== false;
+    const hardwareProfile = options.hardwareProfile || null;
+    const plan = options.hardwarePlan || null;
+    const planSafeIds = new Set((plan?.safe || []).map(a => a && a.id).filter(Boolean));
+    const planOptInIds = new Set((plan?.optIn || []).map(a => a && a.id).filter(Boolean));
+    const planBlockedIds = new Set((plan?.blocked || []).map(a => a && a.id).filter(Boolean));
+    // Without a resolved plan we keep the legacy behaviour; with one, an action
+    // must be explicitly allowed (safe or opt-in) before it is attempted.
+    const planAllows = (id) => !plan || planSafeIds.has(id) || planOptInIds.has(id);
+    const userOptIns = new Set(Array.isArray(options.hardwareOptIns) ? options.hardwareOptIns : []);
+    const optInEnabled = (id) => userOptIns.has(id) && planOptInIds.has(id) && !planBlockedIds.has(id);
+    const onBattery = Boolean(hardwareProfile?.platform?.onBattery);
+    const antiCheat = Array.isArray(plan?.game?.antiCheat)
+      ? plan.game.antiCheat
+      : (Array.isArray(options.gameHints?.antiCheat) ? options.gameHints.antiCheat : []);
+    const shouldBoostPower = options.boostHighPerformancePower !== false && !onBattery && planAllows('power-plan');
     const antiStutterEnabled = options.boostAntiStutter !== false;
-    const shouldThrottleHelpers = antiStutterEnabled && options.boostThrottleHelpers !== false;
-    const shouldForceGpu = options.boostForceHighPerfGpu !== false;
+    const shouldThrottleHelpers = antiStutterEnabled && options.boostThrottleHelpers !== false && planAllows('helper-throttle');
+    const shouldForceGpu = options.boostForceHighPerfGpu !== false && planAllows('gpu-preference');
+    const shouldTrimRam = options.boostTrimRam !== false && planAllows('standby-trim');
     const shouldSuppressPopups = antiStutterEnabled && options.boostSuppressPopups !== false;
     const gameTitle = options.gameInfo?.title || options.title || 'Active Game';
     const { candidateExePaths } = collectActiveGameInfo(options);
@@ -1264,6 +1530,13 @@ public static class MyraaProcBoost {
       dryRun,
       gameTitle,
       hardwareProfile: hwProfile,
+      hardwarePlan: plan ? {
+        onBattery,
+        antiCheat,
+        safe: [...planSafeIds],
+        optInsApplied: [...userOptIns].filter(optInEnabled),
+        blocked: [...planBlockedIds]
+      } : null,
       closedApps: [],
       freedMb: 0,
       powerSwitched: false,
@@ -1287,6 +1560,18 @@ public static class MyraaProcBoost {
       perfBoostModeSet: false,
       previousPerfBoostPolicy: null,
       perfBoostPolicySet: false,
+      previousPerfEpp: null,
+      perfEppSet: false,
+      previousSysCoolPol: null,
+      sysCoolPolSet: false,
+      gpuPreferenceTweaks: [],
+      highPriorityOptIn: false,
+      affinityOptIn: '',
+      affinityMask: '',
+      affinityPids: [],
+      timerResolutionPid: 0,
+      nvidiaPowerLimitApplied: false,
+      previousNvidiaPowerLimit: null,
       gameDvrTweaks: [],
       gameModeExtraTweaks: [],
       mmcssTweaks: [],
@@ -1337,53 +1622,90 @@ public static class MyraaProcBoost {
         }
 
         if (antiStutterEnabled && !dryRun && result.appliedPowerSchemeGuid) {
-          const prevAc = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, CPMINCORES_GUID);
-          if (prevAc !== null && prevAc < 100) {
-            const unparked = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 100, CPMINCORES_GUID);
-            if (unparked) {
-              result.previousCoreParkingAc = prevAc;
-              result.coreParkingDisabled = true;
+          if (planAllows('core-unpark')) {
+            const prevAc = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, CPMINCORES_GUID);
+            if (prevAc !== null && prevAc < 100) {
+              const unparked = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 100, CPMINCORES_GUID);
+              if (unparked) {
+                result.previousCoreParkingAc = prevAc;
+                result.coreParkingDisabled = true;
+              }
             }
-          }
-          // Also unpark Class 1 / heterogeneous cores on Intel Hybrid (P+E) and AMD Ryzen systems when exposed by plan
-          if (hwProfile?.isIntelHybrid || hwProfile?.isRyzen) {
-            const prevAc1 = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, CPMINCORES1_GUID);
-            if (prevAc1 !== null && prevAc1 < 100) {
-              const unparked1 = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 100, CPMINCORES1_GUID);
-              if (unparked1) {
-                result.previousCoreParking1Ac = prevAc1;
-                result.coreParking1Disabled = true;
+            // Also unpark Class 1 / heterogeneous cores on Intel Hybrid (P+E) and AMD Ryzen systems when exposed by plan
+            if (hwProfile?.isIntelHybrid || hwProfile?.isRyzen) {
+              const prevAc1 = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, CPMINCORES1_GUID);
+              if (prevAc1 !== null && prevAc1 < 100) {
+                const unparked1 = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 100, CPMINCORES1_GUID);
+                if (unparked1) {
+                  result.previousCoreParking1Ac = prevAc1;
+                  result.coreParking1Disabled = true;
+                }
               }
             }
           }
 
-          // Processor performance boost mode → Aggressive when the plan exposes it
-          // (1 = Enabled is the Windows default; 2 = Aggressive boosts clocks harder under load).
-          const prevBoostMode = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, PERFBOOSTMODE_GUID);
-          if (prevBoostMode !== null && prevBoostMode < 2) {
-            const boostModeSet = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 2, PERFBOOSTMODE_GUID);
-            if (boostModeSet) {
-              result.previousPerfBoostMode = prevBoostMode;
-              result.perfBoostModeSet = true;
+          // Processor performance boost mode → Aggressive when the resolved plan
+          // confirms the active power plan exposes it (1 = Windows default).
+          if (planAllows('perf-boost')) {
+            const prevBoostMode = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, PERFBOOSTMODE_GUID);
+            if (prevBoostMode !== null && prevBoostMode < 2) {
+              const boostModeSet = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 2, PERFBOOSTMODE_GUID);
+              if (boostModeSet) {
+                result.previousPerfBoostMode = prevBoostMode;
+                result.perfBoostModeSet = true;
+              }
+            }
+
+            // Processor performance boost policy → 100 when this plan/driver exposes it
+            // (Intel Speed Shift / AMD CPPC preferred-core boost ceiling).
+            const prevBoostPolicy = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, PERFBOOSTPOL_GUID);
+            if (prevBoostPolicy !== null && prevBoostPolicy < 100) {
+              const policySet = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 100, PERFBOOSTPOL_GUID);
+              if (policySet) {
+                result.previousPerfBoostPolicy = prevBoostPolicy;
+                result.perfBoostPolicySet = true;
+              }
             }
           }
 
-          // Processor performance boost policy → 100 when this plan/driver exposes it
-          // (Intel Speed Shift / AMD CPPC preferred-core boost ceiling).
-          const prevBoostPolicy = await getCoreParkingAcIndex(result.appliedPowerSchemeGuid, PERFBOOSTPOL_GUID);
-          if (prevBoostPolicy !== null && prevBoostPolicy < 100) {
-            const policySet = await setCoreParkingAcIndex(result.appliedPowerSchemeGuid, 100, PERFBOOSTPOL_GUID);
-            if (policySet) {
-              result.previousPerfBoostPolicy = prevBoostPolicy;
-              result.perfBoostPolicySet = true;
+          // Energy Performance Preference (0 = maximum performance).
+          if (planAllows('perf-epp')) {
+            const prevEpp = await applyPerfEpp(result.appliedPowerSchemeGuid);
+            if (prevEpp !== null) {
+              result.previousPerfEpp = prevEpp;
+              result.perfEppSet = true;
+            }
+          }
+
+          // Laptop thermal governor: prefer fan ramp over clock throttling on AC.
+          if (planAllows('active-cooling')) {
+            const prevCool = await applySysCoolPol(result.appliedPowerSchemeGuid);
+            if (prevCool !== null) {
+              result.previousSysCoolPol = prevCool;
+              result.sysCoolPolSet = true;
             }
           }
         }
       })());
     }
 
+    // On battery we intentionally skip power-plan/clock switching, but the
+    // laptop thermal governor (fan ramp before downclock) is still safe and
+    // useful, so apply it against the active scheme without changing plans.
+    if (!dryRun && !shouldBoostPower && antiStutterEnabled && planAllows('active-cooling')) {
+      fastTasks.push((async () => {
+        const activeScheme = await getActivePowerSchemeInfo().catch(() => null);
+        if (!activeScheme?.guid) return;
+        const prevCool = await applySysCoolPol(activeScheme.guid);
+        if (prevCool !== null) {
+          result.previousSysCoolPol = prevCool;
+          result.sysCoolPolSet = true;
+        }
+      })());
+    }
+
     // Ensure Windows Game Mode is active (critical for AMD Ryzen CCD/V-Cache & Intel Thread Director P-core scheduling)
-    if (!dryRun && antiStutterEnabled) {
+    if (!dryRun && antiStutterEnabled && planAllows('game-mode')) {
       fastTasks.push((async () => {
         const gameBarKey = 'HKCU\\Software\\Microsoft\\GameBar';
         const prevGm = activeBoostState.gameModeForced
@@ -1415,29 +1737,41 @@ public static class MyraaProcBoost {
 
     if (!dryRun && shouldForceGpu && candidateExePaths.length > 0) {
       fastTasks.push((async () => {
-        result.gpuConfiguredExes = await applyHighPerfGpuPreferences(candidateExePaths);
+        result.gpuConfiguredExes = await applyHighPerfGpuPreferences(candidateExePaths, {
+          includeSwapEffect: planAllows('swap-effect-upgrade')
+        });
       })());
     }
 
     if (!dryRun && antiStutterEnabled) {
-      fastTasks.push((async () => {
-        result.gameDvrTweaks = await applyGameDvrOff();
-      })());
-      fastTasks.push((async () => {
-        result.gameModeExtraTweaks = await applyGameModeExtras();
-      })());
-      fastTasks.push((async () => {
-        result.mmcssTweaks = await applyMmcssTweaks();
-      })());
-      fastTasks.push((async () => {
-        result.kernelSchedulingTweaks = await applyKernelSchedulingTweaks();
-      })());
-      fastTasks.push((async () => {
-        result.networkLatencyTweaks = await applyNetworkLatencyTweaks();
-      })());
+      if (planAllows('game-dvr-off')) {
+        fastTasks.push((async () => {
+          result.gameDvrTweaks = await applyGameDvrOff();
+        })());
+      }
+      if (planAllows('game-mode')) {
+        fastTasks.push((async () => {
+          result.gameModeExtraTweaks = await applyGameModeExtras();
+        })());
+      }
+      if (planAllows('mmcss')) {
+        fastTasks.push((async () => {
+          result.mmcssTweaks = await applyMmcssTweaks();
+        })());
+      }
+      if (planAllows('win32-priority') || planAllows('power-throttling-off')) {
+        fastTasks.push((async () => {
+          result.kernelSchedulingTweaks = await applyKernelSchedulingTweaks();
+        })());
+      }
+      if (planAllows('network-latency')) {
+        fastTasks.push((async () => {
+          result.networkLatencyTweaks = await applyNetworkLatencyTweaks();
+        })());
+      }
     }
 
-    if (!dryRun && candidateExePaths.length > 0) {
+    if (!dryRun && candidateExePaths.length > 0 && planAllows('fso-off')) {
       fastTasks.push((async () => {
         result.fsoExes = await applyFullscreenOptimizationsOff(candidateExePaths, { journal: false });
       })());
@@ -1547,6 +1881,44 @@ public static class MyraaProcBoost {
 
     await Promise.all(fastTasks);
 
+    // --- Opt-in hardware plan actions (explicit user consent) ---------------
+    // Each is journaled so disableGameBoost/recoverLeftoverBoostOnStartup undo it.
+    if (!dryRun) {
+      const topology = hwProfile?.cpu?.topology || {};
+
+      if (optInEnabled('high-priority')) {
+        result.highPriorityOptIn = true;
+      }
+
+      const affinityChoice = ['pcore-affinity', 'x3d-ccd-affinity', 'ccd0-affinity']
+        .find(id => optInEnabled(id));
+      if (affinityChoice) {
+        const mask = affinityChoice === 'pcore-affinity'
+          ? topology.pCoreMask
+          : affinityChoice === 'x3d-ccd-affinity'
+            ? topology.x3dMask
+            : topology.ccds?.[0]?.mask;
+        result.affinityOptIn = affinityChoice;
+        result.affinityMask = mask || '';
+        const pid = Number(options.pid || options.gamePid || 0);
+        if (mask && Number.isFinite(pid) && pid > 0) {
+          result.affinityPids = await applyGameProcessAffinity([pid], mask);
+        }
+      }
+
+      if (optInEnabled('timer-resolution')) {
+        result.timerResolutionPid = await startTimerResolutionHelper();
+      }
+
+      if (optInEnabled('nvidia-power-limit')) {
+        const nv = await applyNvidiaPowerLimit();
+        if (nv?.applied) {
+          result.nvidiaPowerLimitApplied = true;
+          result.previousNvidiaPowerLimit = nv.previous;
+        }
+      }
+    }
+
     // Merge any per-exe tweaks applied by the launch watcher while activation was
     // still in flight, so every applied change is journaled and restorable.
     if (pendingFsoEntries.length > 0) {
@@ -1560,12 +1932,24 @@ public static class MyraaProcBoost {
       pendingFsoEntries.length = 0;
     }
 
+    if (pendingGpuPreferenceEntries.length > 0) {
+      const merged = [...(result.gpuPreferenceTweaks || [])];
+      for (const entry of pendingGpuPreferenceEntries) {
+        if (!merged.some(p => String(p.name).toLowerCase() === String(entry.name).toLowerCase())) {
+          merged.push(entry);
+        }
+      }
+      result.gpuPreferenceTweaks = merged;
+      pendingGpuPreferenceEntries.length = 0;
+    }
+
     if (!dryRun) {
       activeBoostState = {
         active: true,
         startedAt: Date.now(),
         gameTitle,
-        hardwareProfile: hwProfile,
+        hardwareProfile: hardwareProfile || hwProfile,
+        hardwarePlan: plan,
         previousPowerSchemeGuid: result.previousPowerSchemeGuid,
         appliedPowerSchemeGuid: result.appliedPowerSchemeGuid,
         powerSchemeName: result.powerSchemeName,
@@ -1577,6 +1961,10 @@ public static class MyraaProcBoost {
         perfBoostModeSet: result.perfBoostModeSet,
         previousPerfBoostPolicy: result.previousPerfBoostPolicy,
         perfBoostPolicySet: result.perfBoostPolicySet,
+        previousPerfEpp: result.previousPerfEpp,
+        perfEppSet: result.perfEppSet,
+        previousSysCoolPol: result.previousSysCoolPol,
+        sysCoolPolSet: result.sysCoolPolSet,
         previousAutoGameMode: result.previousAutoGameMode,
         gameModeForced: result.gameModeForced,
         previousOverlayGuid: result.previousOverlayGuid,
@@ -1589,11 +1977,20 @@ public static class MyraaProcBoost {
         kernelSchedulingTweaks: result.kernelSchedulingTweaks,
         networkLatencyTweaks: result.networkLatencyTweaks,
         fsoExes: result.fsoExes,
+        gpuPreferenceTweaks: result.gpuPreferenceTweaks || [],
         ramTrimmed: result.ramTrimmed,
         trimmedMb: result.trimmedMb,
         closedApps: result.closedApps,
         freedMb: result.freedMb,
         prioritizedPids: [],
+        highPriorityPids: [],
+        highPriorityOptIn: result.highPriorityOptIn,
+        affinityPids: result.affinityPids,
+        affinityOptIn: result.affinityOptIn,
+        affinityMask: result.affinityMask,
+        timerResolutionPid: result.timerResolutionPid,
+        nvidiaPowerLimitApplied: result.nvidiaPowerLimitApplied,
+        previousNvidiaPowerLimit: result.previousNvidiaPowerLimit,
         ioPrioritizedPids: [],
         throttledHelperPids: result.throttledHelperPids,
         gpuConfiguredExes: result.gpuConfiguredExes
@@ -1603,7 +2000,7 @@ public static class MyraaProcBoost {
 
     // Real standby-list purge + background working-set trim (boostTrimRam).
     // Runs after the boost is journaled and never delays game-process priority.
-    if (!dryRun && options.boostTrimRam !== false) {
+    if (!dryRun && shouldTrimRam) {
       const trimStartedAt = activeBoostState.startedAt;
       trimStandbyListAndWorkingSets(Object.keys(HELPER_THROTTLE_TARGETS))
         .then((trim) => {
@@ -1666,15 +2063,32 @@ public static class MyraaProcBoost {
 
     let updated = 0;
     const newlyPrioritized = [];
-    const aboveNormalVal = os.constants?.priority?.PRIORITY_ABOVE_NORMAL ?? -7;
+    const highPriority = Boolean(activeBoostState.highPriorityOptIn);
+    const priorityVal = highPriority
+      ? HIGH_PRIORITY_VALUE
+      : (os.constants?.priority?.PRIORITY_ABOVE_NORMAL ?? -7);
     for (const p of pidSet) {
       if (!p || activeBoostState.prioritizedPids.includes(p)) continue;
       try {
-        os.setPriority(p, aboveNormalVal);
+        os.setPriority(p, priorityVal);
         activeBoostState.prioritizedPids.push(p);
+        if (highPriority) activeBoostState.highPriorityPids.push(p);
         newlyPrioritized.push(p);
         updated++;
       } catch (e) {}
+    }
+
+    // Apply the opted-in CPU affinity mask to PIDs that appeared after activation.
+    if (activeBoostState.affinityOptIn && activeBoostState.affinityMask && newlyPrioritized.length > 0) {
+      const already = new Set((activeBoostState.affinityPids || []).map(e => e.pid));
+      const fresh = newlyPrioritized.filter(p => !already.has(p));
+      if (fresh.length > 0) {
+        const applied = await applyGameProcessAffinity(fresh, activeBoostState.affinityMask);
+        if (applied.length > 0 && activeBoostState.active) {
+          activeBoostState.affinityPids = [...(activeBoostState.affinityPids || []), ...applied];
+          writeJournal(activeBoostState);
+        }
+      }
     }
 
     const ioPrioritized = await applyGameProcessPriorityExtras(newlyPrioritized);
@@ -1717,6 +2131,14 @@ public static class MyraaProcBoost {
         ? activeBoostState.previousPerfBoostPolicy
         : (journal?.perfBoostPolicySet ? journal?.previousPerfBoostPolicy : null),
       perfBoostPolicySet: Boolean(activeBoostState.perfBoostPolicySet ?? journal?.perfBoostPolicySet),
+      previousPerfEpp: activeBoostState.perfEppSet
+        ? activeBoostState.previousPerfEpp
+        : (journal?.perfEppSet ? journal?.previousPerfEpp : null),
+      perfEppSet: Boolean(activeBoostState.perfEppSet ?? journal?.perfEppSet),
+      previousSysCoolPol: activeBoostState.sysCoolPolSet
+        ? activeBoostState.previousSysCoolPol
+        : (journal?.sysCoolPolSet ? journal?.previousSysCoolPol : null),
+      sysCoolPolSet: Boolean(activeBoostState.sysCoolPolSet ?? journal?.sysCoolPolSet),
       previousAutoGameMode: activeBoostState.gameModeForced
         ? activeBoostState.previousAutoGameMode
         : journal?.previousAutoGameMode,
@@ -1737,7 +2159,15 @@ public static class MyraaProcBoost {
         ? activeBoostState.networkLatencyTweaks
         : (journal?.networkLatencyTweaks || []),
       fsoExes: activeBoostState.fsoExes?.length ? activeBoostState.fsoExes : (journal?.fsoExes || []),
+      gpuPreferenceTweaks: activeBoostState.gpuPreferenceTweaks?.length
+        ? activeBoostState.gpuPreferenceTweaks
+        : (journal?.gpuPreferenceTweaks || []),
       prioritizedPids: activeBoostState.prioritizedPids || [],
+      highPriorityPids: activeBoostState.highPriorityPids || [],
+      affinityPids: activeBoostState.affinityPids?.length ? activeBoostState.affinityPids : (journal?.affinityPids || []),
+      timerResolutionPid: activeBoostState.timerResolutionPid || journal?.timerResolutionPid || 0,
+      nvidiaPowerLimitApplied: Boolean(activeBoostState.nvidiaPowerLimitApplied ?? journal?.nvidiaPowerLimitApplied),
+      previousNvidiaPowerLimit: activeBoostState.previousNvidiaPowerLimit ?? journal?.previousNvidiaPowerLimit ?? null,
       throttledHelperPids: activeBoostState.throttledHelperPids || []
     };
 
@@ -1775,6 +2205,10 @@ public static class MyraaProcBoost {
       perfBoostModeSet: false,
       previousPerfBoostPolicy: null,
       perfBoostPolicySet: false,
+      previousPerfEpp: null,
+      perfEppSet: false,
+      previousSysCoolPol: null,
+      sysCoolPolSet: false,
       previousAutoGameMode: undefined,
       gameModeForced: false,
       previousOverlayGuid: '',
@@ -1787,17 +2221,27 @@ public static class MyraaProcBoost {
       kernelSchedulingTweaks: [],
       networkLatencyTweaks: [],
       fsoExes: [],
+      gpuPreferenceTweaks: [],
       ramTrimmed: false,
       trimmedMb: 0,
       closedApps: [],
       freedMb: 0,
       prioritizedPids: [],
+      highPriorityPids: [],
+      affinityPids: [],
+      affinityOptIn: '',
+      affinityMask: '',
+      highPriorityOptIn: false,
+      timerResolutionPid: 0,
+      nvidiaPowerLimitApplied: false,
+      previousNvidiaPowerLimit: null,
       ioPrioritizedPids: [],
       throttledHelperPids: [],
       gpuConfiguredExes: [],
       hardwareProfile: cachedHardwareProfile
     };
     gamePriorityExtraPids.clear();
+    knownGpuConfiguredExes.clear();
     clearJournal();
 
     return {
@@ -1840,6 +2284,7 @@ public static class MyraaProcBoost {
     boostGameProcessPriority,
     applyHighPerfGpuPreferences,
     applyFullscreenOptimizationsOff,
+    setHagsEnabled,
     trimStandbyListAndWorkingSets,
     recoverLeftoverBoostOnStartup,
     getCurrentState,

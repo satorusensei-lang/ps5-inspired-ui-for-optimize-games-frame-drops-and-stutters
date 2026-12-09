@@ -2001,6 +2001,9 @@ export function mergeGameRecords(target, source) {
   if ((!target.storeName || target.storeName === 'Xbox Game Pass') && source.storeName) target.storeName = source.storeName;
   if (!target.xboxTitleId && source.xboxTitleId) target.xboxTitleId = source.xboxTitleId;
   if (!target.productId && source.productId) target.productId = source.productId;
+  if (source.xboxOwnedVerified === true) target.xboxOwnedVerified = true;
+  if (source.epicOwned === true) target.epicOwned = true;
+  if (source.ownedVerified === true) target.ownedVerified = true;
   if ((!target.launchUri || target.launchUri === 'xbox://') && source.launchUri && source.launchUri !== 'xbox://') {
     target.launchUri = source.launchUri;
   } else if (!target.launchUri && source.launchUri) {
@@ -2198,7 +2201,7 @@ function getSavedSyncedPCGames() {
           if (!aid || !STEAM_FAVORITE_APPIDS.has(aid)) return false;
         }
       }
-      if (!g.installed && UNOWNED_EPIC_OR_RIOT_IDS.has(g.id)) {
+      if (!g.installed && UNOWNED_EPIC_OR_RIOT_IDS.has(g.id) && !g.epicOwned && g.ownedVerified !== true) {
         return false;
       }
       if (g.store === 'xbox' && !g.installed && (
@@ -2849,6 +2852,8 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
       if (scanned.xboxTitleId) existing.xboxTitleId = scanned.xboxTitleId;
       if (scanned.productId) existing.productId = scanned.productId;
       if (scanned.xboxOwnedVerified === true) existing.xboxOwnedVerified = true;
+      if (scanned.epicOwned === true) existing.epicOwned = true;
+      if (scanned.ownedVerified === true) existing.ownedVerified = true;
       if (scanned.studio && (!existing.studio || existing.studio === 'Xbox Game Studios • PC Game Pass')) existing.studio = scanned.studio;
       if (scanned.genre && (!existing.genre || existing.genre === 'Installed on PC' || existing.genre === 'Installed on Laptop')) existing.genre = scanned.genre;
       if (scanned.title && existing.title && stripPlatformSuffix(existing.title) !== existing.title && stripPlatformSuffix(scanned.title) === scanned.title) {
@@ -2886,6 +2891,8 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
         installed: scanned.installed,
         isDownloading: isDownloading,
         ...(scanned.xboxOwnedVerified ? { xboxOwnedVerified: true } : {}),
+        ...(scanned.epicOwned ? { epicOwned: true } : {}),
+        ...(scanned.ownedVerified ? { ownedVerified: true } : {}),
         ...(scanned.xboxTitleId ? { xboxTitleId: scanned.xboxTitleId } : {}),
         ...(scanned.productId ? { productId: scanned.productId } : {}),
         installSize: targetSize,
@@ -2963,7 +2970,7 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
         /\b(add-on|addon|dlc|expansion pack|soundtrack|content pack|trial|minecraft launcher)\b/i.test(String(g.title || '')) ||
         !matchedInHostScan
       );
-      if (isFakeOrAddonXbox || (!matchedInHostScan && (!g.installed || UNOWNED_EPIC_OR_RIOT_IDS.has(g.id)))) {
+      if (isFakeOrAddonXbox || (!matchedInHostScan && (!g.installed || (UNOWNED_EPIC_OR_RIOT_IDS.has(g.id) && !g.epicOwned && g.ownedVerified !== true)))) {
         prunedCount++;
         return false;
       }

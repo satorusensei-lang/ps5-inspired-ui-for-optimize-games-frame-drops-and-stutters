@@ -8,6 +8,7 @@ on:
       - 'index.html'
       - 'package.json'
       - 'package-lock.json'
+      - 'CHANGELOG.md'
       - 'vite.config.js'
       - 'electron/**'
       - 'src/**'
@@ -30,7 +31,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -83,41 +84,47 @@ jobs:
             throw "Expected installer not found at $exePath"
           }
 
-          $notes = @"
-          Automated Windows x64 distribution for **MYRAA v$version** (commit ``$shortSha``).
-
-          ### Distribution Assets
-          - ``$exeName`` / ``MYRAA-Setup.exe`` — Per-user NSIS Windows 10/11 x64 installer (no UAC admin required by default)
-          - ``MYRAA-Portable.zip`` — Portable x64 archive containing ``MYRAA.exe`` and runtime files
-          - ``MYRAA-MSIX.msix`` — Unsigned Store-ready MSIX package (``runFullTrust`` least privilege)
-          - ``SHA256SUMS.txt`` — SHA-256 checksums for verification
-
-          ### Digital Signature & Integrity
-          - Verify integrity: ``certutil -hashfile $exeName SHA256`` against ``SHA256SUMS.txt``.
-          - Current standalone binaries are unsigned public OSS builds; see ``WINDOWS_INSTALLATION_GUIDE.md`` for SmartScreen and Microsoft Store details.
-          "@
-
+          $relJson = $null
           $exists = $true
           $prevPref = $ErrorActionPreference
           $ErrorActionPreference = 'Continue'
-          gh release view $tag --repo $repo *> $null
-          if ($LASTEXITCODE -ne 0) { $exists = $false }
+          $relRaw = gh release view $tag --repo $repo --json body,assets 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $exists = $false
+            $relJson = $null
+          } else {
+            $relJson = $relRaw | ConvertFrom-Json
+          }
           $ErrorActionPreference = $prevPref
 
+          $prevSha = ''
+          if ($relJson -and $relJson.body -match 'commit\s+`([0-9a-fA-F]{7,40})`') {
+            $prevSha = $Matches[1]
+          }
+
+          $notesArgs = @(
+            'scripts/release-notes.mjs',
+            '--version', $version,
+            '--commit', $commitSha,
+            '--exe', $exeName,
+            '--output', 'release/RELEASE_NOTES.md'
+          )
+          if ($prevSha) { $notesArgs += @('--previous', $prevSha) }
+          node @notesArgs
+          if ($LASTEXITCODE -ne 0) { throw "release-notes generation failed with exit code $LASTEXITCODE" }
+
           if (-not $exists) {
-            gh release create $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes $notes
+            gh release create $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes-file release/RELEASE_NOTES.md
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
           } else {
             # Remove stale setup executables, archives, MSIX, and checksums before uploading new assets
-            $relJson = gh release view $tag --repo $repo --json assets | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0) { throw "gh release view failed with exit code $LASTEXITCODE" }
             foreach ($asset in $relJson.assets) {
               if ($asset.name -match '\.(exe|blockmap|zip|msix|appx)$' -or $asset.name -eq 'SHA256SUMS.txt') {
                 gh release delete-asset $tag $asset.name --repo $repo --yes
                 if ($LASTEXITCODE -ne 0) { throw "gh release delete-asset failed for $($asset.name)" }
               }
             }
-            gh release edit $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes $notes
+            gh release edit $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes-file release/RELEASE_NOTES.md
             if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
           }
 

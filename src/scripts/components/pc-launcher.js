@@ -23,6 +23,8 @@ export function isNonGameBoostTarget(item) {
   const titleLow = String(item.title || '').toLowerCase();
   if (titleLow.includes('wallpaper engine')) return true;
   const uri = String(item.launchUri || item.uri || '').toLowerCase();
+  // Owned-but-not-installed store titles open an installer/download flow, not a game.
+  if (item.installed === false && /action=install/i.test(uri)) return true;
   if (uri.startsWith('steam://install/') || uri.startsWith('http://') || uri.startsWith('https://')) return true;
   const genreLow = String(item.genre || '').toLowerCase();
   if (genreLow.includes('streaming') || genreLow.includes('music')) return true;
@@ -84,8 +86,40 @@ export function scheduleBoostMinimizeIfEnabled() {
   }
 }
 
+export function isInstallOnlyTarget(item) {
+  if (!item) return false;
+  const uri = String(item.launchUri || item.uri || '');
+  if (!uri) return false;
+  if (item.installed === true) return false;
+  return /[?&]action=install\b/i.test(uri) || /^steam:\/\/install\//i.test(uri);
+}
+
 export async function launchPCApp(item) {
   if (!item) return;
+
+  // Owned-but-not-installed titles: open the store's install flow without
+  // entering the launch HUD / gameplay boost state.
+  if (isInstallOnlyTarget(item)) {
+    try { ps5Audio.playSelectChime(); } catch (e) {}
+    const uri = item.launchUri || item.uri;
+    let opened = false;
+    if (window.electronAPI?.launchGame) {
+      try {
+        const res = await window.electronAPI.launchGame({ uri, appId: item.appId, title: item.title });
+        opened = Boolean(res?.success);
+      } catch (e) {}
+    }
+    if (!opened && !window.electronAPI) {
+      try { window.location.href = uri; opened = true; } catch (e) {}
+    }
+    window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+      detail: {
+        title: `📥 Install on ${item.storeName || 'PC Store'}: ${item.title}`,
+        subtitle: 'Opening the store launcher to download this owned title.'
+      }
+    }));
+    return;
+  }
 
   // 1. Trigger PS5 launch HUD immediately, and let pre-launch cleanup release browser/chat VRAM/SSD load before starting game
   const boostPromise = ensureAutoGameBoost(item).catch(() => null);

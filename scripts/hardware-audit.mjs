@@ -14,12 +14,18 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { collectHardwareProfile } = require('../electron/hardware-profile.cjs');
-const { resolvePerformancePlan } = require('../electron/perf-profiles.cjs');
+const { collectHardwareProfile, detectGameHints } = require('../electron/hardware-profile.cjs');
+const { resolvePerformancePlan, buildAudit } = require('../electron/perf-profiles.cjs');
+const { getVendorTelemetry } = require('../electron/vendor-telemetry.cjs');
 
-const args = new Set(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+const args = new Set(rawArgs);
 const jsonMode = args.has('--json');
 const planOnly = args.has('--plan');
+const noTelemetry = args.has('--no-telemetry');
+const gameArg = rawArgs.find((a) => a.startsWith('--game='))?.slice('--game='.length)
+  || (rawArgs.includes('--game') ? rawArgs[rawArgs.indexOf('--game') + 1] : '')
+  || '';
 
 function line(label, value) {
   if (value === null || value === undefined || value === '') return;
@@ -42,6 +48,13 @@ function formatPlan(plan) {
     const flags = [item.risk ? `${item.risk} risk` : '', item.requiresElevation ? 'elevation' : '', item.requiresReboot ? 'reboot' : ''].filter(Boolean).join(', ');
     console.log(`  - [${item.area}] ${item.label}${flags ? ` (${flags})` : ''}`);
     console.log(`      ${item.detail}`);
+  }
+
+  if (plan.blocked?.length) {
+    console.log('\nBLOCKED (capability / safety gate)');
+    for (const item of plan.blocked) {
+      console.log(`  - [${item.area}] ${item.label}: ${item.reason}`);
+    }
   }
 
   if (plan.guidance.length) {
@@ -118,12 +131,48 @@ function formatHardware(hw) {
   line('VBS / HVCI', `${platform.vbsEnabled ? 'on' : 'off'} / ${platform.hvciEnabled ? 'on' : 'off'}`);
 }
 
+function formatTelemetry(telemetry) {
+  if (!telemetry) return;
+  console.log('\n=== Live telemetry (read-only sample) ===');
+  if (!telemetry.available) {
+    line('Status', 'unavailable (CIM counters or nvidia-smi did not return data)');
+    return;
+  }
+  const cpu = telemetry.cpu || {};
+  line('CPU performance', `${cpu.percentPerformance ?? '?'}% (utility ${cpu.percentUtility ?? '?'}%, ${cpu.percentProcessorTime ?? '?'}% busy)`);
+  line('CPU frequency', cpu.frequencyMhz ? `${cpu.frequencyMhz} MHz` : 'unknown');
+  const thermal = telemetry.thermal || {};
+  line('Thermal max', thermal.maxTempC != null ? `${thermal.maxTempC} C (${thermal.throttledZones} throttled zone(s))` : 'unknown');
+  const mem = telemetry.memory || {};
+  line('Available RAM', mem.availableMBytes != null ? `${mem.availableMBytes} MB` : 'unknown');
+  const disk = telemetry.disk || {};
+  line('Disk busy / queue', `${disk.percentDiskTime ?? '?'}% / ${disk.avgDiskQueueLength ?? '?'}`);
+  const nv = telemetry.gpu?.nvidia;
+  if (nv) {
+    line('NVIDIA GPU', `${nv.name || 'GPU'} ${nv.temperatureC != null ? `${nv.temperatureC} C` : ''} ${nv.utilizationGpu != null ? `${nv.utilizationGpu}% util` : ''}`);
+    line('NVIDIA clocks', `${nv.graphicsClockMhz ?? '?'} MHz core / ${nv.memoryClockMhz ?? '?'} MHz mem / P-state ${nv.pstate || '?'}`);
+    line('NVIDIA power', nv.powerDrawW != null ? `${nv.powerDrawW} W${nv.powerLimitW != null ? ` of ${nv.powerLimitW} W` : ''}` : 'unknown');
+  }
+  const gpuWindows = telemetry.gpu?.windows;
+  if (gpuWindows) {
+    line('GPU engine peak', `${gpuWindows.maxUtilization ?? 0}% across ${gpuWindows.engines?.length || 0} engine counter(s)`);
+  }
+  line('WHEA / bugchecks', `${telemetry.events?.whea?.length || 0} / ${telemetry.events?.bugchecks?.length || 0}`);
+  if (telemetry.warnings?.length) {
+    console.log('\nTELEMETRY WARNINGS');
+    for (const warning of telemetry.warnings) console.log(`  ! ${warning.message}`);
+  }
+}
+
 async function main() {
   const hardware = await collectHardwareProfile({ forceRefresh: true });
-  const plan = resolvePerformancePlan(hardware);
+  const gameHints = gameArg ? detectGameHints(gameArg) : null;
+  const telemetry = noTelemetry ? null : await getVendorTelemetry(hardware);
+  const plan = resolvePerformancePlan(hardware, { gameHints, telemetry });
+  const audit = buildAudit({ hardware, telemetry, plan, gameHints });
 
   if (jsonMode) {
-    console.log(JSON.stringify({ hardware, plan }, null, 2));
+    console.log(JSON.stringify({ hardware, telemetry, gameHints, plan, audit }, null, 2));
     return;
   }
   if (planOnly) {
@@ -133,7 +182,16 @@ async function main() {
 
   console.log('MYRAA hardware audit (read-only, no changes applied)\n');
   formatHardware(hardware);
+  if (gameHints) {
+    console.log('\n=== Game hints ===');
+    line('Executable', gameHints.exePath);
+    line('Engine', gameHints.engine);
+    line('API hints', gameHints.apiHints.join(', ') || 'unknown');
+    line('Anti-cheat', gameHints.antiCheat.join(', ') || 'none detected');
+  }
+  formatTelemetry(telemetry);
   formatPlan(plan);
+  console.log(`\nAUDIT: ${audit.counts.findings} finding(s), ${audit.counts.safe} safe action(s), ${audit.counts.optIn} opt-in, ${audit.counts.blocked} blocked.`);
 }
 
 main().catch((err) => {

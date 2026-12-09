@@ -10,8 +10,12 @@
  */
 
 const os = require('os');
+const fs = require('fs');
+const path = require('path');
 const child_process = require('child_process');
 const util = require('util');
+
+const { getProcessorPowerCapabilities } = require('./win-utils.cjs');
 
 const execFileAsync = util.promisify(child_process.execFile);
 
@@ -602,6 +606,10 @@ async function collectPlatformInfo(system, gpu) {
     ]);
 
   const osBuild = system.osBuild || 0;
+  const powerCapabilities = powerScheme?.guid
+    ? await getProcessorPowerCapabilities(powerScheme.guid)
+    : { coreParking: false, coreParking1: false, perfBoostMode: false, perfBoostPolicy: false, perfEpp: false, sysCoolPol: false };
+
   return {
     isWindows: isWindows(),
     isElevated: system.isElevated,
@@ -620,6 +628,7 @@ async function collectPlatformInfo(system, gpu) {
     hvciEnabled: hvciEnabled === 1,
     activePowerScheme: powerScheme,
     powerSchemeCount: schemeCount,
+    powerCapabilities,
     display: gpu.display,
     capabilities: {
       canReadWmi: Boolean(system.manufacturer || system.model),
@@ -629,6 +638,10 @@ async function collectPlatformInfo(system, gpu) {
       supportsTimerResolution: true,
       supportsGpuPreference: isWindows(),
       supportsSwapEffectUpgrade: osBuild >= 22000,
+      supportsCoreParking: Boolean(powerCapabilities.coreParking || powerCapabilities.coreParking1),
+      supportsPerfBoost: Boolean(powerCapabilities.perfBoostMode),
+      supportsPerfEpp: Boolean(powerCapabilities.perfEpp),
+      supportsSysCoolPol: Boolean(powerCapabilities.sysCoolPol),
       requiresElevationForKernelTweaks: true,
       hasDiscreteGpu: gpu.hasDiscreteGpu,
       isHybridGpu: gpu.isHybridGpu
@@ -654,7 +667,7 @@ async function collectHardwareProfile({ forceRefresh = false } = {}) {
   ]);
   const platform = await collectPlatformInfo(system, gpu);
 
-  const cpuClass = classifyCpuClass(system.cpu, topology);
+  const cpuClass = classifyCpuClass(system.cpu, topology, gpu);
   const gpuClass = classifyGpuClass(gpu, platform);
   const memoryClass = memory.totalMb < 12000 ? 'low' : (memory.totalMb < 24000 ? 'standard' : 'ample');
   const storageClass = storage.fastestMedia;
@@ -697,11 +710,12 @@ async function collectHardwareProfile({ forceRefresh = false } = {}) {
   return cachedProfile;
 }
 
-function classifyCpuClass(cpu, topology) {
+function classifyCpuClass(cpu, topology, gpu = null) {
   const vendor = cpu.vendor;
   if (vendor === 'amd') {
     if (/threadripper|epyc/i.test(cpu.model)) return 'amd-hedt';
     if (topology.x3d) return 'amd-x3d';
+    if (gpu && !gpu.hasDiscreteGpu && gpu.hasIntegratedGpu) return 'amd-apu';
     if (topology.multiCcd) return 'amd-multi-ccd';
     if (/ryzen/i.test(cpu.model)) return 'amd-ryzen-single-ccd';
     return 'amd-apu';
@@ -735,11 +749,69 @@ function clearHardwareProfileCache() {
   cachedProfileAt = 0;
 }
 
+/**
+ * Best-effort, read-only engine/anti-cheat hints for a game executable.
+ * Used by the plan resolver; never launches or modifies anything.
+ */
+function detectGameHints(exePath) {
+  const hints = {
+    exePath: exePath || '',
+    directory: '',
+    engine: 'unknown',
+    apiHints: [],
+    antiCheat: [],
+    launcher: null
+  };
+  if (!exePath) return hints;
+
+  let dir = '';
+  try {
+    dir = path.dirname(exePath);
+  } catch (e) {
+    return hints;
+  }
+  hints.directory = dir;
+  if (!fs.existsSync(dir)) return hints;
+
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (e) {
+    return hints;
+  }
+  const names = entries.map((e) => e.name);
+  const lower = names.map((n) => n.toLowerCase());
+  const has = (needle) => lower.some((n) => n.includes(needle));
+
+  if (has('unityplayer.dll') || has('gamemanager.dll')) hints.engine = 'unity';
+  else if (has('unrealengine') || has('ue4game') || has('ue5game')) hints.engine = 'unreal';
+  if (hints.engine === 'unknown' && /(?:^|[-_ ])shipping\.exe$|win64-shipping/i.test(path.basename(exePath))) {
+    hints.engine = 'unreal';
+  }
+
+  if (has('d3d12.dll') || has('d3d12core.dll')) hints.apiHints.push('dx12');
+  if (has('d3d11.dll')) hints.apiHints.push('dx11');
+  if (has('vulkan-1.dll')) hints.apiHints.push('vulkan');
+  if (has('nvngx_dlss.dll')) hints.apiHints.push('dlss');
+  if (has('amd_fidelityfx')) hints.apiHints.push('fsr');
+
+  if (has('easyanticheat')) hints.antiCheat.push('easy-anticheat');
+  if (has('battleye')) hints.antiCheat.push('battleye');
+  if (has('vgk.sys') || has('vanguard')) hints.antiCheat.push('vanguard');
+  if (has('denuvo')) hints.antiCheat.push('denuvo');
+
+  const launcherName = names.find((n) => /^(steam_api64|steam_api|galaxy64|eossdk-win64-shipping|epicgameslauncher)\.dll$/i.test(n));
+  if (launcherName) hints.launcher = launcherName.toLowerCase();
+
+  return hints;
+}
+
 module.exports = {
   collectHardwareProfile,
   clearHardwareProfileCache,
   classifyCpuClass,
   classifyGpuClass,
   analyzeCpuTopology,
+  detectGameHints,
   PROFILE_SCHEMA_VERSION
 };

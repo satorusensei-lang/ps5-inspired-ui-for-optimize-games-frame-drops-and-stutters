@@ -85,6 +85,9 @@ function hideStartupOverlay() {
     welcomeTimer = null;
   }
   currentState = STARTUP_STATES.HOME_SCREEN;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ps5-home-ready'));
+  }
   if (!overlayEl) return;
   overlayEl.classList.add('fade-out');
   setTimeout(() => {

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   killPid: (pid) => ipcRenderer.invoke('app:kill-pid', pid),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   restoreWindow: () => ipcRenderer.invoke('window:restore'),
+  focusRunningGame: (data) => ipcRenderer.invoke('game:focus-running', data),
   maximizeWindow: () => ipcRenderer.invoke('window:maximize'),
   toggleFullscreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
   isFullscreen: () => ipcRenderer.invoke('window:is-fullscreen'),
@@ -14,12 +15,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getBoostStatus: (opts) => ipcRenderer.invoke('boost:get-status', opts),
   getHardwareProfile: () => ipcRenderer.invoke('hardware:get-profile'),
   getPerformancePlan: (opts) => ipcRenderer.invoke('hardware:get-plan', opts),
+  getHardwareAudit: (opts) => ipcRenderer.invoke('hardware:get-audit', opts),
+  setHardwareOptIns: (ids) => ipcRenderer.invoke('hardware:set-opt-ins', ids),
   enableGameBoost: (opts) => ipcRenderer.invoke('boost:enable', opts),
   disableGameBoost: (opts) => ipcRenderer.invoke('boost:disable', opts),
   closeWindow: () => ipcRenderer.invoke('window:close'),
   rebootApp: () => ipcRenderer.invoke('app:reboot'),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
   getSystemInfo: () => ipcRenderer.invoke('system:get-info'),
+  checkForUpdates: (opts) => ipcRenderer.invoke('updates:check', opts),
+  markUpdateSeen: (version) => ipcRenderer.invoke('updates:mark-seen', version),
+  markWhatsNewSeen: (version) => ipcRenderer.invoke('updates:mark-whats-new-seen', version),
+  downloadUpdate: (opts) => ipcRenderer.invoke('updates:download', opts),
+  cancelUpdateDownload: () => ipcRenderer.invoke('updates:cancel-download'),
+  installUpdateAndRestart: () => ipcRenderer.invoke('updates:install-and-restart'),
   syncAllStores: () => ipcRenderer.invoke('library:sync-all-stores'),
   syncNow: () => ipcRenderer.invoke('steam:sync-now'),
   getSteamSyncDiagnostics: () => ipcRenderer.invoke('steam:get-sync-diagnostics'),
@@ -81,6 +90,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on('boost:state-changed', handler);
     return () => ipcRenderer.removeListener('boost:state-changed', handler);
+  },
+  onUpdateAvailable: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('updates:available', handler);
+    return () => ipcRenderer.removeListener('updates:available', handler);
+  },
+  onWhatsNew: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('updates:whats-new', handler);
+    return () => ipcRenderer.removeListener('updates:whats-new', handler);
+  },
+  onUpdateDownloadProgress: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('updates:download-progress', handler);
+    return () => ipcRenderer.removeListener('updates:download-progress', handler);
   },
   onWindowIdleState: (callback) => {
     const handler = (_event, isIdle) => callback(isIdle);

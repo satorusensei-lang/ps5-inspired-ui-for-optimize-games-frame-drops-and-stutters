@@ -103,7 +103,7 @@ export function initControlCenter() {
   document.getElementById('cc-card-resume-btn')?.addEventListener('click', () => {
     ps5Audio.playSelectChime();
     closeControlCenter();
-    window.dispatchEvent(new CustomEvent('ps5-request-launch'));
+    window.dispatchEvent(new CustomEvent('ps5-request-launch', { detail: { resume: true } }));
   });
 
   document.getElementById('cc-card-close-btn')?.addEventListener('click', () => {
