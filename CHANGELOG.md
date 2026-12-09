@@ -4,7 +4,7 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body. If no section exists for that version, it falls back to a summary of commits since the previous release, so the in-app update notification always has useful notes.
 
-## [1.0.6] - 2026-12-09
+## [1.0.7] - 2026-12-09
 
 ### Added & Improved
 
