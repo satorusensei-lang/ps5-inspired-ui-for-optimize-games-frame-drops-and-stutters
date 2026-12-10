@@ -191,6 +191,7 @@
             <div class="ps5-avatar-disc" id="ps5-header-avatar-disc" style="background: linear-gradient(135deg, #3b82f6, #7c3aed);">
               <span class="ps5-avatar-initial" id="ps5-header-avatar-initial">P</span>
             </div>
+            <span class="ps5-avatar-online-dot" title="Online"></span>
           </div>
           <span class="ps5-profile-name" id="ps5-header-profile-name" style="display: none !important;">PlayStation Master</span>
           <div class="ps5-trophy-ring-badge" style="display: none !important;"></div>
@@ -319,6 +320,168 @@
       <!-- Activity Cards Row (Game Hub) -->
       <div id="ps5-activities-row" class="ps5-activities-row">
         <!-- Populated dynamically by carousel.js -->
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Authentic PS5 Home / Game Hub Widget Grid
+         (Online Friends, Friend Activity, Media Gallery, Storage, Messages,
+          PlayStation Plus, Controller, Trophies & Wishlist)
+         ==================================================================== -->
+    <section id="ps5-hub-widgets" class="ps5-hub-widgets" aria-label="PlayStation Home Widgets">
+      <!-- Column 1 — Social -->
+      <div class="ps5-hub-card ps5-hub-card-friends" role="button" tabindex="0" data-hub-type="friends" data-hub-col="0" data-hub-row="0" style="grid-column:1;grid-row:1;" aria-label="Online Friends">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span class="ps5-hub-card-title">Online Friends</span>
+          <span class="ps5-hub-count ps5-hub-count-green" id="ps5-hub-online-count">113</span>
+        </div>
+        <div class="ps5-hub-avatars" id="ps5-hub-online-avatars"></div>
+        <div class="ps5-hub-sub" id="ps5-hub-online-names">AffordableQ, AidenDaGoat24, AkaSongy_, AkEMTHIE…</div>
+      </div>
+
+      <div class="ps5-hub-card ps5-hub-card-activity" role="button" tabindex="0" data-hub-type="activity" data-hub-col="0" data-hub-row="1" style="grid-column:1;grid-row:2;" aria-label="Friend Activity">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2.5 7 4-14 2.5 7H21"/></svg>
+          </span>
+          <span class="ps5-hub-card-title">Friend Activity</span>
+        </div>
+        <div class="ps5-hub-activity-row">
+          <span class="ps5-hub-mini-avatar" id="ps5-hub-activity-avatar">D</span>
+          <div class="ps5-hub-activity-text">
+            <div class="ps5-hub-line" id="ps5-hub-activity-title">D Rose played EA SPORTS™ Madden NFL 25</div>
+            <div class="ps5-hub-muted"><span id="ps5-hub-activity-time">25.1 hour ago</span><span class="ps5-hub-online-dot"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ps5-hub-card ps5-hub-card-gallery" role="button" tabindex="0" data-hub-type="gallery" data-hub-col="0" data-hub-row="2" style="grid-column:1;grid-row:3;" aria-label="Media Gallery">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          </span>
+          <span class="ps5-hub-card-title">Media Gallery</span>
+        </div>
+        <div class="ps5-hub-gallery" id="ps5-hub-gallery"></div>
+      </div>
+
+      <!-- Column 2 — System -->
+      <div class="ps5-hub-card ps5-hub-card-storage" role="button" tabindex="0" data-hub-type="storage" data-hub-col="1" data-hub-row="0" style="grid-column:2;grid-row:1;" aria-label="Storage">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M6.5 9h.01M6.5 12h.01M6.5 15h.01"/><path d="M10.5 9h7M10.5 12h7M10.5 15h7"/></svg>
+          </span>
+          <span class="ps5-hub-card-title" id="ps5-hub-storage-title">M.2 SSD Storage</span>
+          <span class="ps5-hub-info" title="Storage details">i</span>
+        </div>
+        <div class="ps5-hub-storage-row">
+          <span>Free space</span>
+          <strong id="ps5-hub-storage-free">64.30 GB</strong>
+        </div>
+        <div class="ps5-hub-bar"><div class="ps5-hub-bar-fill" id="ps5-hub-storage-bar"></div></div>
+      </div>
+
+      <div class="ps5-hub-card ps5-hub-card-messages" role="button" tabindex="0" data-hub-type="messages" data-hub-col="1" data-hub-row="1" style="grid-column:2;grid-row:2;" aria-label="Messages">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span class="ps5-hub-card-title">Messages</span>
+          <span class="ps5-hub-count ps5-hub-count-blue" id="ps5-hub-msg-count">37</span>
+        </div>
+        <div class="ps5-hub-msg-row">
+          <span class="ps5-hub-mini-avatar">G</span>
+          <div class="ps5-hub-msg-text">
+            <div class="ps5-hub-line">GANG <span class="ps5-hub-badge" id="ps5-hub-msg-badge">7</span></div>
+            <div class="ps5-hub-muted"><span id="ps5-hub-msg-name">YT_2ExclusiveK</span> <span id="ps5-hub-msg-time">5:15 PM</span></div>
+          </div>
+        </div>
+        <div class="ps5-hub-msg-invite" id="ps5-hub-msg-invite">YT_2ExclusiveK invited the group to a party.</div>
+      </div>
+
+      <div class="ps5-hub-card ps5-hub-card-plus" role="button" tabindex="0" data-hub-type="plus" data-hub-col="1" data-hub-row="2" style="grid-column:2;grid-row:3;" aria-label="New to PlayStation Plus">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico ps5-hub-plus-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </span>
+          <span class="ps5-hub-card-title">New to PlayStation Plus</span>
+        </div>
+        <div class="ps5-hub-plus-row">
+          <div class="ps5-hub-plus-text">
+            <div class="ps5-hub-line" id="ps5-hub-plus-title">Harry Potter: Quidditch Champions</div>
+            <span class="ps5-hub-tag">PS5</span><span class="ps5-hub-tag">PS4</span>
+          </div>
+          <img class="ps5-hub-plus-art" id="ps5-hub-plus-art" alt="" />
+        </div>
+      </div>
+
+      <!-- Column 3 — Console status -->
+      <div class="ps5-hub-card ps5-hub-controller" role="button" tabindex="0" data-hub-type="controller" data-hub-col="2" data-hub-row="0" style="grid-column:3;grid-row:1;" aria-label="Controller">
+        <div class="ps5-hub-controller-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 8h11a4 4 0 0 1 4 4v2.5a4 4 0 0 1-7.1 2.4L13.5 16h-3l-.9.9A4 4 0 0 1 2.5 14.5V12a4 4 0 0 1 4-4z"/><path d="M7.5 10.5v3M6 12h3M15.5 10.8h.01M17.8 13h.01"/></svg>
+        </div>
+        <div class="ps5-hub-controller-info">
+          <div class="ps5-hub-card-title" id="ps5-hub-controller-name">DualSense Wireless Controller</div>
+          <div class="ps5-hub-controller-state">
+            <span class="ps5-hub-battery-ring" id="ps5-hub-controller-battery">8h</span>
+            <span class="ps5-hub-muted" id="ps5-hub-controller-label">Connected</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ps5-hub-card ps5-hub-card-trophies" role="button" tabindex="0" data-hub-type="trophies" data-hub-col="2" data-hub-row="1" style="grid-column:3;grid-row:2;" aria-label="Trophies">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico ps5-hub-ico-gold">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/></svg>
+          </span>
+          <span class="ps5-hub-card-title">Trophies</span>
+          <span class="ps5-hub-total">Total: <strong id="ps5-hub-trophy-total">1177</strong></span>
+        </div>
+        <div class="ps5-hub-trophy-row">
+          <div class="ps5-hub-trophy">
+            <span class="ps5-hub-trophy-ico platinum"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/></svg></span>
+            <span id="ps5-hub-trophy-plat">7</span>
+          </div>
+          <div class="ps5-hub-trophy">
+            <span class="ps5-hub-trophy-ico gold"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/></svg></span>
+            <span id="ps5-hub-trophy-gold">103</span>
+          </div>
+          <div class="ps5-hub-trophy">
+            <span class="ps5-hub-trophy-ico silver"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/></svg></span>
+            <span id="ps5-hub-trophy-silver">212</span>
+          </div>
+          <div class="ps5-hub-trophy">
+            <span class="ps5-hub-trophy-ico bronze"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/></svg></span>
+            <span id="ps5-hub-trophy-bronze">855</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ps5-hub-card ps5-hub-card-friends-play" role="button" tabindex="0" data-hub-type="friends-play" data-hub-col="2" data-hub-row="2" style="grid-column:3;grid-row:3;" aria-label="Friends Who Play">
+        <div class="ps5-hub-card-head">
+          <span class="ps5-hub-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span class="ps5-hub-card-title">Friends Who Play</span>
+        </div>
+        <div class="ps5-hub-avatars" id="ps5-hub-friends-avatars"></div>
+        <div class="ps5-hub-sub" id="ps5-hub-friends-label">Alex, Chen, David playing</div>
+      </div>
+
+      <!-- Wishlist rail -->
+      <div class="ps5-hub-card ps5-hub-wishlist" role="button" tabindex="0" data-hub-type="wishlist" data-hub-col="3" data-hub-row="1" style="grid-column:4;grid-row:1 / span 3;" aria-label="Wishlist">
+        <img class="ps5-hub-wishlist-art" id="ps5-hub-wishlist-art" alt="" />
+        <div class="ps5-hub-wishlist-scrim"></div>
+        <div class="ps5-hub-wishlist-label">
+          <span class="ps5-hub-ico">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1L12 21l7.7-7.6 1.1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+          </span>
+          <span>Wishlist</span>
+        </div>
+        <div class="ps5-hub-wishlist-title" id="ps5-hub-wishlist-title">PoP</div>
       </div>
     </section>
 
@@ -1183,58 +1346,28 @@
 
     <!-- 3. PlayStation Store Modal -->
     <div id="ps5-store-modal" class="ps5-modal-overlay">
-      <div class="ps5-modal-box store-box">
-        <div class="ps5-modal-header">
-          <h2>PlayStation™Store</h2>
-          <div style="display: flex; align-items: center; gap: 16px;">
-            <span style="font-size: 0.88rem; color: #10b981; font-weight: 700;">Wallet: $120.00</span>
-            <button class="modal-close-btn" data-close-overlay title="Close (○ Circle)">✕</button>
+      <div class="ps5-modal-box store-box ps5-store-hub-box">
+        <div class="ps5-modal-header ps5-store-hub-header">
+          <div class="ps5-store-hub-title-row">
+            <h2>PlayStation™Store</h2>
+            <div class="ps5-store-tabs" role="tablist" aria-label="Store Views">
+              <button class="ps5-store-tab active" data-store-tab="installed" role="tab" aria-selected="true" type="button">Installed Stores</button>
+              <button class="ps5-store-tab" data-store-tab="featured" role="tab" aria-selected="false" type="button">Featured</button>
+              <button class="ps5-store-tab" data-store-tab="sync" role="tab" aria-selected="false" type="button">Sync</button>
+            </div>
+          </div>
+          <button class="modal-close-btn" data-close-overlay title="Close (○ Circle)">✕</button>
+        </div>
+        <div id="ps5-store-hub-body" class="ps5-store-hub-body">
+          <div class="ps5-store-loading">
+            <div class="ps5-connecting-spinner"></div>
+            <span>Detecting installed PC storefronts...</span>
           </div>
         </div>
-        <div class="store-featured-banner">
-          <div class="banner-badge">Featured Collection</div>
-          <h3>PlayStation 5 Pro Enhanced • Next-Gen Visuals</h3>
-          <p>Experience ultra-high resolution ray tracing and 120 FPS performance across top blockbuster hits.</p>
-        </div>
-        <div class="store-grid">
-          <div class="store-item-card">
-            <div class="store-item-thumb" style="background-image: url('https://images.unsplash.com/photo-1635863138275-d9b33299680b?auto=format&fit=crop&w=400&q=80');">
-              <span class="store-tag">PS5 Pro</span>
-            </div>
-            <h4>Marvel's Spider-Man 2</h4>
-            <div class="store-price-row">
-              <span class="store-discount">-30%</span>
-              <span class="store-price">$48.99</span>
-            </div>
-          </div>
-          <div class="store-item-card">
-            <div class="store-item-thumb" style="background-image: url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=400&q=80');">
-              <span class="store-tag">GOTY</span>
-            </div>
-            <h4>Astro Bot</h4>
-            <div class="store-price-row">
-              <span class="store-price">$59.99</span>
-            </div>
-          </div>
-          <div class="store-item-card">
-            <div class="store-item-thumb" style="background-image: url('https://images.unsplash.com/photo-1563089145-599997674d42?auto=format&fit=crop&w=400&q=80');">
-              <span class="store-tag">DLC Included</span>
-            </div>
-            <h4>Elden Ring: Shadow of the Erdtree</h4>
-            <div class="store-price-row">
-              <span class="store-discount">-40%</span>
-              <span class="store-price">$47.99</span>
-            </div>
-          </div>
-          <div class="store-item-card">
-            <div class="store-item-thumb" style="background-image: url('https://images.unsplash.com/photo-1579373903781-fd5c0c30c4cd?auto=format&fit=crop&w=400&q=80');">
-              <span class="store-tag">PS Plus</span>
-            </div>
-            <h4>God of War Ragnarök</h4>
-            <div class="store-price-row">
-              <span class="store-price">Included with PS Plus</span>
-            </div>
-          </div>
+        <div class="ps5-store-hub-hints">
+          <span><span class="ps5-glyph glyph-cross">✕</span> Open Store</span>
+          <span><span class="ps5-glyph glyph-circle">○</span> Close</span>
+          <span>◀ ▶ Switch Store</span>
         </div>
       </div>
     </div>

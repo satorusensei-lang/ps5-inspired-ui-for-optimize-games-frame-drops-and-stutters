@@ -205,9 +205,9 @@ export function startInAppUpdateDownload({
     installBtn.addEventListener('click', async () => {
       installBtn.disabled = true;
       laterBtn.disabled = true;
-      installBtn.textContent = 'Starting Installer...';
-      statusEl.textContent = 'Launching MYRAA Installer...';
-      detailEl.textContent = 'MYRAA will close automatically so the update can install.';
+      installBtn.textContent = 'Restarting & Installing...';
+      statusEl.textContent = 'Restarting to Install Update...';
+      detailEl.textContent = 'MYRAA will install the update and relaunch automatically.';
 
       const res = await window.electronAPI.installUpdateAndRestart().catch((err) => ({
         success: false,
@@ -341,4 +341,87 @@ export function startInAppUpdateDownload({
     });
 
   return cleanup;
+}
+
+/**
+ * Shared PS5 "What's New" dialog used both by the one-time startup notifier
+ * and by Settings -> System -> What's New in This Version.
+ */
+export function showWhatsNewModal(info, { markSeen = false, onClose, onPlayChime } = {}) {
+  if (!info || !document.body) return null;
+
+  const versionLabel = formatUpdateVersion(info.version);
+  const overlay = document.createElement('div');
+  overlay.className = 'ps5-modal-overlay active ps5-dialog-overlay myraa-update-overlay';
+  overlay.id = 'myraa-whats-new-overlay';
+  overlay.innerHTML = `
+    <div class="ps5-dialog-box ps5-fade-in ps5-update-box" role="dialog" aria-modal="true" aria-labelledby="myraa-whats-new-title">
+      <div class="myraa-update-eyebrow">System Software</div>
+      <div class="ps5-dialog-title" id="myraa-whats-new-title">What's New</div>
+      <div class="ps5-dialog-sub myraa-update-sub" id="myraa-whats-new-sub"></div>
+      <div class="myraa-update-notes" id="myraa-whats-new-notes"></div>
+      <div class="myraa-update-releases-row">
+        <span class="myraa-update-releases-label">Releases:</span>
+        <button class="myraa-update-releases-link" id="myraa-whats-new-releases-link" type="button"></button>
+      </div>
+      <div class="ps5-dialog-actions myraa-update-actions">
+        <button class="ps5-btn-secondary" id="myraa-whats-new-releases-btn" type="button">View Releases</button>
+        <button class="ps5-btn-primary" id="btn-close-whats-new" type="button">Got It</button>
+      </div>
+    </div>
+  `;
+
+  const titleEl = overlay.querySelector('#myraa-whats-new-title');
+  if (titleEl && versionLabel) {
+    titleEl.textContent = `What's New in ${versionLabel}`;
+  }
+
+  const subEl = overlay.querySelector('#myraa-whats-new-sub');
+  if (subEl) {
+    subEl.textContent = versionLabel
+      ? `MYRAA ${versionLabel} — here is what changed and improved:`
+      : 'Here is what changed and improved in this version of MYRAA:';
+  }
+
+  renderUpdateNotes(overlay.querySelector('#myraa-whats-new-notes'), info, { compact: false });
+
+  const releasesUrl = info.releasesUrl || MYRAA_RELEASES_URL;
+  const linkBtn = overlay.querySelector('#myraa-whats-new-releases-link');
+  if (linkBtn) {
+    linkBtn.textContent = releasesUrl;
+    linkBtn.title = releasesUrl;
+    linkBtn.addEventListener('click', () => openUpdateUrl(releasesUrl));
+  }
+
+  const closeAndFinish = () => {
+    if (markSeen && info.version && window.electronAPI?.markWhatsNewSeen) {
+      Promise.resolve(window.electronAPI.markWhatsNewSeen(info.version)).catch(() => {});
+    }
+    if (typeof onClose === 'function') {
+      onClose(overlay);
+    } else if (overlay.parentNode) {
+      overlay.remove();
+    }
+  };
+
+  overlay.querySelector('#myraa-whats-new-releases-btn')?.addEventListener('click', () => {
+    openUpdateUrl(info.releaseUrl || releasesUrl);
+    closeAndFinish();
+  });
+
+  overlay.querySelector('#btn-close-whats-new')?.addEventListener('click', () => {
+    try { onPlayChime?.(); } catch (e) {}
+    closeAndFinish();
+  });
+
+  document.body.appendChild(overlay);
+  try { onPlayChime?.(); } catch (e) {}
+
+  setTimeout(() => {
+    if (document.contains(overlay)) {
+      overlay.querySelector('#btn-close-whats-new')?.focus({ preventScroll: true });
+    }
+  }, 90);
+
+  return overlay;
 }

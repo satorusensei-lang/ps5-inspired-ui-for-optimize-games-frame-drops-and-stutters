@@ -18,6 +18,7 @@ import {
   enterGameHub,
   exitGameHub,
   isHubActive,
+  navigateGameHub,
   triggerActiveActivity,
   handleItemSelect,
   selectIndex
@@ -373,11 +374,10 @@ function handleNavDown() {
     ps5Audio.playNavTick();
     const activeTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
     activeTile?.focus();
+  } else if (isHubActive()) {
+    navigateGameHub('down');
   } else if (!isHubActive()) {
-    const cards = document.querySelectorAll('.ps5-activity-card');
-    if (cards.length > 0) {
-      enterGameHub();
-    }
+    enterGameHub();
   }
 }
 
@@ -395,9 +395,11 @@ function handleNavUp() {
   } else if (isLibraryOpen()) {
     navigateLibraryModal('up');
   } else if (isHubActive()) {
-    exitGameHub();
-    const activeTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
-    activeTile?.focus();
+    if (!navigateGameHub('up')) {
+      exitGameHub();
+      const activeTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
+      activeTile?.focus();
+    }
   } else {
     ps5Audio.playNavTick();
     const activeTab = document.querySelector('.ps5-header-left .ps5-tab.active') || document.getElementById('tab-games');

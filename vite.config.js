@@ -2380,6 +2380,25 @@ function pcLauncherPlugin() {
 export default defineConfig({
   base: './',
   plugins: [pcLauncherPlugin()],
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/');
+          if (normalized.includes('/node_modules/')) return 'vendor';
+          if (normalized.includes('/src/scripts/components/settings-manager.js')) return 'settings';
+          if (normalized.includes('/src/scripts/data/')) return 'catalog-data';
+          if (
+            normalized.includes('/src/scripts/components/artwork-modal.js') ||
+            normalized.includes('/src/scripts/components/overlays.js') ||
+            normalized.includes('/src/scripts/components/control-center.js')
+          ) {
+            return 'ui-overlays';
+          }
+        }
+      }
+    }
+  },
   server: {
     port: 5173
   }

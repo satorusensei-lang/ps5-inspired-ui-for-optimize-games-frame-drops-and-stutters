@@ -373,6 +373,31 @@ function escapeRegExp(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function extractChangelogBodyByRe(lines, headingRe) {
+  let start = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (headingRe.test(lines[i].trim())) {
+      start = i + 1;
+      break;
+    }
+  }
+  if (start === -1) return '';
+  const body = [];
+  for (let i = start; i < lines.length; i += 1) {
+    if (/^##\s+/.test(lines[i])) break;
+    body.push(lines[i]);
+  }
+  return body.join('\n').trim();
+}
+
+function findNewestChangelogVersion(lines) {
+  for (const line of lines) {
+    const match = line.trim().match(/^##\s+\[?v?(\d+\.\d+\.\d+)\]?(?:\s|$)/i);
+    if (match) return normalizeVersion(match[1]);
+  }
+  return '';
+}
+
 function readLocalChangelogNotes(version) {
   const normalized = normalizeVersion(version);
   if (!normalized) return { sections: [], notes: '' };
@@ -382,21 +407,27 @@ function readLocalChangelogNotes(version) {
     if (!fs.existsSync(changelogPath)) return { sections: [], notes: '' };
     const text = fs.readFileSync(changelogPath, 'utf8').replace(/\r\n?/g, '\n');
     const lines = text.split('\n');
-    const headingRe = new RegExp(`^##\\s+\\[?v?${escapeRegExp(normalized)}\\]?(?:\\s|$)`, 'i');
-    let start = -1;
-    for (let i = 0; i < lines.length; i += 1) {
-      if (headingRe.test(lines[i].trim())) {
-        start = i + 1;
-        break;
-      }
+
+    const exact = extractChangelogBodyByRe(
+      lines,
+      new RegExp(`^##\\s+\\[?v?${escapeRegExp(normalized)}\\]?(?:\\s|$)`, 'i')
+    );
+    if (exact) return parseReleaseNotes(exact);
+
+    // CI auto-bumps the patch version after the changelog is written, so the
+    // newest release may only exist as `[Unreleased]` or as the newest entry.
+    // Use those fallbacks only when the requested version is the newest one;
+    // never show newer release notes to an older installed build.
+    const newest = findNewestChangelogVersion(lines);
+    const isNewest = !newest || compareVersions(normalized, newest) >= 0;
+    if (isNewest) {
+      const fallback =
+        extractChangelogBodyByRe(lines, /^##\s+\[?Unreleased\]?(?:\s|$)/i) ||
+        extractChangelogBodyByRe(lines, /^##\s+\[?v?\d+\.\d+\.\d+\]?(?:\s|$)/i);
+      if (fallback) return parseReleaseNotes(fallback);
     }
-    if (start === -1) return { sections: [], notes: '' };
-    const body = [];
-    for (let i = start; i < lines.length; i += 1) {
-      if (/^##\s+/.test(lines[i])) break;
-      body.push(lines[i]);
-    }
-    return parseReleaseNotes(body.join('\n').trim());
+
+    return { sections: [], notes: '' };
   } catch (e) {
     return { sections: [], notes: '' };
   }

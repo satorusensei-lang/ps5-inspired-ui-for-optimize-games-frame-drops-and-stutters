@@ -13,6 +13,7 @@ import {
   markUpdateSeen,
   openUpdateUrl,
   renderUpdateNotes,
+  showWhatsNewModal,
   startInAppUpdateDownload
 } from './update-notes.js';
 
@@ -209,76 +210,13 @@ function showUpdateDialog(info) {
 }
 
 function showWhatsNewDialog(info) {
-  if (!info || !document.body) return;
-
-  const versionLabel = formatUpdateVersion(info.version);
-  const overlay = document.createElement('div');
-  overlay.className = 'ps5-modal-overlay active ps5-dialog-overlay myraa-update-overlay';
-  overlay.id = 'myraa-whats-new-overlay';
-  overlay.innerHTML = `
-    <div class="ps5-dialog-box ps5-fade-in ps5-update-box" role="dialog" aria-modal="true" aria-labelledby="myraa-whats-new-title">
-      <div class="myraa-update-eyebrow">System Software Updated</div>
-      <div class="ps5-dialog-title" id="myraa-whats-new-title">What's New</div>
-      <div class="ps5-dialog-sub myraa-update-sub" id="myraa-whats-new-sub"></div>
-      <div class="myraa-update-notes" id="myraa-whats-new-notes"></div>
-      <div class="myraa-update-releases-row">
-        <span class="myraa-update-releases-label">Releases:</span>
-        <button class="myraa-update-releases-link" id="myraa-whats-new-releases-link" type="button"></button>
-      </div>
-      <div class="ps5-dialog-actions myraa-update-actions">
-        <button class="ps5-btn-secondary" id="myraa-whats-new-releases-btn" type="button">View Releases</button>
-        <button class="ps5-btn-primary" id="btn-close-whats-new" type="button">Got It</button>
-      </div>
-    </div>
-  `;
-
-  const titleEl = overlay.querySelector('#myraa-whats-new-title');
-  if (titleEl && versionLabel) {
-    titleEl.textContent = `What's New in ${versionLabel}`;
-  }
-
-  const subEl = overlay.querySelector('#myraa-whats-new-sub');
-  if (subEl) {
-    subEl.textContent = versionLabel
-      ? `MYRAA has been updated to ${versionLabel}. Here is what changed and improved:`
-      : 'MYRAA has been updated. Here is what changed and improved:';
-  }
-
-  renderUpdateNotes(overlay.querySelector('#myraa-whats-new-notes'), info, { compact: false });
-
-  const releasesUrl = info.releasesUrl || MYRAA_RELEASES_URL;
-  const linkBtn = overlay.querySelector('#myraa-whats-new-releases-link');
-  if (linkBtn) {
-    linkBtn.textContent = releasesUrl;
-    linkBtn.title = releasesUrl;
-    linkBtn.addEventListener('click', () => openUpdateUrl(releasesUrl));
-  }
-
-  const markSeenAndClose = () => {
-    if (info.version && window.electronAPI?.markWhatsNewSeen) {
-      Promise.resolve(window.electronAPI.markWhatsNewSeen(info.version)).catch(() => {});
+  showWhatsNewModal(info, {
+    markSeen: true,
+    onClose: (overlay) => closeUpdateDialog(overlay),
+    onPlayChime: () => {
+      try { ps5Audio.playSelectChime(); } catch (e) {}
     }
-    closeUpdateDialog(overlay);
-  };
-
-  overlay.querySelector('#myraa-whats-new-releases-btn')?.addEventListener('click', () => {
-    openUpdateUrl(info.releaseUrl || releasesUrl);
-    markSeenAndClose();
   });
-
-  overlay.querySelector('#btn-close-whats-new')?.addEventListener('click', () => {
-    try { ps5Audio.playSelectChime(); } catch (e) {}
-    markSeenAndClose();
-  });
-
-  document.body.appendChild(overlay);
-  try { ps5Audio.playSelectChime(); } catch (e) {}
-
-  setTimeout(() => {
-    if (document.contains(overlay)) {
-      overlay.querySelector('#btn-close-whats-new')?.focus({ preventScroll: true });
-    }
-  }, 90);
 }
 
 function maybeShowPendingUpdate() {

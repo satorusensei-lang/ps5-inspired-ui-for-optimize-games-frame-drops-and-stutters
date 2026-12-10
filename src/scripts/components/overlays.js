@@ -280,6 +280,10 @@ export function openOverlay(overlayId) {
     if (scroll) scroll.scrollTop = 0;
   }
 
+  if (overlayId === 'ps5-store-modal') {
+    refreshPlayStationStoreHub();
+  }
+
   if (overlayId === 'ps5-notifications-hub') {
     const dndActive = getNotificationSettings().doNotDisturb === true;
     const dndToggle = document.getElementById('notify-dnd-toggle-btn');
@@ -350,6 +354,232 @@ export function closeActiveOverlay(playSound = true) {
   }, 50);
 
   return true;
+}
+
+const STORE_HUB_ICONS = {
+  steam: '<svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor"><path d="M12 2a10 10 0 0 0-9.96 9.1l5.35 2.21a2.84 2.84 0 0 1 1.6-.49l2.38-3.45v-.05a3.78 3.78 0 1 1 3.78 3.78h-.09l-3.4 2.43a2.85 2.85 0 0 1-5.64.57l-3.83-1.58A10 10 0 1 0 12 2z"/></svg>',
+  xbox: '<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm4.83 3.92A8.17 8.17 0 0 1 19.6 10c-1.5-2.06-3.7-3.49-5.8-4.38a9.87 9.87 0 0 1 3.03.3zM7.17 5.92a9.87 9.87 0 0 1 3.03-.3c-2.1.89-4.3 2.32-5.8 4.38a8.17 8.17 0 0 1 2.77-4.08zM12 9.42c2.44 1.64 5.26 4.4 6.23 7.36a8.14 8.14 0 0 1-12.46 0C6.74 13.82 9.56 11.06 12 9.42z"/></svg>',
+  epic: '<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M5 3h14a1 1 0 0 1 1 1v12.4a2 2 0 0 1-1.1 1.79L12 21.5l-6.9-3.31A2 2 0 0 1 4 16.4V4a1 1 0 0 1 1-1zm3.5 4v7h7v-2h-4.5v-1h3.5v-1.8H11V9h4.5V7h-7z"/></svg>',
+  ea: '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 16l4.5-8h6l-1.5 2.5H9.8L8.6 12.5h4.2l-1.3 2.2H7.4l-.8 1.3H4zm10.5 0L18 8l3 8h-2.3l-.5-1.5h-2.3l-.7 1.5h-0.7z"/></svg>',
+  ubisoft: '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 7a5 5 0 1 1-4.5 7.2"/></svg>',
+  riot: '<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 3L3 8l2 9 4 1.5V12l2 6.5 3 .5V10.5l2 8 3-1 2-9.5L12 3zm-2 16.5l4.5 1.5 2.5-1.5-7-1v1z"/></svg>',
+  gog: '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M9 12h6M12 9v6"/></svg>'
+};
+
+let storeHubState = {
+  tab: 'installed',
+  stores: [],
+  activeIndex: 0
+};
+
+function renderStoreHubContent() {
+  const modal = document.getElementById('ps5-store-modal');
+  const body = document.getElementById('ps5-store-hub-body');
+  if (!modal || !body) return;
+
+  modal.querySelectorAll('.ps5-store-tab').forEach((tabBtn) => {
+    const isActive = tabBtn.dataset.storeTab === storeHubState.tab;
+    tabBtn.classList.toggle('active', isActive);
+    tabBtn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  });
+
+  const stores = storeHubState.stores || [];
+  if (storeHubState.activeIndex >= stores.length) storeHubState.activeIndex = 0;
+
+  if (storeHubState.tab === 'featured') {
+    body.innerHTML = `
+      <div class="ps5-store-featured-grid">
+        ${(stores.length ? stores : [{ id: 'steam', name: 'Steam', tagline: 'Install a PC storefront to launch directly from MYRAA.' }]).map((s) => `
+          <div class="ps5-store-featured-card" tabindex="0" data-launch-store="${s.id}">
+            <div class="ps5-store-featured-icon">${STORE_HUB_ICONS[s.id] || STORE_HUB_ICONS.steam}</div>
+            <div class="ps5-store-featured-meta">
+              <div class="ps5-store-featured-name">${s.name}</div>
+              <div class="ps5-store-featured-sub">${s.tagline || 'PC Storefront'}</div>
+            </div>
+            <button class="ps5-btn-primary ps5-store-mini-open" type="button" data-launch-store="${s.id}">Open</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    wireStoreHubActions(body);
+    return;
+  }
+
+  if (storeHubState.tab === 'sync') {
+    const totalInstalled = stores.reduce((acc, s) => acc + Number(s.installedCount || 0), 0);
+    body.innerHTML = `
+      <div class="ps5-store-sync-panel">
+        <div class="ps5-store-sync-summary">
+          <div>
+            <div class="ps5-store-eyebrow">Library Synchronization</div>
+            <h3>${stores.length} Installed Storefront${stores.length === 1 ? '' : 's'} Detected</h3>
+            <p>${totalInstalled} installed games discovered across your active PC storefronts.</p>
+          </div>
+          <div class="ps5-store-sync-btns">
+            <button class="ps5-btn-primary" id="ps5-store-sync-now-btn" type="button">Sync All Stores Now</button>
+            <button class="ps5-btn-secondary" id="ps5-store-open-settings-sync" type="button">Open Sync Diagnostics</button>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#ps5-store-sync-now-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Synchronizing...';
+      try {
+        if (window.electronAPI?.syncAllStores) await window.electronAPI.syncAllStores();
+        else if (window.electronAPI?.syncNow) await window.electronAPI.syncNow();
+        if (typeof window.ps5SyncPCGames === 'function') await window.ps5SyncPCGames(true);
+        await refreshPlayStationStoreHub();
+        showPS5Notification({ title: 'Store Sync Complete', subtitle: 'Your installed stores and games are up to date.' });
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Sync All Stores Now';
+        }
+      }
+    });
+    body.querySelector('#ps5-store-open-settings-sync')?.addEventListener('click', () => {
+      closeActiveOverlay(false);
+      openOverlay('ps5-settings-modal');
+    });
+    return;
+  }
+
+  if (!stores.length) {
+    body.innerHTML = `
+      <div class="ps5-store-empty">
+        <h3>No PC Game Stores Detected</h3>
+        <p>Install Steam, Xbox App, Epic Games Store, EA App, Ubisoft Connect, Riot Client, or GOG Galaxy on this PC to launch and sync them here.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const activeStore = stores[storeHubState.activeIndex] || stores[0];
+  const countText = activeStore.installedCount > 0
+    ? `${activeStore.installedCount} Installed Game${activeStore.installedCount === 1 ? '' : 's'}`
+    : (activeStore.ownedCount > 0 ? `${activeStore.ownedCount} Owned Title${activeStore.ownedCount === 1 ? '' : 's'}` : 'Launcher Ready');
+
+  body.innerHTML = `
+    <div class="ps5-store-carousel" role="listbox" aria-label="Installed Game Stores">
+      ${stores.map((s, idx) => `
+        <button class="ps5-store-tile ${idx === storeHubState.activeIndex ? 'active' : ''}" data-store-idx="${idx}" type="button" role="option" aria-selected="${idx === storeHubState.activeIndex}">
+          <div class="ps5-store-tile-icon">${STORE_HUB_ICONS[s.id] || STORE_HUB_ICONS.steam}</div>
+          <span class="ps5-store-tile-label">${s.shortName || s.name}</span>
+        </button>
+      `).join('')}
+    </div>
+    <div class="ps5-store-spotlight">
+      <div class="ps5-store-eyebrow">${activeStore.status || 'Installed • Ready'} • ${countText}</div>
+      <h3 class="ps5-store-spotlight-title">${activeStore.name}</h3>
+      <p class="ps5-store-spotlight-sub">${activeStore.tagline || 'PC Storefront'}</p>
+      <div class="ps5-store-spotlight-actions">
+        <button class="ps5-play-btn ps5-store-open-pill" id="ps5-store-launch-btn" type="button" data-launch-store="${activeStore.id}">
+          Open ${activeStore.name}
+        </button>
+        <button class="ps5-btn-secondary ps5-store-sync-pill" id="ps5-store-sync-btn" type="button">
+          Sync Library
+        </button>
+      </div>
+    </div>
+  `;
+
+  body.querySelectorAll('.ps5-store-tile').forEach((tile) => {
+    tile.addEventListener('click', () => {
+      const idx = Number(tile.dataset.storeIdx);
+      if (Number.isFinite(idx) && idx !== storeHubState.activeIndex) {
+        storeHubState.activeIndex = idx;
+        try { ps5Audio.playNavTick(); } catch (e) {}
+        renderStoreHubContent();
+        body.querySelector(`.ps5-store-tile[data-store-idx="${idx}"]`)?.focus({ preventScroll: true });
+      }
+    });
+  });
+
+  body.querySelector('#ps5-store-sync-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Syncing...';
+    try {
+      if (window.electronAPI?.syncAllStores) await window.electronAPI.syncAllStores();
+      if (typeof window.ps5SyncPCGames === 'function') await window.ps5SyncPCGames(true);
+      await refreshPlayStationStoreHub();
+      showPS5Notification({ title: `${activeStore.name} Synced`, subtitle: 'Library refreshed.' });
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Sync Library';
+      }
+    }
+  });
+
+  wireStoreHubActions(body);
+}
+
+function wireStoreHubActions(root) {
+  root.querySelectorAll('[data-launch-store]').forEach((el) => {
+    el.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const storeId = el.getAttribute('data-launch-store');
+      if (!storeId) return;
+      try { ps5Audio.playSelectChime(); } catch (err) {}
+      if (window.electronAPI?.launchStoreApp) {
+        const res = await window.electronAPI.launchStoreApp(storeId);
+        if (res?.success) {
+          showPS5Notification({ title: `Opening ${res.launched || storeId}`, subtitle: 'Launching storefront application...' });
+        } else {
+          showPS5Notification({ title: 'Could Not Open Store', subtitle: res?.error || 'Store launcher not found.' });
+        }
+      }
+    });
+  });
+}
+
+let storeHubWired = false;
+async function refreshPlayStationStoreHub() {
+  const modal = document.getElementById('ps5-store-modal');
+  const body = document.getElementById('ps5-store-hub-body');
+  if (!modal || !body) return;
+
+  if (!storeHubWired) {
+    storeHubWired = true;
+    modal.querySelectorAll('.ps5-store-tab').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        storeHubState.tab = tabBtn.dataset.storeTab || 'installed';
+        try { ps5Audio.playNavTick(); } catch (e) {}
+        renderStoreHubContent();
+      });
+    });
+
+    modal.addEventListener('keydown', (e) => {
+      if (storeHubState.tab !== 'installed' || !storeHubState.stores.length) return;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        storeHubState.activeIndex = (storeHubState.activeIndex + 1) % storeHubState.stores.length;
+        try { ps5Audio.playNavTick(); } catch (err) {}
+        renderStoreHubContent();
+        modal.querySelector(`.ps5-store-tile[data-store-idx="${storeHubState.activeIndex}"]`)?.focus({ preventScroll: true });
+      } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        storeHubState.activeIndex = (storeHubState.activeIndex - 1 + storeHubState.stores.length) % storeHubState.stores.length;
+        try { ps5Audio.playNavTick(); } catch (err) {}
+        renderStoreHubContent();
+        modal.querySelector(`.ps5-store-tile[data-store-idx="${storeHubState.activeIndex}"]`)?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  if (window.electronAPI?.detectInstalledStores) {
+    try {
+      const res = await window.electronAPI.detectInstalledStores();
+      if (res?.success && Array.isArray(res.stores)) {
+        storeHubState.stores = res.stores;
+      }
+    } catch (e) {}
+  }
+
+  renderStoreHubContent();
 }
 
 export function hasActiveOverlay() {

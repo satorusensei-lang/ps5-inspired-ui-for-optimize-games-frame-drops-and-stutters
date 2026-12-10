@@ -25,17 +25,7 @@ function escapeRegExp(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Extract the body of the changelog entry for a version.
- * Supports `## [1.2.3] - date`, `## 1.2.3`, and `## v1.2.3`.
- */
-export function extractChangelogSection(markdown, version) {
-  const text = String(markdown || '').replace(/\r\n?/g, '\n');
-  const normalized = normalizeVersion(version);
-  if (!normalized) return '';
-
-  const lines = text.split('\n');
-  const headingRe = new RegExp(`^##\\s+\\[?v?${escapeRegExp(normalized)}\\]?(?:\\s|$)`, 'i');
+function extractSectionByHeadingRe(lines, headingRe) {
   let start = -1;
   for (let i = 0; i < lines.length; i += 1) {
     if (headingRe.test(lines[i].trim())) {
@@ -51,6 +41,31 @@ export function extractChangelogSection(markdown, version) {
     body.push(lines[i]);
   }
   return body.join('\n').trim();
+}
+
+/**
+ * Extract the body of the changelog entry for a version.
+ * Supports `## [1.2.3] - date`, `## 1.2.3`, and `## v1.2.3`.
+ * Falls back to `## [Unreleased]` and then the newest `## [...]` entry so
+ * CI auto-bumped releases still display real feature notes.
+ */
+export function extractChangelogSection(markdown, version) {
+  const text = String(markdown || '').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  const normalized = normalizeVersion(version);
+
+  if (normalized) {
+    const exact = extractSectionByHeadingRe(
+      lines,
+      new RegExp(`^##\\s+\\[?v?${escapeRegExp(normalized)}\\]?(?:\\s|$)`, 'i')
+    );
+    if (exact) return exact;
+  }
+
+  const unreleased = extractSectionByHeadingRe(lines, /^##\s+\[?Unreleased\]?(?:\s|$)/i);
+  if (unreleased) return unreleased;
+
+  return extractSectionByHeadingRe(lines, /^##\s+\[?v?\d+\.\d+\.\d+\]?(?:\s|$)/i);
 }
 
 export function collectCommitSubjects(previousSha, repoRoot = DEFAULT_REPO_ROOT) {

@@ -3,6 +3,7 @@ const path = require('path');
 const http = require('http');
 const child_process = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const util = require('util');
 const { pathToFileURL } = require('url');
 const { readXboxAccountGames, stripXboxPlatformSuffix, mergeXboxMetadataIntoRecord } = require('./xbox-sync.cjs');
@@ -264,6 +265,46 @@ function getSettingsStore() {
   return settingsStore;
 }
 
+let updateStateStore = null;
+function getUpdateStateStore() {
+  if (!updateStateStore) {
+    const dataDir = getUserDataDir();
+    updateStateStore = new JsonStore(path.join(dataDir, 'update_state.json'), {
+      lastSeenUpdateVersion: '',
+      lastSeenUpdateAt: 0,
+      lastLaunchedVersion: '',
+      lastWhatsNewVersion: ''
+    });
+
+    // One-time migration: earlier builds stored update bookkeeping in
+    // ps5_settings.json. Copy those values so an already-skipped release does
+    // not prompt again after this change.
+    try {
+      const legacy = getSettingsStore()?.data || {};
+      const legacySeen = updateChecker.normalizeVersion(legacy.lastSeenUpdateVersion);
+      const legacyLaunched = updateChecker.normalizeVersion(legacy.lastLaunchedVersion);
+      const legacyWhatsNew = updateChecker.normalizeVersion(legacy.lastWhatsNewVersion);
+      let changed = false;
+      if (!updateStateStore.data.lastSeenUpdateVersion && legacySeen) {
+        updateStateStore.data.lastSeenUpdateVersion = legacySeen;
+        const seenAt = Number(legacy.lastSeenUpdateAt);
+        if (Number.isFinite(seenAt) && seenAt > 0) updateStateStore.data.lastSeenUpdateAt = seenAt;
+        changed = true;
+      }
+      if (!updateStateStore.data.lastLaunchedVersion && legacyLaunched) {
+        updateStateStore.data.lastLaunchedVersion = legacyLaunched;
+        changed = true;
+      }
+      if (!updateStateStore.data.lastWhatsNewVersion && legacyWhatsNew) {
+        updateStateStore.data.lastWhatsNewVersion = legacyWhatsNew;
+        changed = true;
+      }
+      if (changed) updateStateStore.saveSoon();
+    } catch (e) {}
+  }
+  return updateStateStore;
+}
+
 const gameBoost = createGameBoostManager(getUserDataDir);
 
 // --------------------------------------------------------------------------
@@ -274,17 +315,17 @@ const gameBoost = createGameBoostManager(getUserDataDir);
 // update screen performs a forced check and can surface the error.
 async function maybeNotifyUpdateAvailable() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const store = getSettingsStore();
+  const updateStore = getUpdateStateStore();
   const currentVersion = updateChecker.resolveCurrentVersion();
-  const lastLaunched = updateChecker.normalizeVersion(store?.data?.lastLaunchedVersion);
-  const whatsNewSeen = updateChecker.normalizeVersion(store?.data?.lastWhatsNewVersion);
+  const lastLaunched = updateChecker.normalizeVersion(updateStore?.data?.lastLaunchedVersion);
+  const whatsNewSeen = updateChecker.normalizeVersion(updateStore?.data?.lastWhatsNewVersion);
 
-  if (store && currentVersion && currentVersion !== lastLaunched) {
-    store.data = {
-      ...store.data,
+  if (updateStore && currentVersion && currentVersion !== lastLaunched) {
+    updateStore.data = {
+      ...updateStore.data,
       lastLaunchedVersion: currentVersion
     };
-    store.saveSoon();
+    updateStore.saveSoon();
   }
 
   let info = null;
@@ -297,7 +338,7 @@ async function maybeNotifyUpdateAvailable() {
   if (info?.success && info.updateAvailable && info.latestVersion) {
     // Only show the dialog once per released version. "Remind Me Later" keeps the
     // current session quiet without writing this value.
-    const seen = updateChecker.normalizeVersion(store?.data?.lastSeenUpdateVersion);
+    const seen = updateChecker.normalizeVersion(updateStore?.data?.lastSeenUpdateVersion);
     if (!seen || updateChecker.compareVersions(info.latestVersion, seen) > 0) {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('updates:available', info);
@@ -311,7 +352,7 @@ async function maybeNotifyUpdateAvailable() {
     currentVersion &&
     (
       (lastLaunched && updateChecker.compareVersions(currentVersion, lastLaunched) > 0) ||
-      (!lastLaunched && Boolean(store?.data?.setupCompleted))
+      (!lastLaunched && Boolean(getSettingsStore()?.data?.setupCompleted))
     )
   );
   const notYetShownWhatsNew = !whatsNewSeen || updateChecker.compareVersions(currentVersion, whatsNewSeen) > 0;
@@ -733,12 +774,71 @@ function resolveSteamExecutables(targetAppId) {
 // --------------------------------------------------------------------------
 let activeGameMonitorInterval = null;
 let activeMonitoredGame = null;
+let gameplayTimerProcess = null;
+
+function setMyraaProcessPriorities(idle) {
+  const prio = os.constants?.priority || {};
+  const mainTarget = idle ? (prio.PRIORITY_BELOW_NORMAL ?? 10) : (prio.PRIORITY_NORMAL ?? 0);
+  const childTarget = idle ? (prio.PRIORITY_LOW ?? 19) : (prio.PRIORITY_NORMAL ?? 0);
+
+  try { os.setPriority(process.pid, mainTarget); } catch (e) {}
+  try {
+    const metrics = typeof app.getAppMetrics === 'function' ? app.getAppMetrics() : [];
+    for (const m of metrics) {
+      if (!m || !m.pid || m.pid === process.pid) continue;
+      const target = (m.type === 'GPU' || m.type === 'Browser') ? mainTarget : childTarget;
+      try { os.setPriority(m.pid, target); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+function startGameplayTimerResolution() {
+  if (process.platform !== 'win32' || gameplayTimerProcess) return;
+  try {
+    const psCmd = [
+      'Add-Type -MemberDefinition \'[DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint uPeriod); [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint uPeriod);\' -Name WinMM -Namespace MyraaTimer;',
+      '[void][MyraaTimer.WinMM]::timeBeginPeriod(1);',
+      'try { [void][Console]::In.ReadLine() } finally { [void][MyraaTimer.WinMM]::timeEndPeriod(1) }'
+    ].join(' ');
+    const proc = child_process.spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd],
+      {
+        stdio: ['pipe', 'ignore', 'ignore'],
+        windowsHide: true
+      }
+    );
+    proc.on('exit', () => {
+      if (gameplayTimerProcess === proc) gameplayTimerProcess = null;
+    });
+    proc.on('error', () => {
+      if (gameplayTimerProcess === proc) gameplayTimerProcess = null;
+    });
+    gameplayTimerProcess = proc;
+  } catch (e) {}
+}
+
+function stopGameplayTimerResolution() {
+  const proc = gameplayTimerProcess;
+  if (!proc) return;
+  gameplayTimerProcess = null;
+  try { proc.stdin?.end(); } catch (e) {}
+  setTimeout(() => {
+    try { if (!proc.killed) proc.kill(); } catch (e) {}
+  }, 400);
+}
 
 function setGameplayIdleThrottling(paused) {
-  isGameplayBoostPaused = Boolean(paused);
+  const isPaused = Boolean(paused);
+  isGameplayBoostPaused = isPaused;
+  setMyraaProcessPriorities(isPaused);
+  if (isPaused) startGameplayTimerResolution();
+  else stopGameplayTimerResolution();
+
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
-      mainWindow.webContents.setBackgroundThrottling(Boolean(paused));
+      mainWindow.webContents.setBackgroundThrottling(isPaused);
+      mainWindow.webContents.send('window:idle-state', isPaused);
     } catch (e) {}
   }
 }
@@ -2175,7 +2275,7 @@ ipcMain.handle('updates:check', async (event, options = {}) => {
   const force = options?.force === true;
   const result = await updateChecker.checkForUpdates({ force });
   if (options?.respectSeen === true && result?.success && result.updateAvailable && result.latestVersion) {
-    const store = getSettingsStore();
+    const store = getUpdateStateStore();
     const seen = updateChecker.normalizeVersion(store?.data?.lastSeenUpdateVersion);
     if (seen && updateChecker.compareVersions(result.latestVersion, seen) <= 0) {
       return { ...result, skipped: true };
@@ -2188,7 +2288,7 @@ ipcMain.handle('updates:mark-seen', async (event, version) => {
   if (!isTrustedIpcSender(event)) return { success: false };
   const normalized = updateChecker.normalizeVersion(version);
   if (!updateChecker.parseSemver(normalized)) return { success: false };
-  const store = getSettingsStore();
+  const store = getUpdateStateStore();
   if (!store) return { success: false };
   store.data = {
     ...store.data,
@@ -2203,7 +2303,7 @@ ipcMain.handle('updates:mark-whats-new-seen', async (event, version) => {
   if (!isTrustedIpcSender(event)) return { success: false };
   const normalized = updateChecker.normalizeVersion(version);
   if (!updateChecker.parseSemver(normalized)) return { success: false };
-  const store = getSettingsStore();
+  const store = getUpdateStateStore();
   if (!store) return { success: false };
   store.data = {
     ...store.data,
@@ -2212,6 +2312,17 @@ ipcMain.handle('updates:mark-whats-new-seen', async (event, version) => {
   };
   store.saveSoon();
   return { success: true, lastWhatsNewVersion: normalized };
+});
+
+ipcMain.handle('updates:get-whats-new', async (event, version) => {
+  if (!isTrustedIpcSender(event)) {
+    return { success: false, error: 'Untrusted request.' };
+  }
+  try {
+    return await updateChecker.getWhatsNew(version);
+  } catch (err) {
+    return { success: false, error: String(err?.message || err || 'Could not load release notes.') };
+  }
 });
 
 const UPDATE_DOWNLOAD_DIR = () => path.join(app.getPath('temp'), 'MYRAA-Updates');
@@ -2706,7 +2817,7 @@ ipcMain.handle('updates:cancel-download', async (event) => {
   return { success: false };
 });
 
-ipcMain.handle('updates:install-and-restart', async (event) => {
+ipcMain.handle('updates:install-and-restart', async (event, options = {}) => {
   if (!isTrustedIpcSender(event)) {
     return { success: false, error: 'Untrusted install request.' };
   }
@@ -2723,28 +2834,58 @@ ipcMain.handle('updates:install-and-restart', async (event) => {
   }
 
   try {
-    const store = getSettingsStore();
+    const store = getUpdateStateStore();
     if (store && updateDownloadState.version && updateChecker.parseSemver(updateDownloadState.version)) {
       store.data = {
         ...store.data,
-        lastSeenUpdateVersion: updateDownloadState.version,
+        lastSeenUpdateVersion: updateChecker.normalizeVersion(updateDownloadState.version),
         lastSeenUpdateAt: Date.now()
       };
-      store.saveSoon();
+      store.saveNow();
     }
 
-    const child = child_process.spawn(installerPath, [], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: false
-    });
-    child.unref();
+    const useSilent = options?.silent !== undefined ? Boolean(options.silent) : app.isPackaged;
+    if (useSilent && process.platform === 'win32') {
+      const relaunchExe = process.execPath;
+      const helperScriptPath = path.join(expectedDir, 'apply-update.ps1');
+      const escapePsSingle = (val) => String(val || '').replace(/'/g, "''");
+      const psScript = [
+        '$ErrorActionPreference = "SilentlyContinue"',
+        `try { Wait-Process -Id ${process.pid} -Timeout 20 } catch {}`,
+        `$installer = '${escapePsSingle(installerPath)}'`,
+        `$relaunch = '${escapePsSingle(relaunchExe)}'`,
+        '$proc = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru -WindowStyle Hidden',
+        'if ($relaunch -and (Test-Path $relaunch)) {',
+        '  Start-Process -FilePath $relaunch',
+        '}',
+        `Remove-Item -LiteralPath '${escapePsSingle(helperScriptPath)}' -Force -ErrorAction SilentlyContinue`
+      ].join('\r\n');
+      fs.writeFileSync(helperScriptPath, psScript, 'utf8');
+
+      const child = child_process.spawn(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helperScriptPath],
+        {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true
+        }
+      );
+      child.unref();
+    } else {
+      const child = child_process.spawn(installerPath, [], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false
+      });
+      child.unref();
+    }
 
     setTimeout(() => {
       app.quit();
     }, 300);
 
-    return { success: true };
+    return { success: true, silent: useSilent };
   } catch (err) {
     return { success: false, error: String(err?.message || err || 'Could not launch installer.') };
   }
@@ -4086,6 +4227,38 @@ function getArtworkDiagnostics() {
   return { totalArtworkDownloads, failedArtworkDownloads };
 }
 
+function parseSteamManifestInstallState(sApps, content) {
+  const sizeBytes = parseInt(content.match(/"SizeOnDisk"\s+"([^"]+)"/)?.[1] || '0', 10);
+  let effectiveBytes = Number.isFinite(sizeBytes) && sizeBytes > 0 ? sizeBytes : 0;
+
+  if (effectiveBytes <= 1048576) {
+    const depotSection = content.match(/"InstalledDepots"\s*\{([\s\S]*?)\n\t\}/)?.[1] || '';
+    let depotSum = 0;
+    for (const match of depotSection.matchAll(/"size"\s+"(\d+)"/g)) {
+      const val = parseInt(match[1], 10);
+      if (Number.isFinite(val) && val > 0) depotSum += val;
+    }
+    if (depotSum > effectiveBytes) effectiveBytes = depotSum;
+  }
+
+  const installDir = content.match(/"installdir"\s+"([^"]+)"/)?.[1] || '';
+  let hasInstallDir = false;
+  if (installDir && sApps) {
+    try {
+      const fullInstallDir = path.join(sApps, 'common', installDir);
+      hasInstallDir = fs.existsSync(fullInstallDir) && fs.readdirSync(fullInstallDir).length > 0;
+    } catch (e) {}
+  }
+
+  const hasDiskBytes = effectiveBytes > 1048576;
+  return {
+    effectiveBytes,
+    hasDiskBytes,
+    hasInstalledContent: hasDiskBytes || hasInstallDir,
+    installDir
+  };
+}
+
 function getSteamAccountDiagnostics() {
   const account = getConnectedSteamAccount();
   const libraryFolders = getSteamLibraryFolders();
@@ -4106,10 +4279,9 @@ function getSteamAccountDiagnostics() {
               const content = fs.readFileSync(path.join(sApps, file), 'utf-8');
               const name = content.match(/"name"\s+"([^"]+)"/)?.[1];
               const appId = content.match(/"appid"\s+"([^"]+)"/)?.[1];
-              const sizeBytes = content.match(/"SizeOnDisk"\s+"([^"]+)"/)?.[1];
               const flags = parseInt(content.match(/"StateFlags"\s+"([^"]+)"/)?.[1] || '0', 10);
-              const hasDiskBytes = sizeBytes && parseInt(sizeBytes, 10) > 1048576;
-              const isInstalled = (flags & 4) !== 0 && Boolean(hasDiskBytes);
+              const { effectiveBytes, hasDiskBytes, hasInstalledContent } = parseSteamManifestInstallState(sApps, content);
+              const isInstalled = (flags & 4) !== 0 && hasInstalledContent;
 
               if (name && appId && !isNonGameSteamApp(name, appId)) {
                 if (favorites.size > 0 && !favorites.has(String(appId))) {
@@ -4120,7 +4292,9 @@ function getSteamAccountDiagnostics() {
                   duplicatesCount++;
                 } else {
                   seenAppIds.add(appId);
-                  const sizeGb = hasDiskBytes ? (parseInt(sizeBytes, 10) / 1073741824).toFixed(1) + ' GB' : 'Ready to Download';
+                  const sizeGb = hasDiskBytes
+                    ? (effectiveBytes / 1073741824).toFixed(1) + ' GB'
+                    : (isInstalled ? 'Installed' : 'Ready to Download');
                   installedGames.push({
                     appId,
                     name,
@@ -4922,22 +5096,21 @@ function scanHostStores() {
               const content = fs.readFileSync(path.join(sApps, file), 'utf-8');
               const name = content.match(/"name"\s+"([^"]+)"/)?.[1];
               const appId = content.match(/"appid"\s+"([^"]+)"/)?.[1];
-              const sizeBytes = content.match(/"SizeOnDisk"\s+"([^"]+)"/)?.[1];
               const flags = parseInt(content.match(/"StateFlags"\s+"([^"]+)"/)?.[1] || '0', 10);
 
               if (!name || !appId || isNonGameSteamApp(name, appId)) continue;
               if (hasSteamFavorites && !steamFavorites.has(String(appId))) continue;
 
               // In Steam: 4 = StateFullyInstalled. 256 = UpdateRunning, 512 = UpdatePaused, 1024 = UpdateStarted, 16 = FilesMissing.
-              const hasDiskBytes = sizeBytes && parseInt(sizeBytes, 10) > 1048576;
+              const { effectiveBytes, hasDiskBytes, hasInstalledContent } = parseSteamManifestInstallState(sApps, content);
               const hasActiveDownloadFlags = (flags & (256 | 512 | 1024 | 16)) !== 0 || flags === 1042;
               const hasDownloadingFolder = fs.existsSync(path.join(sApps, 'downloading', appId));
               const isDownloading = hasActiveDownloadFlags || ((flags & 4) === 0 && hasDownloadingFolder);
-              const isFullyInstalled = (flags & 4) !== 0 && !hasActiveDownloadFlags && hasDiskBytes;
+              const isFullyInstalled = (flags & 4) !== 0 && !hasActiveDownloadFlags && hasInstalledContent;
 
-              let size = 'Ready to Download';
+              let size = isFullyInstalled ? 'Installed' : 'Ready to Download';
               if (hasDiskBytes) {
-                size = (parseInt(sizeBytes, 10) / 1073741824).toFixed(1) + ' GB';
+                size = (effectiveBytes / 1073741824).toFixed(1) + ' GB';
               } else {
                 const bToDl = content.match(/"BytesToDownload"\s+"([^"]+)"/)?.[1];
                 if (bToDl && parseInt(bToDl, 10) > 0) {
@@ -6313,6 +6486,212 @@ ipcMain.handle('media:detect-installed', async () => {
   }
 });
 
+function findExistingFile(candidates = []) {
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch (e) {}
+  }
+  return '';
+}
+
+function detectInstalledGameStores() {
+  const diag = typeof getLiveSteamDiagnostics === 'function' ? getLiveSteamDiagnostics() : null;
+  const storesDiag = diag?.stores || {};
+  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const pf = process.env.ProgramFiles || 'C:\\Program Files';
+  const localApp = process.env.LOCALAPPDATA || '';
+  const result = [];
+
+  // 1. Steam
+  const steamDiag = storesDiag.steam || {};
+  const steamExe = findExistingFile([
+    steamDiag.steamPath ? path.join(steamDiag.steamPath, 'steam.exe') : '',
+    path.join(pf86, 'Steam', 'steam.exe'),
+    path.join(pf, 'Steam', 'steam.exe')
+  ]);
+  if (steamExe || steamDiag.status === 'connected' || (steamDiag.installedCount || 0) > 0) {
+    result.push({
+      id: 'steam',
+      name: 'Steam',
+      shortName: 'STEAM',
+      tagline: 'PC Gaming Storefront & Library',
+      status: 'Installed • Ready',
+      installedCount: Number(steamDiag.installedCount || 0),
+      ownedCount: Number(steamDiag.ownedCount || 0),
+      installPath: steamDiag.steamPath || (steamExe ? path.dirname(steamExe) : ''),
+      exePath: steamExe,
+      launchUri: 'steam://open/main'
+    });
+  }
+
+  // 2. Xbox / Microsoft Store
+  const xboxDiag = storesDiag.xbox || {};
+  const xboxInstalled = Boolean(
+    hasPackage(['microsoft.gamingapp_', 'microsoft.xboxapp_']) ||
+    (xboxDiag.installedCount || 0) > 0 ||
+    xboxDiag.gamertag
+  );
+  if (xboxInstalled) {
+    result.push({
+      id: 'xbox',
+      name: 'Xbox App',
+      shortName: 'XBOX',
+      tagline: 'PC Game Pass & Microsoft Store',
+      status: xboxDiag.gamertag ? `Connected • ${xboxDiag.gamertag}` : 'Installed • Ready',
+      installedCount: Number(xboxDiag.installedCount || 0),
+      ownedCount: Number(xboxDiag.gamePassCount || xboxDiag.installedCount || 0),
+      installPath: xboxDiag.path || 'XboxGames',
+      exePath: '',
+      launchUri: 'msxbox://'
+    });
+  }
+
+  // 3. Epic Games Store
+  const epicDiag = storesDiag.epic || {};
+  const epicExe = findExistingFile([
+    epicDiag.launcherPath || '',
+    path.join(pf86, 'Epic Games', 'Launcher', 'Portal', 'Binaries', 'Win64', 'EpicGamesLauncher.exe'),
+    path.join(pf86, 'Epic Games', 'Launcher', 'Portal', 'Binaries', 'Win32', 'EpicGamesLauncher.exe'),
+    path.join(pf, 'Epic Games', 'Launcher', 'Portal', 'Binaries', 'Win64', 'EpicGamesLauncher.exe')
+  ]);
+  if (epicExe || epicDiag.launcherDetected || epicDiag.status === 'connected') {
+    result.push({
+      id: 'epic',
+      name: 'Epic Games Store',
+      shortName: 'EPIC',
+      tagline: 'Unreal Engine & Epic Library',
+      status: 'Installed • Ready',
+      installedCount: Number(epicDiag.installedCount || 0),
+      ownedCount: Number(epicDiag.ownedCount || 0),
+      installPath: epicExe ? path.dirname(epicExe) : '',
+      exePath: epicExe,
+      launchUri: 'com.epicgames.launcher://'
+    });
+  }
+
+  // 4. EA App
+  const eaExe = findExistingFile([
+    path.join(pf, 'Electronic Arts', 'EA Desktop', 'EA Desktop', 'EADesktop.exe'),
+    path.join(pf86, 'Electronic Arts', 'EA Desktop', 'EA Desktop', 'EADesktop.exe')
+  ]);
+  if (eaExe) {
+    result.push({
+      id: 'ea',
+      name: 'EA App',
+      shortName: 'EA',
+      tagline: 'Electronic Arts PC Storefront',
+      status: 'Installed • Ready',
+      installedCount: 0,
+      ownedCount: 0,
+      installPath: path.dirname(eaExe),
+      exePath: eaExe,
+      launchUri: 'origin2://'
+    });
+  }
+
+  // 5. Ubisoft Connect
+  const ubiDiag = storesDiag.ubisoft || {};
+  const ubiExe = findExistingFile([
+    path.join(pf86, 'Ubisoft', 'Ubisoft Game Launcher', 'UbisoftConnect.exe'),
+    path.join(pf, 'Ubisoft', 'Ubisoft Game Launcher', 'UbisoftConnect.exe')
+  ]);
+  if (ubiExe || ubiDiag.status === 'detected') {
+    result.push({
+      id: 'ubisoft',
+      name: 'Ubisoft Connect',
+      shortName: 'UBISOFT',
+      tagline: 'Ubisoft PC Store & Launcher',
+      status: 'Installed • Ready',
+      installedCount: Number(ubiDiag.installedCount || 0),
+      ownedCount: Number(ubiDiag.installedCount || 0),
+      installPath: ubiExe ? path.dirname(ubiExe) : '',
+      exePath: ubiExe,
+      launchUri: 'uplay://'
+    });
+  }
+
+  // 6. Riot Client
+  const riotDiag = storesDiag.riot || {};
+  const riotExe = findExistingFile([
+    'C:\\Riot Games\\Riot Client\\RiotClientServices.exe',
+    localApp ? path.join(localApp, 'Riot Games', 'Riot Client', 'RiotClientServices.exe') : ''
+  ]);
+  if (riotExe || riotDiag.status === 'detected') {
+    result.push({
+      id: 'riot',
+      name: 'Riot Client',
+      shortName: 'RIOT',
+      tagline: 'VALORANT, League of Legends & TFT',
+      status: 'Installed • Ready',
+      installedCount: Number(riotDiag.installedCount || 0),
+      ownedCount: Number(riotDiag.installedCount || 0),
+      installPath: riotExe ? path.dirname(riotExe) : '',
+      exePath: riotExe,
+      launchUri: 'riotclient://'
+    });
+  }
+
+  // 7. GOG Galaxy
+  const gogExe = findExistingFile([
+    path.join(pf86, 'GOG Galaxy', 'GalaxyClient.exe'),
+    path.join(pf, 'GOG Galaxy', 'GalaxyClient.exe')
+  ]);
+  if (gogExe) {
+    result.push({
+      id: 'gog',
+      name: 'GOG Galaxy',
+      shortName: 'GOG',
+      tagline: 'DRM-Free PC Store & Library',
+      status: 'Installed • Ready',
+      installedCount: 0,
+      ownedCount: 0,
+      installPath: path.dirname(gogExe),
+      exePath: gogExe,
+      launchUri: 'goggalaxy://'
+    });
+  }
+
+  return result;
+}
+
+ipcMain.handle('stores:detect-installed', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false, stores: [] };
+  try {
+    return { success: true, stores: detectInstalledGameStores(), detectedAt: Date.now() };
+  } catch (err) {
+    return { success: false, stores: [], error: err.message };
+  }
+});
+
+ipcMain.handle('stores:launch-store', async (event, storeId) => {
+  if (!isTrustedIpcSender(event)) return { success: false, error: 'Untrusted request.' };
+  try {
+    const stores = detectInstalledGameStores();
+    const target = stores.find((s) => s.id === String(storeId || '').trim());
+    if (!target) {
+      return { success: false, error: 'Store is not currently installed on this PC.' };
+    }
+    if (target.exePath && fs.existsSync(target.exePath)) {
+      const child = child_process.spawn(target.exePath, [], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false
+      });
+      child.unref();
+      return { success: true, launched: target.name };
+    }
+    if (target.launchUri && isAllowedExternalUrl(target.launchUri)) {
+      await shell.openExternal(target.launchUri);
+      return { success: true, launched: target.name };
+    }
+    return { success: false, error: `No launch target found for ${target.name}.` };
+  } catch (err) {
+    return { success: false, error: String(err?.message || err || 'Could not launch store.') };
+  }
+});
+
 ipcMain.handle('steam:get-downloads', async () => {
   try {
     const downloads = await getEnrichedSteamDownloads();
@@ -6691,6 +7070,15 @@ function startSteamLibraryWatcher() {
     }
   }
 
+  // Also watch all secondary Steam library folders from libraryfolders.vdf
+  try {
+    const libs = typeof getSteamLibraries === 'function' ? getSteamLibraries() : [];
+    for (const lib of libs) {
+      const sApps = path.join(lib, 'steamapps');
+      if (fs.existsSync(sApps)) dirsToWatch.add(sApps);
+    }
+  } catch (e) {}
+
   const triggerChange = () => {
     if (isGameplayBoostPaused) return;
     if (steamWatcherDebounce) clearTimeout(steamWatcherDebounce);
@@ -6847,6 +7235,8 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   stopLaunchReadinessWatcher();
+  stopGameplayTimerResolution();
+  setMyraaProcessPriorities(false);
   isGameplayBoostPaused = false;
   if (gameBoost.getCurrentState().active) {
     gameBoost.disableGameBoost({ restoreClosedApps: false }).catch(() => {});

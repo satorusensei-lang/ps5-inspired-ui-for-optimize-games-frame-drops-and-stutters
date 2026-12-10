@@ -29,6 +29,7 @@ import {
   markUpdateSeen,
   openUpdateUrl,
   renderUpdateNotes,
+  showWhatsNewModal,
   startInAppUpdateDownload
 } from './update-notes.js';
 
@@ -432,6 +433,15 @@ export function initSettingsManager() {
     navigateToSettingsView('steam-diagnostics');
   };
   window.ps5OpenStoreDiagnostics = window.ps5OpenSteamDiagnostics;
+
+  // Allow dashboard widgets (e.g. the PS5 hub Storage card) to open a
+  // specific Settings view directly.
+  window.ps5OpenSettingsView = (view = 'main') => {
+    openOverlay('ps5-settings-modal');
+    if (view && view !== 'main' && typeof navigateToSettingsView === 'function') {
+      navigateToSettingsView(view);
+    }
+  };
 
   loadSettings();
   applyAllSystemSettings();
@@ -1122,117 +1132,86 @@ function renderSteamDiagnosticsHtml() {
   const steamAccount = diag.connectedAccount || {};
   const steamId64 = steamAccount.steamId64 || diag.steamId64 || 'Unknown';
 
+  const storeRows = [
+    {
+      id: 'steam',
+      name: 'Steam',
+      connected: stores.steam?.status === 'connected' || (diag.installedGamesCount ?? 0) > 0,
+      statusText: stores.steam?.statusLabel || (diag.syncStatus || 'Connected'),
+      detail: `${steamAccount.personaName || 'Steam User'} • ${diag.installedGamesCount ?? 0} Installed • ${diag.totalFavorites ?? 0} Favorites`
+    },
+    {
+      id: 'xbox',
+      name: 'Xbox / PC Game Pass',
+      connected: stores.xbox?.status === 'connected',
+      statusText: stores.xbox?.statusLabel || 'Standby',
+      detail: `${stores.xbox?.installedCount ?? 0} Installed • ${stores.xbox?.gamePassCount ?? 0} Owned`
+    },
+    {
+      id: 'epic',
+      name: 'Epic Games Store',
+      connected: stores.epic?.status === 'connected',
+      statusText: stores.epic?.statusLabel || 'Not Detected',
+      detail: `${stores.epic?.installedCount ?? 0} Installed • ${stores.epic?.ownedCount ?? 0} Owned`
+    },
+    {
+      id: 'ubisoft',
+      name: 'Ubisoft Connect',
+      connected: stores.ubisoft?.status === 'detected',
+      statusText: stores.ubisoft?.statusLabel || 'Not Detected',
+      detail: `${stores.ubisoft?.installedCount ?? 0} Installed`
+    },
+    {
+      id: 'riot',
+      name: 'Riot Client',
+      connected: stores.riot?.status === 'detected',
+      statusText: stores.riot?.statusLabel || 'Inactive',
+      detail: `${stores.riot?.installedCount ?? 0} Installed`
+    }
+  ];
+
   return `
-    <div class="ps5-row-action-list">
-      <!-- Storefront Integration Status Pills -->
-      <div style="display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
-        <span class="ps5-badge-pill is-active" style="background: rgba(102, 192, 244, 0.18); color: #66c0f4; border: 1px solid #66c0f4; padding: 6px 12px; font-weight: 700;">
-          🎮 Steam: Connected (${diag.installedGamesCount ?? 0} Installed / ${diag.totalFavorites ?? 0} Favorites)
-        </span>
-        <span class="ps5-badge-pill" style="background: rgba(16, 124, 65, 0.18); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.4); padding: 6px 12px; font-weight: 700;">
-          🟢 Xbox: Standby
-        </span>
-        <span class="ps5-badge-pill" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.6); border: 1px solid rgba(255, 255, 255, 0.2); padding: 6px 12px;">
-          ⚡ Epic: Standby
-        </span>
-        <span class="ps5-badge-pill" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.6); border: 1px solid rgba(255, 255, 255, 0.2); padding: 6px 12px;">
-          🌀 Ubisoft: Standby
-        </span>
-        <span class="ps5-badge-pill" style="background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.6); border: 1px solid rgba(255, 255, 255, 0.2); padding: 6px 12px;">
-          🔴 Riot: Standby
-        </span>
-      </div>
+    <div class="ps5-row-action-list myraa-sync-ps5-view">
+      <div class="ps5-section-divider-title">Connected Storefronts</div>
 
-      <!-- 1. STEAM SYNCHRONIZATION DASHBOARD HEADER CARD -->
-      <div class="ps5-setting-card" style="margin-bottom: 18px; background: linear-gradient(135deg, rgba(23, 26, 33, 0.95), rgba(27, 40, 56, 0.95)); border: 1px solid rgba(102, 192, 244, 0.4); border-radius: 14px; padding: 22px; box-shadow: 0 8px 32px rgba(0,0,0,0.4);">
-        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
-          <div style="display: flex; align-items: center; gap: 16px;">
-            <div style="width: 56px; height: 56px; border-radius: 50%; background: #171a21; border: 2px solid #66c0f4; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; box-shadow: 0 0 16px rgba(102, 192, 244, 0.45);">🎮</div>
-            <div>
-              <div style="font-size: 1.35rem; font-weight: 700; color: #ffffff; letter-spacing: 0.5px;">${steamAccount.personaName || 'SATORU SENSEI'}</div>
-              <div style="font-size: 0.88rem; color: #66c0f4; margin-top: 3px;">
-                Steam Account: <strong>${steamAccount.accountName || 'satoru_sensei_7'}</strong> • SteamID64: <span style="font-family: monospace; color: #ffffff;">${steamId64}</span>
-              </div>
-              <div style="font-size: 0.78rem; color: rgba(255,255,255,0.55); margin-top: 3px;">
-                Install Path: ${steamAccount.steamPath || 'C:\\Program Files (x86)\\Steam'}
-              </div>
+      ${storeRows.map((s) => `
+        <div class="ps5-action-row myraa-sync-store-row" tabindex="0">
+          <div class="ps5-action-text-col">
+            <div class="ps5-action-label myraa-sync-store-name">
+              <span class="myraa-sync-dot ${s.connected ? 'is-connected' : ''}"></span>
+              <span>${s.name}</span>
             </div>
+            <div class="ps5-action-sub">${s.detail}</div>
           </div>
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <span class="ps5-badge-pill is-active" style="background: rgba(74, 222, 128, 0.18); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.5); padding: 8px 16px; font-weight: 700; font-size: 0.85rem; border-radius: 20px;">
-              ● ${diag.syncStatus || 'Active & Monitoring'}
-            </span>
-          </div>
+          <div class="ps5-select-val ${s.connected ? 'is-connected' : ''}">${s.statusText}</div>
         </div>
+      `).join('')}
+
+      <div class="ps5-section-divider-title">Synchronization Actions</div>
+
+      <div class="myraa-sync-actions-row">
+        <button class="ps5-btn-primary" id="btn-dashboard-sync-now" type="button">Sync Now</button>
+        <button class="ps5-btn-secondary" id="btn-dashboard-refresh-favs" type="button">Refresh Favorites</button>
+        <button class="ps5-btn-secondary" id="btn-dashboard-refresh-art" type="button">Rebuild Artwork</button>
+        <button class="ps5-btn-secondary" id="btn-dashboard-repair-conn" type="button">Repair Connection</button>
       </div>
 
-      <!-- 2. FOUR-CARD STATISTICS GRID (PHASE 8 METRICS) -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px;">
-        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 16px;">
-          <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,0.55);">Total Verified Owned</div>
-          <div style="font-size: 1.85rem; font-weight: 800; color: #4ade80; margin-top: 4px;">${diag.totalOwnedGames ?? 0}</div>
-          <div style="font-size: 0.75rem; color: rgba(255,255,255,0.5); margin-top: 2px;">${diag.excludedNonFavoritesCount ?? 0} Non-Favorites Excluded</div>
-        </div>
-        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 16px;">
-          <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,0.55);">Steam Favorites</div>
-          <div style="font-size: 1.85rem; font-weight: 800; color: #66c0f4; margin-top: 4px;">${diag.totalFavorites ?? 0}</div>
-          <div style="font-size: 0.75rem; color: rgba(255,255,255,0.5); margin-top: 2px;">Favorites-Only Sync Active</div>
-        </div>
-        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 16px;">
-          <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,0.55);">Installed Favorites</div>
-          <div style="font-size: 1.85rem; font-weight: 800; color: #ffffff; margin-top: 4px;">${diag.installedGamesCount ?? 0}</div>
-          <div style="font-size: 0.75rem; color: rgba(255,255,255,0.5); margin-top: 2px;">Ready to Launch</div>
-        </div>
-        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 16px;">
-          <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,0.55);">Artwork Downloads</div>
-          <div style="font-size: 1.85rem; font-weight: 800; color: #f59e0b; margin-top: 4px;">${diag.totalArtworkDownloads ?? 0}</div>
-          <div style="font-size: 0.75rem; color: #4ade80; margin-top: 2px;">${diag.failedArtworkDownloads ?? 0} Failed • Cached</div>
-        </div>
+      <div class="myraa-sync-meta-bar">
+        <span>Last Sync: <strong>${formattedTime}</strong></span>
+        <span>SteamID64: ${steamId64} • ${diag.totalArtworkDownloads ?? 0} Artwork Cached</span>
       </div>
 
-      <!-- 3. SYNC STATUS & REAL-TIME WATCHER BAR -->
-      <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.32); border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; gap: 8px;">
-        <div style="font-size: 0.84rem; color: rgba(255,255,255,0.7);">
-          Last Successful Synchronization: <strong style="color: #fff;">${formattedTime}</strong>
-        </div>
-        <div style="font-size: 0.84rem; color: #4ade80; display: flex; align-items: center; gap: 6px;">
-          <span>●</span> Real-Time File-System Watcher Active (userdata / cloudstorage)
-        </div>
-      </div>
-
-      <!-- 4. MASTER ACTION BUTTONS (PHASE 8 REQUIRED BUTTONS) -->
-      <div class="ps5-section-divider-title">Steam Synchronization Controls</div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 24px;">
-        <button class="ps5-btn-standard" id="btn-dashboard-sync-now" style="padding: 14px; background: #66c0f4; color: #000; font-weight: 700; border-radius: 8px; cursor: pointer; border: none; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; gap: 8px; transition: transform 0.15s ease;">
-          <span>🔄</span>
-          <span>Sync Now</span>
-        </button>
-        <button class="ps5-btn-standard" id="btn-dashboard-refresh-favs" style="padding: 14px; background: rgba(102, 192, 244, 0.16); color: #66c0f4; font-weight: 700; border-radius: 8px; cursor: pointer; border: 1px solid rgba(102, 192, 244, 0.4); font-size: 0.95rem; display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>⭐</span>
-          <span>Refresh Favorites</span>
-        </button>
-        <button class="ps5-btn-standard" id="btn-dashboard-refresh-art" style="padding: 14px; background: rgba(245, 158, 11, 0.16); color: #f59e0b; font-weight: 700; border-radius: 8px; cursor: pointer; border: 1px solid rgba(245, 158, 11, 0.4); font-size: 0.95rem; display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>🎨</span>
-          <span>Refresh Artwork</span>
-        </button>
-        <button class="ps5-btn-standard" id="btn-dashboard-repair-conn" style="padding: 14px; background: rgba(255,255,255,0.08); color: #fff; font-weight: 700; border-radius: 8px; cursor: pointer; border: 1px solid rgba(255,255,255,0.25); font-size: 0.95rem; display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>🛠️</span>
-          <span>Repair Steam Connection</span>
-        </button>
-      </div>
-
-      <!-- 5. LIVE SYNCHRONIZATION & EVENT LOG CONSOLE (PHASE 8 REQUIREMENT) -->
-      <div class="ps5-section-divider-title">Live Diagnostic & Synchronization Event Log</div>
-      <div style="background: rgba(10, 14, 20, 0.92); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 14px 18px; font-family: 'Consolas', 'Courier New', monospace; font-size: 0.8rem; max-height: 180px; overflow-y: auto; color: rgba(255,255,255,0.85); margin-bottom: 24px; box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);">
+      <div class="ps5-section-divider-title">Synchronization Log</div>
+      <div class="myraa-sync-log-box">
         ${(diag.syncLogs && diag.syncLogs.length > 0 ? diag.syncLogs : [
           { timestamp: formattedTime, level: 'info', message: 'Steam synchronization engine online & monitoring' },
           { timestamp: formattedTime, level: 'info', message: `Connected account verified: ${steamAccount.personaName || 'Steam User'} (${steamId64})` },
           { timestamp: formattedTime, level: 'info', message: `Discovered ${diag.totalFavorites ?? 0} Steam Favorites (${diag.excludedNonFavoritesCount ?? 0} non-favorites excluded)` },
           { timestamp: formattedTime, level: 'info', message: `Automatic artwork engine verified ${diag.totalArtworkDownloads ?? 0} cached assets on disk` }
         ]).map(log => `
-          <div style="margin-bottom: 6px; line-height: 1.4;">
-            <span style="color: rgba(255,255,255,0.4);">[${log.timestamp}]</span>
-            <span style="color: ${log.level === 'error' ? '#ef4444' : log.level === 'warn' ? '#f59e0b' : '#4ade80'}; font-weight: 600;">[${(log.level || 'info').toUpperCase()}]</span>
+          <div class="myraa-sync-log-line">
+            <span class="myraa-sync-log-ts">[${log.timestamp}]</span>
+            <span class="myraa-sync-log-lvl level-${(log.level || 'info').toLowerCase()}">[${(log.level || 'info').toUpperCase()}]</span>
             <span>${log.message}</span>
           </div>
         `).join('')}
@@ -1242,10 +1221,10 @@ function renderSteamDiagnosticsHtml() {
       ${(diag.installedGames || []).map(g => `
         <div class="ps5-action-row" tabindex="0">
           <div class="ps5-action-text-col">
-            <div class="ps5-action-label" style="font-weight: 700;">${g.name}</div>
+            <div class="ps5-action-label" style="font-weight: 600;">${g.name}</div>
             <div class="ps5-action-sub">AppID: ${g.appId} • Disk Size: ${g.size} • ${g.path}</div>
           </div>
-          <div class="ps5-select-val" style="color: #4ade80; font-weight: 600;">Ready to Play ›</div>
+          <div class="ps5-select-val is-connected">Ready ›</div>
         </div>
       `).join('')}
 
@@ -1539,6 +1518,14 @@ function renderSystemHtml() {
         <div class="ps5-action-text-col">
           <div class="ps5-action-label">System Software Update and Settings</div>
           <div class="ps5-action-sub" id="system-software-version-label">${getSystemSoftwareVersionText()}</div>
+        </div>
+        <span class="ps5-row-arrow">›</span>
+      </div>
+
+      <div class="ps5-action-row" id="btn-view-whats-new" tabindex="0" role="button">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">What's New in This Version</div>
+          <div class="ps5-action-sub">View release notes and improvements for the installed MYRAA version.</div>
         </div>
         <span class="ps5-row-arrow">›</span>
       </div>
@@ -3176,7 +3163,7 @@ function wireSubmenuInteractions(viewKey, container) {
   if (viewKey === 'steam-diagnostics') {
     const handleSyncAction = async (btn, actionFn, title, subtitle) => {
       if (btn) {
-        btn.innerHTML = '<span>⏳</span><span>Synchronizing...</span>';
+        btn.innerHTML = '<span class="ps5-connecting-spinner myraa-inline-spinner"></span><span>Synchronizing...</span>';
         btn.disabled = true;
       }
       try {
@@ -3417,6 +3404,41 @@ function wireSubmenuInteractions(viewKey, container) {
 
     container.querySelector('#btn-check-system-update')?.addEventListener('click', () => {
       showSystemUpdateCheckModal();
+    });
+
+    container.querySelector('#btn-view-whats-new')?.addEventListener('click', async () => {
+      if (!window.electronAPI?.getWhatsNew) {
+        showWhatsNewModal({
+          version: myraaAppVersion || '',
+          releasesUrl: MYRAA_RELEASES_URL,
+          sections: [],
+          notes: 'Release notes are available in the MYRAA desktop app or on GitHub Releases.'
+        });
+        return;
+      }
+      try {
+        const info = await window.electronAPI.getWhatsNew();
+        if (info?.success) {
+          showWhatsNewModal(info, {
+            markSeen: false,
+            onPlayChime: () => { try { ps5Audio.playSelectChime(); } catch (e) {} }
+          });
+        } else {
+          showWhatsNewModal({
+            version: myraaAppVersion || '',
+            releasesUrl: MYRAA_RELEASES_URL,
+            sections: [],
+            notes: info?.error || 'No release notes were found for this version.'
+          });
+        }
+      } catch (e) {
+        showWhatsNewModal({
+          version: myraaAppVersion || '',
+          releasesUrl: MYRAA_RELEASES_URL,
+          sections: [],
+          notes: 'Could not load release notes. Check GitHub Releases for full details.'
+        });
+      }
     });
 
     wireToggle(container, '#toggle-auto-download-updates', 'autoDownloadUpdates');

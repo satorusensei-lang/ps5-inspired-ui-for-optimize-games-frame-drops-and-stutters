@@ -15,6 +15,7 @@ import { openMediaApp } from './media-launcher.js';
 import { performMultiStoreSync } from '../services/store-sync-service.js';
 import { getSteamDownload, resumeSteamDownload, pauseSteamDownload, formatBytes, normalizePercent } from '../services/steam-download-service.js';
 import { PS5GameCard } from './ps5-game-card.js';
+import { renderGameHub, focusFirstGameHubCard, moveGameHubFocus, activateGameHubCard, resetGameHub } from './game-hub.js';
 
 // Live Steam Favorites collection (kept synchronized with Steam client / ps5-games-data)
 export const STEAM_FAVORITE_5_APPIDS = STEAM_FAVORITE_APPIDS;
@@ -1247,17 +1248,6 @@ function loadTabItems() {
       ...downloadableGames,
       libraryTile
     ]);
-
-    if (customOrderActive) {
-      // After a manual "Move Card Left/Right" the user's saved order is the
-      // one they see. Skip the installed/downloading/downloadable regrouping
-      // so the moved card lands exactly where it was moved to.
-      nextHomeItems = deduplicateGameList([
-        ...(storeTile ? [storeTile] : []),
-        ...orderedNonStore,
-        libraryTile
-      ]);
-    }
   } else {
     const downloadingMedia = source.filter(item => isItemActiveDownloading(item));
     const normalInstalled = source.filter(item => !isItemActiveDownloading(item) && item.installed === true);
@@ -1580,18 +1570,8 @@ export function navigateCarousel(direction) {
   if (libraryModalOpen) return;
 
   if (isGameHubActive) {
-    const cards = document.querySelectorAll('#ps5-activities-row .ps5-activity-card');
-    if (cards.length > 1) {
-      if (direction === 'left' && activeActivityIndex > 0) {
-        navigateActivities('left');
-        return;
-      }
-      if (direction === 'right' && activeActivityIndex < cards.length - 1) {
-        navigateActivities('right');
-        return;
-      }
-    }
-    // Never trap Left/Right or A/D when an item has 0-1 cards or reached row edge
+    if (navigateGameHub(direction)) return;
+    // At a grid edge, leave the hub and let the carousel take over.
     exitGameHub();
   }
 
@@ -1792,14 +1772,15 @@ function updateActiveTile(oldIdx, newIdx) {
 export function enterGameHub() {
   const item = getCurrentItem();
   if (item?.isLibrary || item?.isAddApp || isGameHubActive) return;
-  const cards = document.querySelectorAll('.ps5-activity-card');
-  if (!cards.length) return; // Do not enter if game has no activity cards
+  const hubGrid = document.getElementById('ps5-hub-widgets');
+  if (!hubGrid) return;
 
   isGameHubActive = true;
   activeActivityIndex = 0;
   ps5Audio.playNavTick();
+  renderGameHub(item, homeItems);
   document.body.classList.add('game-hub-active');
-  highlightActivityCard();
+  focusFirstGameHubCard();
 }
 
 export function exitGameHub() {
@@ -1808,12 +1789,22 @@ export function exitGameHub() {
   isGameHubActive = false;
   ps5Audio.playBackCancel();
   document.body.classList.remove('game-hub-active');
+  resetGameHub();
   clearActivityHighlights();
   window.scrollTo(0, 0);
 }
 
 export function isHubActive() {
   return isGameHubActive;
+}
+
+// 2D D-pad navigation inside the PS5 hub widget grid. Returns true when focus
+// moved; false when the current row/column is already at the edge.
+export function navigateGameHub(direction) {
+  if (!isGameHubActive) return false;
+  const moved = moveGameHubFocus(direction);
+  if (moved) ps5Audio.playNavTick();
+  return moved;
 }
 
 function navigateActivities(dir) {
@@ -1853,13 +1844,7 @@ function clearActivityHighlights() {
 
 export function triggerActiveActivity() {
   if (!isGameHubActive) return false;
-  const cards = document.querySelectorAll('.ps5-activity-card');
-  const card = cards[activeActivityIndex];
-  if (card) {
-    card.click();
-    return true;
-  }
-  return false;
+  return activateGameHubCard();
 }
 
 function updatePlayButtonIcon(type) {
@@ -2358,7 +2343,7 @@ function updateHeroDisplay(immediate = false) {
   if (activeTitleBanner && activeGameName) {
     if (item.isStore || item.isLibrary || item.isExplore) {
       if (activeSourceBadge) activeSourceBadge.style.display = 'none';
-      activeGameName.textContent = item.isStore ? 'PlayStation Store' : (item.isExplore ? 'Explore' : (currentTab === 'games' ? 'Game Library' : 'App Library'));
+      activeGameName.textContent = item.isStore ? 'PlayStation Store' : (item.isExplore ? 'Welcome' : (currentTab === 'games' ? 'Game Library' : 'App Library'));
     } else {
       if (activeSourceBadge) {
         activeSourceBadge.style.display = 'inline-flex';
@@ -2497,32 +2482,29 @@ function updateHeroDisplay(immediate = false) {
         heroPromoCard.style.display = 'none';
       } else {
         heroPromoCard.style.display = 'block';
-        const promo = item.promoCard || hubMeta?.promoCard || {
-          title: (item.title || 'GAME SPECIAL').toUpperCase(),
-          image: resolveAssetUrl(item.heroBg, item.appId, 'hero') || '/assets/games/wukong/steam_library_hero.jpg',
-          discount: '-20%',
-          price: '$47.99',
-          origPrice: '$59.99'
-        };
+        const tr = item.trophies || hubMeta?.trophies || {};
+        const progressPct = Number.isFinite(Number(tr.progress)) ? Number(tr.progress) : 0;
+        const playTimeLabel = item.playTime || item.playtime || (item.installed ? 'Ready to Play' : (item.installSize || 'Owned'));
+        const statusPill = item.installed ? `${progressPct}% Progress` : (item.installSize || 'Owned');
+        const promoImgSrc = resolveAssetUrl(item.heroBg, item.appId, 'hero') || '/assets/games/wukong/steam_library_hero.jpg';
 
         if (heroPromoImg) {
-          const promoImgSrc = resolveAssetUrl(promo.image, item.appId, 'hero') || promo.image;
           heroPromoImg.src = promoImgSrc;
-          heroPromoImg.alt = promo.title || item.title;
+          heroPromoImg.alt = item.title || 'Game';
         }
         if (heroPromoTitle) {
-          heroPromoTitle.textContent = promo.title || (item.title ? item.title.toUpperCase() : '');
+          heroPromoTitle.textContent = item.title ? item.title.toUpperCase() : '';
         }
         if (heroPromoDiscount) {
-          heroPromoDiscount.textContent = promo.discount || '-20%';
-          heroPromoDiscount.style.display = promo.discount ? 'inline-block' : 'none';
+          heroPromoDiscount.textContent = statusPill;
+          heroPromoDiscount.style.display = 'inline-block';
         }
         if (heroPromoPrice) {
-          heroPromoPrice.textContent = promo.price || '$47.99';
+          heroPromoPrice.textContent = playTimeLabel;
         }
         if (heroPromoOrigPrice) {
-          heroPromoOrigPrice.textContent = promo.origPrice || '';
-          heroPromoOrigPrice.style.display = promo.origPrice ? 'inline-block' : 'none';
+          heroPromoOrigPrice.textContent = '';
+          heroPromoOrigPrice.style.display = 'none';
         }
       }
     }
@@ -2794,7 +2776,46 @@ function updateHeroDisplay(immediate = false) {
         `;
       }).join('');
     } else {
-      heroActivities.innerHTML = '';
+      const tr = item.trophies || hubMeta?.trophies || {};
+      const actProg = Number.isFinite(Number(tr.progress)) ? Number(tr.progress) : 0;
+      const statusLabel = dlState
+        ? (getDownloadPercent(dlState) !== null ? `Downloading • ${getDownloadPercent(dlState)}%` : dlState.status)
+        : (item.installed ? 'Ready to Play' : 'Owned • Ready to Download');
+      const actionBadge = dlState ? 'Steam ✕' : (item.installed ? 'Play ✕' : 'Download ✕');
+      const platformName = PS5GameCard.getPlatformLabel
+        ? PS5GameCard.getPlatformLabel(item, currentTab)
+        : PS5GameCard.getPlatformBadge(item, currentTab);
+
+      heroActivities.innerHTML = `
+        <div class="ps5-activity-card" onclick="window.dispatchEvent(new CustomEvent('ps5-request-launch'))" style="cursor: pointer;">
+          <div class="activity-top">
+            <span class="activity-tag">${escapeHtml(platformName)}</span>
+            <span class="activity-time">${escapeHtml(item.playTime || item.playtime || (item.installed ? 'Installed' : (item.installSize || 'Cloud')))}</span>
+          </div>
+          <h3 class="activity-title">${escapeHtml(item.title)}</h3>
+          <div class="activity-bar-wrap">
+            <div class="activity-bar-fill" style="width: ${item.installed ? Math.max(12, actProg) : 0}%;"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+            <span class="activity-progress">${escapeHtml(statusLabel)}</span>
+            <span class="activity-resume-badge">${actionBadge}</span>
+          </div>
+        </div>
+        <div class="ps5-activity-card" onclick="window.dispatchEvent(new CustomEvent('ps5-open-trophies'))" style="cursor: pointer;">
+          <div class="activity-top">
+            <span class="activity-tag">Trophies</span>
+            <span class="activity-time">${actProg}%</span>
+          </div>
+          <h3 class="activity-title">Progress &amp; Achievements</h3>
+          <div class="activity-bar-wrap">
+            <div class="activity-bar-fill" style="width: ${actProg}%;"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+            <span class="activity-progress">${tr.gold ?? 0}G • ${tr.silver ?? 0}S • ${tr.bronze ?? 0}B</span>
+            <span class="activity-resume-badge">View ✕</span>
+          </div>
+        </div>
+      `;
     }
   }
 };

@@ -12,6 +12,7 @@ import { initMediaLauncher } from './components/media-launcher.js';
 import { initBootScreen } from './components/boot-screen.js';
 import { initProfileManager } from './components/profile-manager.js';
 import { initSettingsManager } from './components/settings-manager.js';
+import { initGameHub } from './components/game-hub.js';
 import { initArtworkModal } from './components/artwork-modal.js';
 import { initUpdateNotifier } from './components/update-notifier.js';
 import { initSteamDownloadService } from './services/steam-download-service.js';
@@ -36,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['Media Launcher', initMediaLauncher],
     ['Control Center', initControlCenter],
     ['Controller Input', initControllerInput],
+    ['Game Hub', initGameHub],
     ['Overlays', initOverlays],
     ['Profile Manager', initProfileManager],
     ['Settings Manager', initSettingsManager],

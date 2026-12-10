@@ -122,20 +122,17 @@ export const PS5GameCard = {
     const { dlState = null, currentTab = 'games', dividerHtml = '' } = options;
     const isActive = idx === activeIndex;
 
-    // 0. Official PlayStation Explore Tile
+    // 0. Official PlayStation Welcome Tile (2x2 PlayStation Symbols)
     if (item.isExplore) {
       return `
         ${dividerHtml}
         <div class="ps5-tile tile-explore ${isActive ? 'active' : ''}" data-index="${idx}" data-game-id="${item.id}" tabindex="0">
           <div class="ps5-tile-inner explore-gradient">
-            <div class="ps5-tile-explore-content">
-              <div class="ps5-tile-explore-icon">
-                <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="9"/>
-                  <polygon points="12 6.5 15.2 13.5 12 12 8.8 13.5 12 6.5" fill="currentColor"/>
-                </svg>
-              </div>
-              <span class="ps5-tile-explore-badge">Explore</span>
+            <div class="ps5-welcome-symbols" aria-hidden="true">
+              <span class="ps5-sym-box"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6"><rect x="4" y="4" width="16" height="16" rx="1.5"/></svg></span>
+              <span class="ps5-sym-box is-tilted"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><polygon points="12 4 21 19 3 19"/></svg></span>
+              <span class="ps5-sym-box"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></span>
+              <span class="ps5-sym-box"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="8"/></svg></span>
             </div>
           </div>
         </div>
@@ -149,10 +146,11 @@ export const PS5GameCard = {
         <div class="ps5-tile tile-store ${isActive ? 'active' : ''}" data-index="${idx}" data-game-id="${item.id}" tabindex="0">
           <div class="ps5-tile-inner store-gradient">
             <div class="ps5-tile-store-content">
-              <div class="ps5-tile-store-icon">
-                <svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
-                  <path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>
+              <div class="ps5-tile-store-bag">
+                <svg viewBox="0 0 24 24" width="44" height="44" fill="none">
+                  <path d="M8.5 7V5.5a3.5 3.5 0 0 1 7 0V7" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M5 7h14l1 12.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19.5L5 7z" fill="#0070d1"/>
+                  <path d="M9.5 14.5c0-1.1.9-2 2-2h1.2c.8 0 1.3.5 1.3 1.2 0 .6-.4 1-.9 1.2l-2.1.6v1.4h3" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
               </div>
             </div>

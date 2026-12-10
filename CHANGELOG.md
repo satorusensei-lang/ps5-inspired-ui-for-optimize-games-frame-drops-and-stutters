@@ -2,7 +2,21 @@
 
 All notable changes to MYRAA are documented here.
 
-The release pipeline includes the section matching the version being built in the GitHub Release body. If no section exists for that version, it falls back to a summary of commits since the previous release, so the in-app update notification always has useful notes.
+The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [Unreleased]` / the newest entry when CI auto-bumps).
+
+## [Unreleased]
+
+### Added & Improved
+
+- **Authentic PS5 Home / Game Hub Widget Grid**: Press **Down** on the carousel to open a PS5-style translucent widget grid with Online Friends, Friend Activity, Media Gallery, live **M.2 SSD Storage** free space (from Windows drives), Messages, New to PlayStation Plus, DualSense controller status, trophy totals, Friends Who Play, and a Wishlist rail. D-pad/keyboard navigation is 2D (nearest-cell), Storage opens Settings → Storage, Plus/Wishlist open the Store, and the grid returns focus cleanly after closing overlays (`src/scripts/components/game-hub.js`, `src/styles/ps5-components.css`).
+- **Console-Style Silent Update & Auto-Relaunch**: **Install Update & Restart** now runs the downloaded NSIS installer silently (`/S`), waits for installation to finish, and automatically relaunches MYRAA like a PS5 system software update.
+- **View What's New in Settings**: Added a **View What's New** action in **Settings → System → System Software** so you can re-read release notes anytime after dismissing the one-time startup popup.
+- **Faster Startup via Code Splitting**: Splits heavy settings, catalog data, and overlay chunks (`vite.config.js`) out of the main renderer entry bundle (`535.77 kB` → `25.26 kB` entry chunk).
+- **Authentic Sony PS5 Home Screen Polish**: Added the gapped white outer focus ring with breathing glow on the active tile, solid white pill `Play` button, live Progress & Play Time card (replacing static pricing), header profile Online dot, hero readability scrim, Game Hub parallax dim, auto-hidden window controls in fullscreen console mode, and Welcome Hub tile branding.
+- **Zero-Overhead Gameplay Mode & 1 ms Timer Lock**: Throttles MYRAA's own Electron/renderer process priorities, freezes CSS animations/polling (`game-boost-idle`), and locks Windows system timer resolution (`timeBeginPeriod(1)`) while a game is running, restoring normal state on exit.
+- **Real-Time Installed PC Store Hub (PlayStation Store)**: Detects installed PC storefronts (Steam, Xbox, Epic, EA App, Ubisoft, Riot, GOG) live on open and lets you launch or sync them directly from a PS5 Store carousel and hero spotlight.
+- **PS5-Native Store Sync in Settings**: Restyled Store Sync Diagnostics with clean PS5 storefront rows, status dots, and `ps5-connecting-spinner` progress indicators.
+- **CI-Proof Changelog Resolution**: `release-notes.mjs` and the offline What's New reader now support `## [Unreleased]` and latest-entry fallback for auto-bumped releases.
 
 ## [1.0.7] - 2026-12-09
 
