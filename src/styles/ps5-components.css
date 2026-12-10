@@ -453,13 +453,23 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
   pointer-events: none;
 }
 
-/* Explore Tile */
+/* Explore / Welcome Tile */
 .ps5-tile.tile-explore .ps5-tile-inner {
-  background: linear-gradient(135deg, #1e2235 0%, #0f121d 60%, #090a10 100%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background:
+    radial-gradient(circle at 78% 22%, rgba(37, 99, 235, 0.28) 0%, transparent 55%),
+    linear-gradient(145deg, #0c1532 0%, #070b1a 55%, #050814 100%);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.ps5-tile.tile-explore.active .ps5-tile-inner {
+  border-color: rgba(147, 197, 253, 0.85);
+  box-shadow:
+    inset 0 0 18px rgba(37, 99, 235, 0.35),
+    0 0 22px rgba(37, 99, 235, 0.45);
 }
 
 .ps5-tile-explore-content {
@@ -496,23 +506,32 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
 
 .ps5-welcome-symbols {
   display: grid;
-  grid-template-columns: repeat(2, 24px);
-  grid-template-rows: repeat(2, 24px);
-  gap: 5px;
+  grid-template-columns: repeat(2, 26px);
+  grid-template-rows: repeat(2, 26px);
+  gap: 7px;
   align-items: center;
   justify-items: center;
 }
 
 .ps5-sym-box {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #11131a;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.ps5-sym-card {
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  color: #090e22;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 10px rgba(255, 255, 255, 0.18);
+}
+
+.ps5-sym-bare {
+  background: transparent;
+  color: #f8fafc;
+  filter: drop-shadow(0 0 8px rgba(191, 219, 254, 0.42));
 }
 
 .ps5-sym-box.is-tilted {
@@ -520,20 +539,28 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
 }
 
 .ps5-tile.active .ps5-welcome-symbols {
-  grid-template-columns: repeat(2, 30px);
-  grid-template-rows: repeat(2, 30px);
-  gap: 7px;
+  grid-template-columns: repeat(2, 32px);
+  grid-template-rows: repeat(2, 32px);
+  gap: 9px;
 }
 
 .ps5-tile.active .ps5-sym-box {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
 }
 
-.ps5-tile.active .ps5-sym-box svg {
-  width: 21px;
-  height: 21px;
+.ps5-tile.active .ps5-sym-card {
+  border-radius: 4px;
+}
+
+.ps5-tile.active .ps5-sym-card svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ps5-tile.active .ps5-sym-bare svg {
+  width: 28px;
+  height: 28px;
 }
 
 .ps5-tile-store-content {
@@ -1039,13 +1066,13 @@ body.ps5-gamepad-active .ps5-widget-promo-card:focus {
   position: absolute;
   left: 74px;
   right: 74px;
-  bottom: 18px;
+  bottom: 22px;
   z-index: 40;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr) minmax(0, 1fr) 104px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr) minmax(0, 1fr) 148px;
   grid-template-rows: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  height: clamp(260px, 48vh, 520px);
+  gap: 14px;
+  height: clamp(270px, 47vh, 500px);
   opacity: 0;
   visibility: hidden;
   transform: translateY(18px);
@@ -1053,7 +1080,8 @@ body.ps5-gamepad-active .ps5-widget-promo-card:focus {
   transition: opacity 0.3s ease, transform 0.34s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0.3s;
 }
 
-body.game-hub-active .ps5-hub-widgets {
+body.game-hub-active .ps5-hub-widgets,
+body.welcome-hub-active .ps5-hub-widgets {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
@@ -1062,7 +1090,8 @@ body.game-hub-active .ps5-hub-widgets {
 }
 
 /* Hide the standard hero chrome while the hub widget grid is on screen */
-body.game-hub-active .ps5-game-header {
+body.game-hub-active .ps5-game-header,
+body.welcome-hub-active .ps5-game-header {
   opacity: 0;
   visibility: hidden;
   transform: translateY(18px);
@@ -1071,7 +1100,9 @@ body.game-hub-active .ps5-game-header {
 
 body.game-hub-active .ps5-widget-promo-card,
 body.game-hub-active .ps5-bottom-right-stats,
-body.game-hub-active .ps5-active-title-banner {
+body.welcome-hub-active .ps5-widget-promo-card,
+body.welcome-hub-active .ps5-bottom-right-stats,
+body.game-hub-active:not(.welcome-hub-active) .ps5-active-title-banner {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -1088,37 +1119,39 @@ body.game-hub-active .ps5-active-title-banner {
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
-  padding: 11px 14px;
-  background: linear-gradient(155deg, rgba(31, 36, 50, 0.78) 0%, rgba(12, 15, 23, 0.86) 100%);
-  backdrop-filter: blur(24px) saturate(1.15);
-  -webkit-backdrop-filter: blur(24px) saturate(1.15);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 12px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 13px 16px;
+  background: rgba(14, 17, 26, 0.78);
+  backdrop-filter: blur(26px) saturate(1.1);
+  -webkit-backdrop-filter: blur(26px) saturate(1.1);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
   color: #ffffff;
   font-family: var(--ps-font, 'SST', sans-serif);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
   outline: none;
-  transition: transform 0.18s cubic-bezier(0.2, 0, 0.1, 1), border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  transition: transform 0.18s cubic-bezier(0.2, 0, 0.1, 1), border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, outline 0.14s ease;
 }
 
 .ps5-hub-card::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 42%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 36%);
   pointer-events: none;
 }
 
 .ps5-hub-card:hover,
 .ps5-hub-card:focus-visible,
 .ps5-hub-card.card-focused {
-  background: linear-gradient(155deg, rgba(45, 52, 70, 0.90) 0%, rgba(16, 19, 28, 0.94) 100%);
-  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(24, 29, 44, 0.88);
+  border-color: rgba(255, 255, 255, 0.22);
+  outline: 2px solid rgba(255, 255, 255, 0.94);
+  outline-offset: 2px;
   transform: translateY(-2px);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 16px 36px rgba(0, 0, 0, 0.62), 0 0 24px rgba(255, 255, 255, 0.18);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.62), 0 0 22px rgba(255, 255, 255, 0.16);
 }
 
 .ps5-hub-card:active {
@@ -1163,13 +1196,25 @@ body.game-hub-active .ps5-active-title-banner {
 
 .ps5-hub-count {
   margin-left: auto;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
+  color: #ffffff;
 }
 
-.ps5-hub-count-green { color: #34d399; }
-.ps5-hub-count-blue { color: #38bdf8; }
+.ps5-hub-count::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ps5-hub-count-green::before { background: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.7); }
+.ps5-hub-count-blue::before { background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, 0.7); }
 
 .ps5-hub-sub,
 .ps5-hub-muted {
@@ -1458,25 +1503,60 @@ body.game-hub-active .ps5-active-title-banner {
   gap: 8px;
 }
 
+.ps5-hub-controller {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+}
+
 .ps5-hub-battery-ring {
   flex: 0 0 auto;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 2.5px solid #34d399;
+  gap: 1px;
+  width: 56px;
+  height: 56px;
+  border: 3px solid #22c55e;
   border-radius: 50%;
-  color: #34d399;
+  color: #ffffff;
+  background: rgba(10, 14, 22, 0.7);
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.35), inset 0 0 10px rgba(34, 197, 94, 0.16);
+}
+
+.ps5-hub-ctrl-num {
   font-size: 9px;
-  font-weight: 800;
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.35), inset 0 0 10px rgba(52, 211, 153, 0.18);
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.ps5-hub-ctrl-bat-text {
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: #34d399;
 }
 
 .ps5-hub-battery-ring.is-off {
-  border-color: rgba(255, 255, 255, 0.35);
-  color: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.45);
   box-shadow: none;
+}
+
+.ps5-hub-battery-ring.is-off .ps5-hub-ctrl-bat-text {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.ps5-hub-battery-ring.is-charging {
+  border-color: #38bdf8;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.55), inset 0 0 10px rgba(56, 189, 248, 0.2);
+}
+
+.ps5-hub-battery-ring.is-charging .ps5-hub-ctrl-bat-text {
+  color: #7dd3fc;
 }
 
 .ps5-hub-total {
@@ -1530,7 +1610,7 @@ body.game-hub-active .ps5-active-title-banner {
 }
 
 .ps5-hub-wishlist {
-  justify-content: flex-end;
+  justify-content: space-between;
   padding: 0;
 }
 
@@ -7379,9 +7459,11 @@ body.ps5-gamepad-active .opt-action-btn:focus {
    Official PS5 Firmware Enhancements (Explore, Ring, Drift, Cards & Hub)
    ========================================================================== */
 
-/* Official PlayStation Explore Tile */
+/* Official PlayStation Welcome / Explore Tile */
 .tile-explore .explore-gradient {
-  background: radial-gradient(circle at 30% 30%, #1e2029 0%, #111217 60%, #0a0b0e 100%);
+  background:
+    radial-gradient(circle at 78% 22%, rgba(37, 99, 235, 0.32) 0%, transparent 58%),
+    linear-gradient(145deg, #0d1736 0%, #070b1a 60%, #050814 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -9259,6 +9341,49 @@ body.game-boost-idle *::after {
   color: #ef4444;
 }
 
+/* ==========================================================================
+   PS5 Virtual Controller Cursor (Right Stick + LT Single / RT Double Click)
+   ========================================================================== */
+.ps5-virtual-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.96);
+  background: radial-gradient(circle, rgba(125, 211, 252, 0.55) 0%, rgba(56, 189, 248, 0.18) 65%, transparent 100%);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.65), 0 2px 8px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  z-index: 999999;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  will-change: transform, opacity;
+}
+
+.ps5-virtual-cursor::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.ps5-virtual-cursor.visible {
+  opacity: 1;
+}
+
+.ps5-virtual-cursor.is-clicking {
+  animation: ps5CursorPulse 180ms ease-out;
+}
+
+@keyframes ps5CursorPulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.85), 0 0 14px rgba(56, 189, 248, 0.7); }
+  100% { box-shadow: 0 0 0 14px rgba(255, 255, 255, 0), 0 0 14px rgba(56, 189, 248, 0.7); }
+}
+
 /* Accessibility Live Overrides */
 body.ps5-accessibility-bold,
 body.ps5-accessibility-bold * {
@@ -9783,6 +9908,10 @@ body.ps5-zoom-active {
   will-change: opacity, transform;
 }
 
+body.welcome-slideshow-active .ps5-background-layer {
+  transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .ps5-background-layer.fade-out {
   opacity: 0;
   transform: scale(1.02);
@@ -10265,4 +10394,219 @@ body.ps5-gamepad-active .myra-ps5-user-slot:focus .myra-ps5-user-ring {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ==========================================================================
+   Welcome Hub Editor, Real Media Gallery Modal & 120Hz Smooth Transitions
+   ========================================================================== */
+.ps5-hub-edit-btn {
+  position: absolute;
+  top: -36px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(16px);
+  color: rgba(255, 255, 255, 0.88);
+  font-family: var(--ps-font-body);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, border-color 0.2s ease;
+}
+
+body.welcome-hub-active .ps5-hub-widgets:hover .ps5-hub-edit-btn,
+body.welcome-hub-active .ps5-hub-edit-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.ps5-hub-edit-btn:hover {
+  background: rgba(255, 255, 255, 0.94);
+  color: #0b0e17;
+  border-color: #ffffff;
+}
+
+.ps5-hub-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 6, 15, 0.78);
+  backdrop-filter: blur(18px);
+  animation: ps5FadeInQuick 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ps5FadeInQuick {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ps5-hub-modal-panel {
+  width: min(560px, 92vw);
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 26px 28px;
+  border-radius: 20px;
+  background: rgba(13, 18, 34, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+  color: #fff;
+}
+
+.ps5-gallery-panel {
+  width: min(980px, 92vw);
+}
+
+.ps5-hub-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.ps5-hub-modal-head h3 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+  font-weight: 500;
+}
+
+.ps5-hub-modal-head p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.64);
+}
+
+.ps5-hub-modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ps5-hub-modal-close:hover {
+  background: #fff;
+  color: #0b0e17;
+}
+
+.ps5-hub-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ps5-hub-editor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+
+.ps5-hub-editor-row.ps5-hub-editor-featured {
+  background: rgba(0, 112, 209, 0.14);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.ps5-hub-editor-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #0070d1;
+  cursor: pointer;
+}
+
+.ps5-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.ps5-gallery-item {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #070b14;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+
+.ps5-gallery-item:hover {
+  transform: scale(1.03);
+  border-color: #fff;
+}
+
+.ps5-gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ps5-gallery-caption {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.72);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.72rem;
+}
+
+.ps5-gallery-lightbox-inner {
+  max-width: 90vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ps5-gallery-lightbox-inner img {
+  max-width: 90vw;
+  max-height: 80vh;
+  object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+}
+
+.ps5-gallery-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.9rem;
+}
+
+/* Smoother GPU-composited PS5 Home Transitions */
+.ps5-carousel-track {
+  will-change: transform;
+}
+
+.ps5-tile,
+.ps5-hub-card,
+.ps5-btn-play {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
 }

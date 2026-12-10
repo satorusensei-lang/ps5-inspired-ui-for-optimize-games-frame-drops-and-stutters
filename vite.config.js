@@ -182,7 +182,7 @@ function isNonGameSteamAppVite(title, appId) {
 }
 
 function getSteamFavoriteAppIdsVite() {
-  const favPath = path.join(__dirname, 'public', 'assets', 'cache', 'steam_favorites.json');
+  const favPath = path.join(import.meta.dirname, 'public', 'assets', 'cache', 'steam_favorites.json');
 
   // Offline live read: intersect active user's cloudstorage user-collections.favorite with local manifests
   const candidateDirs = [
@@ -398,7 +398,7 @@ async function syncLiveFavoritesFromSteamClientVite() {
   if (!cdpFav || !cdpFav.ready || !Array.isArray(cdpFav.favorites)) return null;
 
   const filteredFavs = cdpFav.favorites.filter(aid => !isNonGameSteamAppVite(cdpFav.meta?.[aid]?.title, aid));
-  const favPath = path.join(__dirname, 'public', 'assets', 'cache', 'steam_favorites.json');
+  const favPath = path.join(import.meta.dirname, 'public', 'assets', 'cache', 'steam_favorites.json');
   try {
     const nextJson = JSON.stringify(filteredFavs);
     const prevJson = fs.existsSync(favPath) ? fs.readFileSync(favPath, 'utf-8') : '';
@@ -1763,7 +1763,7 @@ function pcLauncherPlugin() {
           // Search local Steam librarycache on user's laptop (including modern Steam hash subdirectories)
           function findLocalAsset(id, assetType) {
             // First check MYRAA's verified local high-res game asset cache
-            const projectCacheDir = path.join(__dirname, 'public', 'assets', 'cache', 'games', `pc_steam_${id}`);
+            const projectCacheDir = path.join(import.meta.dirname, 'public', 'assets', 'cache', 'games', `pc_steam_${id}`);
             if (fs.existsSync(projectCacheDir)) {
               const myraaCandidates = {
                 logo: ['logo.png'],

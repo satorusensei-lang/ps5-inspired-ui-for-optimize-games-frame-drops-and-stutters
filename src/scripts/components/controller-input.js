@@ -39,6 +39,120 @@ let lastStickTime = 0;
 let lastKeyNavTime = 0;
 let connectedControllerName = null;
 
+// Virtual PS5 Cursor (Right Joystick + LT single-click / RT double-click)
+let virtualCursorEl = null;
+let virtualCursorX = typeof window !== 'undefined' ? window.innerWidth * 0.5 : 960;
+let virtualCursorY = typeof window !== 'undefined' ? window.innerHeight * 0.5 : 540;
+let virtualCursorVisible = false;
+let virtualCursorHideTimer = null;
+let lastCursorFrameTime = 0;
+let lastHoveredTarget = null;
+
+function ensureVirtualCursor() {
+  if (virtualCursorEl && document.body.contains(virtualCursorEl)) return virtualCursorEl;
+  const el = document.createElement('div');
+  el.id = 'ps5-virtual-cursor';
+  el.className = 'ps5-virtual-cursor';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.left = `${virtualCursorX}px`;
+  el.style.top = `${virtualCursorY}px`;
+  document.body.appendChild(el);
+  virtualCursorEl = el;
+  return el;
+}
+
+function showVirtualCursor() {
+  const el = ensureVirtualCursor();
+  el.style.left = `${virtualCursorX}px`;
+  el.style.top = `${virtualCursorY}px`;
+  if (!virtualCursorVisible) {
+    virtualCursorVisible = true;
+    el.classList.add('visible');
+  }
+  clearTimeout(virtualCursorHideTimer);
+  virtualCursorHideTimer = setTimeout(() => {
+    hideVirtualCursor();
+  }, 8000);
+}
+
+function hideVirtualCursor() {
+  clearTimeout(virtualCursorHideTimer);
+  virtualCursorVisible = false;
+  if (virtualCursorEl) {
+    virtualCursorEl.classList.remove('visible', 'is-clicking');
+  }
+}
+
+function getCursorTarget() {
+  if (virtualCursorEl) virtualCursorEl.style.display = 'none';
+  const target = document.elementFromPoint(virtualCursorX, virtualCursorY);
+  if (virtualCursorEl) virtualCursorEl.style.display = '';
+  return target;
+}
+
+function dispatchCursorMove() {
+  const target = getCursorTarget();
+  if (!target) return;
+
+  if (lastHoveredTarget && lastHoveredTarget !== target) {
+    lastHoveredTarget.dispatchEvent(new MouseEvent('mouseout', {
+      bubbles: true, cancelable: true, clientX: virtualCursorX, clientY: virtualCursorY, relatedTarget: target
+    }));
+  }
+  if (target !== lastHoveredTarget) {
+    target.dispatchEvent(new MouseEvent('mouseover', {
+      bubbles: true, cancelable: true, clientX: virtualCursorX, clientY: virtualCursorY, relatedTarget: lastHoveredTarget
+    }));
+    lastHoveredTarget = target;
+  }
+
+  target.dispatchEvent(new MouseEvent('mousemove', {
+    bubbles: true, cancelable: true, clientX: virtualCursorX, clientY: virtualCursorY
+  }));
+}
+
+function dispatchCursorClick({ doubleClick = false } = {}) {
+  showVirtualCursor();
+  const el = ensureVirtualCursor();
+  el.classList.remove('is-clicking');
+  void el.offsetWidth;
+  el.classList.add('is-clicking');
+  setTimeout(() => el.classList.remove('is-clicking'), 180);
+
+  const target = getCursorTarget();
+  if (!target) return;
+
+  const opts = {
+    bubbles: true,
+    cancelable: true,
+    view: window,
+    button: 0,
+    buttons: 1,
+    clientX: virtualCursorX,
+    clientY: virtualCursorY,
+    detail: doubleClick ? 2 : 1
+  };
+
+  const fireSingle = (detail) => {
+    const o = { ...opts, detail };
+    target.dispatchEvent(new PointerEvent('pointerdown', { ...o, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+    target.dispatchEvent(new MouseEvent('mousedown', o));
+    target.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+    target.dispatchEvent(new MouseEvent('mouseup', { ...o, buttons: 0 }));
+    target.dispatchEvent(new MouseEvent('click', { ...o, buttons: 0 }));
+  };
+
+  if (typeof target.focus === 'function' && target.tabIndex >= 0) {
+    target.focus({ preventScroll: true });
+  }
+
+  fireSingle(1);
+  if (doubleClick) {
+    fireSingle(2);
+    target.dispatchEvent(new MouseEvent('dblclick', { ...opts, buttons: 0, detail: 2 }));
+  }
+}
+
 // Cached HUD elements & states
 let hudElements = null;
 let lastHudStates = {};
@@ -48,6 +162,11 @@ export function initControllerInput() {
   window.addEventListener('keydown', handleKeyboard);
   window.addEventListener('pointerdown', () => {
     document.body.classList.remove('ps5-gamepad-active');
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (e.isTrusted && virtualCursorVisible) {
+      hideVirtualCursor();
+    }
   });
 
   // 2. HTML5 Gamepad API Events
@@ -223,6 +342,65 @@ function pollGamepad(gp) {
   } else {
     lastStickTime = 0;
   }
+
+  // Right Joystick (Axes 2 & 3) -> Virtual PS5 Cursor
+  const rightStickX = gp.axes[2] || 0;
+  const rightStickY = gp.axes[3] || 0;
+  const rightDeadzone = 0.14;
+  const rxMag = Math.abs(rightStickX) > rightDeadzone ? rightStickX : 0;
+  const ryMag = Math.abs(rightStickY) > rightDeadzone ? rightStickY : 0;
+
+  if (rxMag !== 0 || ryMag !== 0) {
+    const dt = lastCursorFrameTime ? Math.min(40, now - lastCursorFrameTime) : 16;
+    lastCursorFrameTime = now;
+
+    // Smooth non-linear acceleration curve (precise for small tilts, fast across 1080p/4K)
+    const maxSpeedPxPerSec = Math.max(950, window.innerWidth * 0.72);
+    const normX = rxMag === 0 ? 0 : Math.sign(rxMag) * ((Math.abs(rxMag) - rightDeadzone) / (1 - rightDeadzone));
+    const normY = ryMag === 0 ? 0 : Math.sign(ryMag) * ((Math.abs(ryMag) - rightDeadzone) / (1 - rightDeadzone));
+    const accelX = Math.sign(normX) * Math.pow(Math.abs(normX), 1.45);
+    const accelY = Math.sign(normY) * Math.pow(Math.abs(normY), 1.45);
+
+    virtualCursorX = Math.max(4, Math.min(window.innerWidth - 4, virtualCursorX + accelX * maxSpeedPxPerSec * (dt / 1000)));
+    virtualCursorY = Math.max(4, Math.min(window.innerHeight - 4, virtualCursorY + accelY * maxSpeedPxPerSec * (dt / 1000)));
+
+    // Auto-scroll scrollable panels when pushing near top/bottom edge or holding R3 (gp.buttons[11])
+    const r3Held = Boolean(gp.buttons[11]?.pressed);
+    if (ryMag !== 0 && (r3Held || virtualCursorY <= 44 || virtualCursorY >= window.innerHeight - 44)) {
+      let node = getCursorTarget();
+      while (node && node !== document.documentElement) {
+        if (node.scrollHeight > node.clientHeight + 4) {
+          const ovY = getComputedStyle(node).overflowY;
+          if (ovY === 'auto' || ovY === 'scroll') {
+            node.scrollTop += accelY * 900 * (dt / 1000);
+            break;
+          }
+        }
+        node = node.parentElement;
+      }
+    }
+
+    showVirtualCursor();
+    dispatchCursorMove();
+  } else {
+    lastCursorFrameTime = 0;
+  }
+
+  // Left Trigger (Button 6: LT / L2) -> Single Click at Virtual Cursor
+  const btnLT = Boolean(gp.buttons[6]?.pressed || (gp.buttons[6]?.value ?? 0) > 0.45);
+  if (btnLT && !lastButtonStates[6]) {
+    dispatchCursorClick({ doubleClick: false });
+    triggerHapticRumble(0.28, 0.12, 45);
+  }
+  lastButtonStates[6] = btnLT;
+
+  // Right Trigger (Button 7: RT / R2) -> Double Click at Virtual Cursor
+  const btnRT = Boolean(gp.buttons[7]?.pressed || (gp.buttons[7]?.value ?? 0) > 0.45);
+  if (btnRT && !lastButtonStates[7]) {
+    dispatchCursorClick({ doubleClick: true });
+    triggerHapticRumble(0.42, 0.22, 85);
+  }
+  lastButtonStates[7] = btnRT;
 
   // Face Buttons
   // Button 0: Cross ✕ (Enter / Action)

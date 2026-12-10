@@ -113,13 +113,27 @@ async function launchDedicatedWindow(app) {
   const info = getAppInfo(app);
   currentMediaPid = null;
 
+  // Prefer native Discord desktop app when launching Discord from Media
+  if (app?.id === 'discord' && window.electronAPI?.openDiscord) {
+    try {
+      const status = window.electronAPI.getDiscordStatus
+        ? await window.electronAPI.getDiscordStatus()
+        : null;
+      if (status?.installed || status?.running) {
+        const res = await window.electronAPI.openDiscord();
+        if (res?.success) return;
+      }
+    } catch (e) {}
+  }
+
   // 1. Native Electron Desktop launch via IPC
   if (window.electronAPI?.launchGame) {
     try {
       let res = await window.electronAPI.launchGame({
         execPath: BRAVE_PATH,
         args: `--app=${info.url}`,
-        title: `${app.title} (PS5 Dedicated App)`
+        title: `${app.title} (PS5 Dedicated App)`,
+        isMediaApp: true
       });
 
       if (!res?.success) {
@@ -127,7 +141,8 @@ async function launchDedicatedWindow(app) {
         res = await window.electronAPI.launchGame({
           execPath: EDGE_PATH,
           args: `--app=${info.url}`,
-          title: `${app.title} (PS5 Dedicated App)`
+          title: `${app.title} (PS5 Dedicated App)`,
+          isMediaApp: true
         });
       }
 

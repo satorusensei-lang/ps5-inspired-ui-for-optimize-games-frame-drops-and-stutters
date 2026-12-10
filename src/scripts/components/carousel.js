@@ -1137,6 +1137,17 @@ function loadTabItems() {
 
   if (currentTab === 'games') {
     const storeTile = source.find(item => item.isStore);
+    const gameHubTile = source.find(item => item.isExplore) || {
+      id: 'ps5-game-hub',
+      isExplore: true,
+      title: 'Welcome',
+      studio: 'PlayStation 5 System Hub',
+      genre: 'Storage, Controller & Discord',
+      tileIcon: '',
+      heroBg: '/assets/games/explore/hero.svg',
+      installed: true,
+      liveStatus: 'Welcome to PlayStation 5'
+    };
 
     // Authentic PS5 Home Carousel: display installed games, active downloads, and Steam Favorites / multi-store titles.
     const showInstalledOnly = (typeof window !== 'undefined' && window.ps5Settings?.homeShowInstalledOnly !== undefined)
@@ -1243,6 +1254,7 @@ function loadTabItems() {
 
     nextHomeItems = deduplicateGameList([
       ...(storeTile ? [storeTile] : []),
+      gameHubTile,
       ...installedGames,
       ...downloadingGames,
       ...downloadableGames,
@@ -1310,71 +1322,11 @@ function renderCarouselTrack() {
   trackElement = document.getElementById('ps5-carousel-track');
 
   trackElement.innerHTML = homeItems.map((item, idx) => {
-    // 0. Official PlayStation Explore Tile
-    if (item.isExplore) {
-      return `
-        <div class="ps5-tile tile-explore ${idx === activeIndex ? 'active' : ''}" data-index="${idx}" data-game-id="${item.id}" tabindex="0">
-          <div class="ps5-tile-inner explore-gradient">
-            <div class="ps5-tile-explore-content">
-              <div class="ps5-tile-explore-icon">
-                <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="9"/>
-                  <polygon points="12 6.5 15.2 13.5 12 12 8.8 13.5 12 6.5" fill="currentColor"/>
-                </svg>
-              </div>
-              <span class="ps5-tile-explore-badge">Explore</span>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    // 1. PlayStation Store Tile
-    if (item.isStore) {
-      return `
-        <div class="ps5-tile tile-store ${idx === activeIndex ? 'active' : ''}" data-index="${idx}" data-game-id="${item.id}" tabindex="0">
-          <div class="ps5-tile-inner store-gradient">
-            <div class="ps5-tile-store-content">
-              <div class="ps5-tile-store-icon">
-                <svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
-                  <path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>
-                </svg>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    // 2. Game Library Tile
-    if (item.isLibrary) {
-      return `
-        <div class="ps5-tile tile-library ${idx === activeIndex ? 'active' : ''}" data-index="${idx}" data-game-id="${item.id}" tabindex="0">
-          <div class="ps5-tile-inner">
-            <div class="ps5-tile-library-content">
-              <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8">
-                <rect x="3" y="3" width="7" height="7" rx="1.5"/>
-                <rect x="14" y="3" width="7" height="7" rx="1.5"/>
-                <rect x="3" y="14" width="7" height="7" rx="1.5"/>
-                <rect x="14" y="14" width="7" height="7" rx="1.5"/>
-              </svg>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
     // Separator logic for carousel groups:
-    // 0. PlayStation Store ('store')
-    // 1. Downloaded/installed games ('installed')
-    // 2. Downloading, updating, or paused games ('downloading')
-    // 3. Downloadable games (not installed & no active download) ('downloadable')
-    // Shows a single separator between adjacent groups:
-    //   PS Store | Installed Games | [Downloads |] Owned Games
+    //   PlayStation Store -> Game Hub -> Installed Games -> [separator] -> Downloading Games -> [separator] -> Remaining Owned Games -> Game Library
     const getItemGroup = (it) => {
-      if (!it || it.isLibrary || it.isExplore) return null;
-      if (it.isStore) return 'store';
+      if (!it || it.isLibrary) return null;
+      if (it.isStore || it.isExplore) return 'installed';
       if (isItemActiveDownloading(it)) return 'downloading';
       if (it.installed) return 'installed';
       return 'downloadable';
@@ -1475,7 +1427,7 @@ export function handleItemSelect(item) {
   if (!item) return;
 
   if (item.isExplore) {
-    openOverlay('ps5-explore-modal');
+    enterGameHub();
   } else if (item.isStore) {
     openOverlay('ps5-store-modal');
   } else if (item.isLibrary) {
@@ -2167,6 +2119,100 @@ function applyLogoOpticalDimensions(logoEl, img) {
   return normalizeGameLogo(logoEl, img);
 }
 
+let welcomeSlideshowDelayTimer = null;
+let welcomeSlideshowInterval = null;
+let lastWelcomeSlideshowGameId = null;
+let welcomeSlideshowShowingArt = false;
+
+function stopWelcomeBackdropSlideshow() {
+  if (welcomeSlideshowDelayTimer) {
+    clearTimeout(welcomeSlideshowDelayTimer);
+    welcomeSlideshowDelayTimer = null;
+  }
+  if (welcomeSlideshowInterval) {
+    clearInterval(welcomeSlideshowInterval);
+    welcomeSlideshowInterval = null;
+  }
+  lastWelcomeSlideshowGameId = null;
+  welcomeSlideshowShowingArt = false;
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.remove('welcome-slideshow-active');
+  }
+}
+
+function getOwnedBackdropItems() {
+  const pool = Array.isArray(homeItems) && homeItems.length > 0 ? homeItems : PS5_GAMES;
+  return pool.filter((g) => {
+    if (!g || g.isStore || g.isExplore || g.isLibrary) return false;
+    const hero = resolveAssetUrl(g.heroBg, g.appId, 'hero');
+    const tile = g.tileIcon ? resolveAssetUrl(g.tileIcon, g.appId, 'tile') : '';
+    const candidate = hero || tile;
+    return Boolean(candidate && candidate !== '/assets/games/explore/hero.svg');
+  });
+}
+
+function advanceWelcomeBackdropSlideshow() {
+  if (typeof document !== 'undefined' && (document.hidden || document.body?.classList.contains('game-boost-idle'))) {
+    return;
+  }
+  const cur = getCurrentItem();
+  if (!cur || !cur.isExplore || currentTab !== 'games') {
+    stopWelcomeBackdropSlideshow();
+    return;
+  }
+  const owned = getOwnedBackdropItems();
+  if (owned.length === 0) return;
+
+  const candidates = owned.length > 1
+    ? owned.filter((g) => g.id !== lastWelcomeSlideshowGameId)
+    : owned;
+  const targetItem = candidates[Math.floor(Math.random() * candidates.length)] || owned[0];
+  lastWelcomeSlideshowGameId = targetItem.id;
+
+  welcomeSlideshowShowingArt = true;
+  document.body?.classList.add('welcome-slideshow-active');
+  applyHeroWallpaper(targetItem);
+}
+
+function isWelcomeSlideshowEnabled() {
+  try {
+    return localStorage.getItem('myraa_welcome_slideshow_enabled') !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function startWelcomeBackdropSlideshow() {
+  if (!isWelcomeSlideshowEnabled()) {
+    stopWelcomeBackdropSlideshow();
+    return;
+  }
+  // Don't restart/reset if the slideshow is already scheduled or actively cycling on Welcome
+  if (welcomeSlideshowDelayTimer || welcomeSlideshowInterval) return;
+
+  const owned = getOwnedBackdropItems();
+  if (owned.length === 0) return;
+
+  welcomeSlideshowDelayTimer = setTimeout(() => {
+    welcomeSlideshowDelayTimer = null;
+    advanceWelcomeBackdropSlideshow();
+    welcomeSlideshowInterval = setInterval(advanceWelcomeBackdropSlideshow, 6500);
+  }, 5000);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('ps5-welcome-slideshow-setting-changed', (e) => {
+    if (e?.detail?.enabled === false) {
+      stopWelcomeBackdropSlideshow();
+      const cur = getCurrentItem();
+      if (cur?.isExplore) applyHeroWallpaper(cur);
+    } else {
+      const cur = getCurrentItem();
+      if (cur?.isExplore && currentTab === 'games') startWelcomeBackdropSlideshow();
+    }
+  });
+}
+
 function applyHeroWallpaper(item) {
   if (!bgLayerA || !bgLayerB || !item) return;
   if (!currentActiveBgLayer) {
@@ -2204,6 +2250,10 @@ function applyHeroWallpaper(item) {
     const incoming = currentActiveBgLayer === bgLayerA ? bgLayerB : bgLayerA;
     const outgoing = currentActiveBgLayer;
 
+    // Ensure incoming layer starts hidden (opacity: 0) before applying the new image so the CSS crossfade always animates cleanly
+    if (!incoming.classList.contains('fade-out')) {
+      incoming.classList.add('fade-out');
+    }
     incoming.style.backgroundImage = `url('${finalUrl}')`;
     incoming.style.backgroundPosition = bgPos;
     incoming.style.backgroundSize = bgSize;
@@ -2213,6 +2263,7 @@ function applyHeroWallpaper(item) {
     outgoing.style.zIndex = '1';
     incoming.dataset.bgUrl = finalUrl;
 
+    void incoming.offsetWidth;
     incoming.classList.remove('fade-out');
     outgoing.classList.add('fade-out');
 
@@ -2259,6 +2310,17 @@ function applyHeroWallpaper(item) {
 function updateHeroDisplay(immediate = false) {
   const item = getCurrentItem();
   if (!item) return;
+
+  const isWelcomeTile = Boolean(item.isExplore);
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('welcome-hub-active', isWelcomeTile);
+  }
+  if (!isWelcomeTile || currentTab !== 'games') {
+    stopWelcomeBackdropSlideshow();
+  }
+  if (isWelcomeTile) {
+    renderGameHub(item, homeItems);
+  }
 
   const thisRequestId = ++currentHeroRequestId;
   lastDisplayedItemId = item.id;
@@ -2461,17 +2523,14 @@ function updateHeroDisplay(immediate = false) {
 
     const friendsCard = document.getElementById('ps5-widget-friends');
     if (heroFriendsRow && friendsCard) {
-      if (item.isExplore || item.isStore || item.isLibrary) {
+      const realFriends = Array.isArray(item.friendsWhoPlay) && item.friendsWhoPlay.length
+        ? item.friendsWhoPlay
+        : (Array.isArray(hubMeta?.friendsWhoPlay) ? hubMeta.friendsWhoPlay : []);
+      if (item.isExplore || item.isStore || item.isLibrary || !realFriends.length) {
         friendsCard.style.display = 'none';
       } else {
         friendsCard.style.display = 'flex';
-        const friendsList = item.friendsWhoPlay || hubMeta?.friendsWhoPlay || [
-          { name: "Alex", avatar: "A", color: "linear-gradient(135deg, #3b82f6, #1d4ed8)" },
-          { name: "Chen", avatar: "C", color: "linear-gradient(135deg, #10b981, #047857)" },
-          { name: "David", avatar: "D", color: "linear-gradient(135deg, #f59e0b, #b45309)" },
-          { name: "Elena", avatar: "E", color: "linear-gradient(135deg, #8b5cf6, #6d28d9)" }
-        ];
-        heroFriendsRow.innerHTML = friendsList.slice(0, 4).map(f => `
+        heroFriendsRow.innerHTML = realFriends.slice(0, 4).map(f => `
           <span class="ps5-friend-avatar-disc" style="background: ${f.color || '#3b82f6'};" title="${escapeHtml(f.name || 'Friend')}">${escapeHtml(f.avatar || (f.name ? f.name.charAt(0) : 'P'))}</span>
         `).join('');
       }
@@ -2619,7 +2678,12 @@ function updateHeroDisplay(immediate = false) {
     const cur = getCurrentItem();
     if (!cur || cur.id !== item.id) return;
 
-    applyHeroWallpaper(item);
+    if (!(item.isExplore && welcomeSlideshowShowingArt)) {
+      applyHeroWallpaper(item);
+    }
+    if (item.isExplore && currentTab === 'games') {
+      startWelcomeBackdropSlideshow();
+    }
     commitLogoSwap();
     commitSecondaryWidgets();
 

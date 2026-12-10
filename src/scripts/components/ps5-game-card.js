@@ -129,10 +129,18 @@ export const PS5GameCard = {
         <div class="ps5-tile tile-explore ${isActive ? 'active' : ''}" data-index="${idx}" data-game-id="${item.id}" tabindex="0">
           <div class="ps5-tile-inner explore-gradient">
             <div class="ps5-welcome-symbols" aria-hidden="true">
-              <span class="ps5-sym-box"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6"><rect x="4" y="4" width="16" height="16" rx="1.5"/></svg></span>
-              <span class="ps5-sym-box is-tilted"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><polygon points="12 4 21 19 3 19"/></svg></span>
-              <span class="ps5-sym-box"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></span>
-              <span class="ps5-sym-box"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="8"/></svg></span>
+              <span class="ps5-sym-box ps5-sym-card">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8"><rect x="4" y="4" width="16" height="16" rx="1.5"/></svg>
+              </span>
+              <span class="ps5-sym-box ps5-sym-card is-tilted">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"><polygon points="12 4.5 20.5 19 3.5 19"/></svg>
+              </span>
+              <span class="ps5-sym-box ps5-sym-bare">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
+              </span>
+              <span class="ps5-sym-box ps5-sym-bare">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3.0"><circle cx="12" cy="12" r="8.2"/></svg>
+              </span>
             </div>
           </div>
         </div>

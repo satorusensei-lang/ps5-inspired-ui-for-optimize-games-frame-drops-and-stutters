@@ -1194,6 +1194,8 @@ function renderSteamDiagnosticsHtml() {
         <button class="ps5-btn-secondary" id="btn-dashboard-refresh-favs" type="button">Refresh Favorites</button>
         <button class="ps5-btn-secondary" id="btn-dashboard-refresh-art" type="button">Rebuild Artwork</button>
         <button class="ps5-btn-secondary" id="btn-dashboard-repair-conn" type="button">Repair Connection</button>
+        <button class="ps5-btn-secondary" id="btn-dashboard-discord-sync" type="button">Discord Friends Sync</button>
+        <button class="ps5-btn-secondary" id="btn-dashboard-steam-apikey" type="button">Steam Friends API Key</button>
       </div>
 
       <div class="myraa-sync-meta-bar">
@@ -3202,6 +3204,14 @@ function wireSubmenuInteractions(viewKey, container) {
       );
     });
 
+    container.querySelector('#btn-dashboard-discord-sync')?.addEventListener('click', () => {
+      showDiscordConfigModal();
+    });
+
+    container.querySelector('#btn-dashboard-steam-apikey')?.addEventListener('click', () => {
+      showSteamApiKeyModal();
+    });
+
     container.querySelector('#btn-dashboard-refresh-favs')?.addEventListener('click', async () => {
       const btn = container.querySelector('#btn-dashboard-refresh-favs');
       await handleSyncAction(
@@ -4691,6 +4701,161 @@ async function showSystemUpdateCheckModal() {
 }
 
 // 10. Backup and Restore Dialog
+async function showSteamApiKeyModal() {
+  let status = { configured: false, masked: '', steamId64: '' };
+  if (window.electronAPI?.getSteamApiKeyStatus) {
+    try {
+      status = await window.electronAPI.getSteamApiKeyStatus();
+    } catch (e) {}
+  }
+
+  const modal = document.createElement('div');
+  modal.className = 'ps5-modal-overlay active ps5-dialog-overlay';
+  modal.innerHTML = `
+    <div class="ps5-dialog-box ps5-fade-in ps5-update-box">
+      <div class="myraa-update-eyebrow">Steam Social Sync</div>
+      <div class="ps5-dialog-title">Steam Web API Key</div>
+      <div class="ps5-dialog-sub">
+        Connect your free Steam Web API key from <strong>steamcommunity.com/dev/apikey</strong> to sync real-time online friends and currently played games into Game Hub &amp; Game Base.
+      </div>
+      <div class="myraa-update-meta" id="steam-apikey-status-meta"></div>
+      <input
+        type="password"
+        id="steam-apikey-input"
+        class="ps5-text-input"
+        placeholder="${status.configured ? `Saved (${status.masked}) — paste new key to replace` : 'Paste your 32-character Steam Web API key'}"
+        autocomplete="off"
+        style="width: 100%; margin-top: 14px;"
+      />
+      <div class="ps5-dialog-actions myraa-update-actions">
+        <button class="ps5-btn-secondary" id="btn-steam-apikey-portal" type="button">Get API Key</button>
+        <button class="ps5-btn-secondary" id="btn-close-steam-apikey" type="button">Cancel</button>
+        <button class="ps5-btn-primary" id="btn-save-steam-apikey" type="button">Save Key</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const metaEl = modal.querySelector('#steam-apikey-status-meta');
+  if (metaEl) {
+    metaEl.textContent = status.steamId64
+      ? `Detected SteamID64: ${status.steamId64}${status.configured ? ` • Key ${status.masked}` : ''}`
+      : 'Steam account will be detected automatically from your local Steam install.';
+  }
+
+  modal.querySelector('#btn-steam-apikey-portal')?.addEventListener('click', () => {
+    openUpdateUrl('https://steamcommunity.com/dev/apikey');
+  });
+
+  modal.querySelector('#btn-close-steam-apikey')?.addEventListener('click', () => {
+    modal.remove();
+  });
+
+  modal.querySelector('#btn-save-steam-apikey')?.addEventListener('click', async () => {
+    const input = modal.querySelector('#steam-apikey-input');
+    const val = String(input?.value || '').trim();
+    if (!window.electronAPI?.setSteamApiKey) return;
+    const res = await window.electronAPI.setSteamApiKey(val);
+    if (!res?.success) {
+      if (metaEl) metaEl.textContent = res?.error || 'Could not save Steam Web API key.';
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+      detail: {
+        title: res.configured ? 'Steam Friends Connected' : 'Steam API Key Cleared',
+        subtitle: res.configured ? 'Syncing live online friends & activity into Game Hub.' : 'Live Steam friends sync disabled.'
+      }
+    }));
+    modal.remove();
+  });
+
+  setTimeout(() => modal.querySelector('#steam-apikey-input')?.focus(), 60);
+}
+
+if (typeof window !== 'undefined') {
+  window.ps5OpenSteamApiKeyModal = showSteamApiKeyModal;
+  window.ps5OpenDiscordConfigModal = showDiscordConfigModal;
+}
+
+async function showDiscordConfigModal() {
+  let status = { configured: false, connected: false, guildId: '', maskedToken: '', error: '' };
+  if (window.electronAPI?.getDiscordConfigStatus) {
+    try {
+      status = await window.electronAPI.getDiscordConfigStatus();
+    } catch (e) {}
+  }
+
+  const modal = document.createElement('div');
+  modal.className = 'ps5-modal-overlay active ps5-dialog-overlay';
+  modal.innerHTML = `
+    <div class="ps5-dialog-box ps5-fade-in ps5-update-box">
+      <div class="myraa-update-eyebrow">Discord Live Presence</div>
+      <div class="ps5-dialog-title">Connect Discord Online Friends</div>
+      <div class="ps5-dialog-sub">
+        Create a Discord Bot in <strong>discord.com/developers</strong>, enable <strong>Presence Intent</strong> &amp; <strong>Server Members Intent</strong>, invite it to your server with friends, and enter your Bot Token and Server ID below.
+      </div>
+      <div class="myraa-update-meta" id="discord-cfg-status-meta"></div>
+      <input
+        type="password"
+        id="discord-cfg-token"
+        class="ps5-text-input"
+        placeholder="${status.configured ? `Saved Bot Token (${status.maskedToken}) — paste to replace` : 'Paste Discord Bot Token'}"
+        autocomplete="off"
+        style="width: 100%; margin-top: 12px;"
+      />
+      <input
+        type="text"
+        id="discord-cfg-guild"
+        class="ps5-text-input"
+        placeholder="Discord Server (Guild) ID (17-22 digits)"
+        value="${status.guildId || ''}"
+        autocomplete="off"
+        style="width: 100%; margin-top: 10px;"
+      />
+      <div class="ps5-dialog-actions myraa-update-actions">
+        <button class="ps5-btn-secondary" id="btn-discord-dev-portal" type="button">Developer Portal</button>
+        <button class="ps5-btn-secondary" id="btn-close-discord-cfg" type="button">Cancel</button>
+        <button class="ps5-btn-primary" id="btn-save-discord-cfg" type="button">Connect</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const metaEl = modal.querySelector('#discord-cfg-status-meta');
+  if (metaEl) {
+    metaEl.textContent = status.error
+      ? status.error
+      : (status.connected ? `Connected to Server ${status.guildId}` : (status.configured ? `Configured for Server ${status.guildId}` : 'Not connected yet.'));
+  }
+
+  modal.querySelector('#btn-discord-dev-portal')?.addEventListener('click', () => {
+    openUpdateUrl('https://discord.com/developers/applications');
+  });
+
+  modal.querySelector('#btn-close-discord-cfg')?.addEventListener('click', () => {
+    modal.remove();
+  });
+
+  modal.querySelector('#btn-save-discord-cfg')?.addEventListener('click', async () => {
+    const tokenVal = String(modal.querySelector('#discord-cfg-token')?.value || '').trim();
+    const guildVal = String(modal.querySelector('#discord-cfg-guild')?.value || '').trim();
+    if (!window.electronAPI?.setDiscordConfig) return;
+    const res = await window.electronAPI.setDiscordConfig({ botToken: tokenVal, guildId: guildVal });
+    if (!res?.success) {
+      if (metaEl) metaEl.textContent = res?.error || 'Could not save Discord configuration.';
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+      detail: {
+        title: res.configured ? 'Discord Sync Connected' : 'Discord Sync Cleared',
+        subtitle: res.configured ? 'Syncing real-time online friends from Discord.' : 'Discord live friends sync disabled.'
+      }
+    }));
+    modal.remove();
+  });
+
+  setTimeout(() => modal.querySelector('#discord-cfg-token')?.focus(), 60);
+}
 function showBackupRestoreModal() {
   try { ps5Audio.playSelectChime(); } catch (e) {}
 

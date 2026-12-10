@@ -284,6 +284,10 @@ export function openOverlay(overlayId) {
     refreshPlayStationStoreHub();
   }
 
+  if (overlayId === 'ps5-game-base-modal') {
+    refreshGameBaseModal();
+  }
+
   if (overlayId === 'ps5-notifications-hub') {
     const dndActive = getNotificationSettings().doNotDisturb === true;
     const dndToggle = document.getElementById('notify-dnd-toggle-btn');
@@ -580,6 +584,65 @@ async function refreshPlayStationStoreHub() {
   }
 
   renderStoreHubContent();
+}
+
+async function refreshGameBaseModal() {
+  const modal = document.getElementById('ps5-game-base-modal');
+  if (!modal) return;
+  const listEl = modal.querySelector('.friends-list');
+  const headingEl = modal.querySelector('h4');
+  if (!listEl) return;
+
+  if (!window.electronAPI?.getDiscordFriends) {
+    return;
+  }
+
+  try {
+    const res = await window.electronAPI.getDiscordFriends();
+    if (!res?.configured) {
+      if (headingEl) headingEl.textContent = 'Discord Friends (Not Connected)';
+      listEl.innerHTML = `
+        <div class="friend-item" style="justify-content: space-between;">
+          <div class="friend-info">
+            <span class="friend-name">Connect Discord Online Friends</span>
+            <span class="friend-game">Sync real-time Discord online friends &amp; playing status into Game Hub</span>
+          </div>
+          <button class="ps5-btn-primary" type="button" id="ps5-gamebase-connect-discord">Connect</button>
+        </div>
+      `;
+      listEl.querySelector('#ps5-gamebase-connect-discord')?.addEventListener('click', () => {
+        closeActiveOverlay(false);
+        window.ps5OpenDiscordConfigModal?.();
+      });
+      return;
+    }
+
+    const friends = Array.isArray(res.friends) ? res.friends : [];
+    if (headingEl) headingEl.textContent = `Discord Friends Online (${res.onlineCount || 0})`;
+
+    if (!friends.length) {
+      listEl.innerHTML = `
+        <div class="friend-item">
+          <span class="friend-dot"></span>
+          <div class="friend-info">
+            <span class="friend-name">${res.error ? 'Could not load Discord friends' : 'No Discord friends currently online'}</span>
+            <span class="friend-game">${res.error || 'Ensure Presence Intent & Server Members Intent are enabled for your Discord Bot.'}</span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = friends.slice(0, 15).map((f) => `
+      <div class="friend-item">
+        <span class="friend-dot online"></span>
+        <div class="friend-info">
+          <span class="friend-name">${f.name}</span>
+          <span class="friend-game">${f.statusText}</span>
+        </div>
+      </div>
+    `).join('');
+  } catch (e) {}
 }
 
 export function hasActiveOverlay() {

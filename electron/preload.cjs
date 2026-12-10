@@ -55,9 +55,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getBluetoothDevices: () => ipcRenderer.invoke('system:get-bluetooth-devices'),
   openBluetoothSettings: () => ipcRenderer.invoke('system:open-bluetooth-settings'),
   getStorageDrives: () => ipcRenderer.invoke('system:get-storage-drives'),
+  getScreenshots: () => ipcRenderer.invoke('media:list-screenshots'),
   detectInstalledMediaApps: () => ipcRenderer.invoke('media:detect-installed'),
   detectInstalledStores: () => ipcRenderer.invoke('stores:detect-installed'),
   launchStoreApp: (storeId) => ipcRenderer.invoke('stores:launch-store', storeId),
+  getControllerStatus: () => ipcRenderer.invoke('system:get-controller-status'),
+  getDiscordStatus: () => ipcRenderer.invoke('discord:get-status'),
+  openDiscord: () => ipcRenderer.invoke('discord:open'),
+  getDiscordConfigStatus: () => ipcRenderer.invoke('discord:get-config-status'),
+  setDiscordConfig: (cfg) => ipcRenderer.invoke('discord:set-config', cfg),
+  getDiscordFriends: () => ipcRenderer.invoke('discord:get-friends'),
+  getSteamApiKeyStatus: () => ipcRenderer.invoke('steam:get-api-key-status'),
+  setSteamApiKey: (key) => ipcRenderer.invoke('steam:set-api-key', key),
+  getSteamFriends: (opts) => ipcRenderer.invoke('steam:get-friends', opts),
   openWindowsNetworkSettings: () => ipcRenderer.invoke('system:open-network-settings'),
   openWindowsGraphicsSettings: () => ipcRenderer.invoke('system:open-graphics-settings'),
   browseLocalImage: () => ipcRenderer.invoke('dialog:browse-image'),
@@ -108,6 +118,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on('updates:download-progress', handler);
     return () => ipcRenderer.removeListener('updates:download-progress', handler);
+  },
+  onDiscordFriendsUpdated: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('discord:friends-updated', handler);
+    return () => ipcRenderer.removeListener('discord:friends-updated', handler);
   },
   onWindowIdleState: (callback) => {
     const handler = (_event, isIdle) => callback(isIdle);

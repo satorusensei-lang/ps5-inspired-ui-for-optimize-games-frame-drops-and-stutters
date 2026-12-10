@@ -8,6 +8,11 @@ The release pipeline includes the section matching the version being built in th
 
 ### Added & Improved
 
+- **PS5 Welcome Card & Ambient Owned-Game Slideshow**: Replaced the old Explore tile with the official PlayStation 4-symbol Welcome card; staying on the Welcome screen for 5 seconds crossfades the full-screen backdrop randomly through your owned games' artworks.
+- **Welcome Hub Customization & Real Media Gallery**: Added an **Edit Widgets** toggle on the Welcome Hub (hide/show individual widgets and toggle the artwork slideshow), and wired **Media Gallery** to scan local Windows (`Videos\Captures`, `Pictures\Screenshots`) and Steam screenshots with a full-screen lightbox viewer.
+- **Controller Virtual Cursor & Scrolling**: Added Right-Joystick virtual cursor control (`LT` single-click, `RT` double-click) with smooth edge/R3 scrolling on long panels and modals.
+- **Discord Live Friends & Foreground Launch**: Added live Discord Gateway friends status in the Welcome Hub and fixed Discord foreground launching from both Messages and Media.
+- **Smart Standby RAM Guard & Smoother 120Hz UI**: Added a `< 2.5 GB` free-RAM threshold guard before purging the Windows standby list during Game Boost, plus GPU-composited transitions and a zero-warning Vite build.
 - **Authentic PS5 Home / Game Hub Widget Grid**: Press **Down** on the carousel to open a PS5-style translucent widget grid with Online Friends, Friend Activity, Media Gallery, live **M.2 SSD Storage** free space (from Windows drives), Messages, New to PlayStation Plus, DualSense controller status, trophy totals, Friends Who Play, and a Wishlist rail. D-pad/keyboard navigation is 2D (nearest-cell), Storage opens Settings → Storage, Plus/Wishlist open the Store, and the grid returns focus cleanly after closing overlays (`src/scripts/components/game-hub.js`, `src/styles/ps5-components.css`).
 - **Console-Style Silent Update & Auto-Relaunch**: **Install Update & Restart** now runs the downloaded NSIS installer silently (`/S`), waits for installation to finish, and automatically relaunches MYRAA like a PS5 system software update.
 - **View What's New in Settings**: Added a **View What's New** action in **Settings → System → System Software** so you can re-read release notes anytime after dismissing the one-time startup popup.

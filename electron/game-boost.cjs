@@ -1380,8 +1380,9 @@ public static class MyraaTimerResolution {
    * Purges the Windows standby list and trims working sets of throttled background
    * helpers only (never the running game, whose pages would immediately fault back in).
    */
-  async function trimStandbyListAndWorkingSets(helperNames = []) {
+  async function trimStandbyListAndWorkingSets(helperNames = [], { minFreeBytesForStandbyPurge = 2.5 * 1024 * 1024 * 1024 } = {}) {
     if (process.platform !== 'win32') return { purged: false, trimmed: 0, freedMb: 0 };
+    const allowStandbyPurge = os.freemem() < minFreeBytesForStandbyPurge;
     const names = [...new Set(
       (Array.isArray(helperNames) ? helperNames : [])
         .map(n => String(n || '').trim().toLowerCase().replace(/\.exe$/i, ''))
@@ -1403,12 +1404,14 @@ public static class MyraaMemTrim {
       Add-Type -TypeDefinition $sig -ErrorAction SilentlyContinue | Out-Null
       $freeBefore = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
       $purged = $false
-      try {
-        $cmd = [System.Runtime.InteropServices.Marshal]::AllocHGlobal(4)
-        [System.Runtime.InteropServices.Marshal]::WriteInt32($cmd, 4)
-        $purged = ([MyraaMemTrim]::NtSetSystemInformation(80, $cmd, 4) -eq 0)
-        [System.Runtime.InteropServices.Marshal]::FreeHGlobal($cmd)
-      } catch {}
+      if (${allowStandbyPurge ? '$true' : '$false'}) {
+        try {
+          $cmd = [System.Runtime.InteropServices.Marshal]::AllocHGlobal(4)
+          [System.Runtime.InteropServices.Marshal]::WriteInt32($cmd, 4)
+          $purged = ([MyraaMemTrim]::NtSetSystemInformation(80, $cmd, 4) -eq 0)
+          [System.Runtime.InteropServices.Marshal]::FreeHGlobal($cmd)
+        } catch {}
+      }
       $trimmed = 0
       $targets = @(${psNames})
       if ($targets.Count -gt 0) {

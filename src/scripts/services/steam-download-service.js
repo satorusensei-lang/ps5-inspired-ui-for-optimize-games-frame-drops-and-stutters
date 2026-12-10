@@ -4,6 +4,7 @@
    ========================================================================== */
 
 import { getPS5Games, setGameInstalled, deduplicateGameList, areGamesEquivalent, STEAM_FAVORITE_APPIDS, isSteamFavoritesAuthoritative } from '../data/ps5-games-data.js';
+import { autoDownloadMissingGameArtworks } from './artwork-service.js';
 
 let downloadsMap = {};
 let previousDownloadsMap = {};
@@ -304,9 +305,7 @@ function handleDownloadsUpdate(newDownloads) {
         gamesListModified = true;
 
         // Auto download official 4K cards and backgrounds in background
-        import('./artwork-service.js').then(({ autoDownloadMissingGameArtworks }) => {
-          autoDownloadMissingGameArtworks([newGame]);
-        }).catch(() => {});
+        Promise.resolve().then(() => autoDownloadMissingGameArtworks([newGame])).catch(() => {});
       } else {
         if (!game.installed) {
           game.badge = currItem.status;

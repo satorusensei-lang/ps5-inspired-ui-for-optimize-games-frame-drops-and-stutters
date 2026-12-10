@@ -265,6 +265,15 @@ function getSettingsStore() {
   return settingsStore;
 }
 
+let secretsStore = null;
+function getSecretsStore() {
+  if (!secretsStore) {
+    const dataDir = getUserDataDir();
+    secretsStore = new JsonStore(path.join(dataDir, 'secrets.json'), {});
+  }
+  return secretsStore;
+}
+
 let updateStateStore = null;
 function getUpdateStateStore() {
   if (!updateStateStore) {
@@ -1684,7 +1693,7 @@ ipcMain.handle('game:launch', async (event, data) => {
     if (!isTrustedIpcSender(event)) {
       return { success: false, error: 'Unauthorized IPC sender' };
     }
-    const { execPath, uri, appId, title, args } = data || {};
+    const { execPath, uri, appId, title, args, isMediaApp } = data || {};
     console.log(`[Electron Launcher] Request to launch: ${title || appId || uri || execPath}`);
 
     // Prevent launching non-game apps (e.g. Wallpaper Engine, background tools)
@@ -1696,7 +1705,14 @@ ipcMain.handle('game:launch', async (event, data) => {
     const resolvedSteam = (appId && /^\d+$/.test(String(appId)))
       ? resolveSteamExecutablesWithPaths(String(appId))
       : { names: [], paths: [] };
-    const isRealLaunch = isActualGameLaunchRequest(data);
+    const isRealLaunch = !Boolean(isMediaApp) && isActualGameLaunchRequest(data);
+
+    if (isMediaApp && mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        mainWindow.setAlwaysOnTop(false);
+        if (!mainWindow.isMinimized()) mainWindow.minimize();
+      } catch (e) {}
+    }
 
     // Safety net: ALWAYS auto-enable Game Boost + Anti-Stutter concurrently with game startup (0ms launch delay).
     // The hardware-aware plan is resolved inside the background task so it never blocks the game spawn.
@@ -3374,6 +3390,67 @@ ipcMain.handle('system:open-bluetooth-settings', () => {
   if (process.platform === 'win32') {
     shell.openExternal('ms-settings:bluetooth').catch(() => {});
   }
+});
+
+// Real local Windows & Steam Screenshots Scanner for Media Gallery
+ipcMain.handle('media:list-screenshots', async () => {
+  const results = [];
+  const exts = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+  const home = os.homedir();
+  const dirsToScan = [
+    { dir: path.join(home, 'Videos', 'Captures'), source: 'Xbox Captures' },
+    { dir: path.join(home, 'Pictures', 'Screenshots'), source: 'Windows Screenshots' }
+  ];
+
+  // Add Steam userdata screenshot folders
+  const steamRoots = [
+    'C:\\Program Files (x86)\\Steam\\userdata',
+    'C:\\Program Files\\Steam\\userdata',
+    'C:\\Steam\\userdata',
+    'D:\\Steam\\userdata',
+    'D:\\SteamLibrary\\userdata'
+  ];
+  for (const sRoot of steamRoots) {
+    try {
+      if (!fs.existsSync(sRoot)) continue;
+      for (const uid of fs.readdirSync(sRoot)) {
+        const remoteDir = path.join(sRoot, uid, '760', 'remote');
+        if (!fs.existsSync(remoteDir)) continue;
+        for (const appId of fs.readdirSync(remoteDir)) {
+          const ssDir = path.join(remoteDir, appId, 'screenshots');
+          if (fs.existsSync(ssDir)) {
+            dirsToScan.push({ dir: ssDir, source: `Steam (${appId})` });
+          }
+        }
+      }
+    } catch {}
+  }
+
+  for (const entry of dirsToScan) {
+    try {
+      if (!fs.existsSync(entry.dir)) continue;
+      const items = fs.readdirSync(entry.dir, { withFileTypes: true });
+      for (const item of items) {
+        if (!item.isFile()) continue;
+        const ext = path.extname(item.name).toLowerCase();
+        if (!exts.has(ext)) continue;
+        const fullPath = path.join(entry.dir, item.name);
+        try {
+          const stat = fs.statSync(fullPath);
+          results.push({
+            path: fullPath,
+            fileUrl: pathToFileURL(fullPath).href,
+            name: item.name,
+            source: entry.source,
+            mtimeMs: stat.mtimeMs || 0
+          });
+        } catch {}
+      }
+    } catch {}
+  }
+
+  results.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return results.slice(0, 24);
 });
 
 // Live Windows Logical Disks Storage Query
@@ -6692,6 +6769,554 @@ ipcMain.handle('stores:launch-store', async (event, storeId) => {
   }
 });
 
+let cachedControllerStatus = null;
+let cachedControllerAt = 0;
+
+ipcMain.handle('system:get-controller-status', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false, connected: false };
+  if (cachedControllerStatus && Date.now() - cachedControllerAt < 2500) {
+    return cachedControllerStatus;
+  }
+  if (process.platform !== 'win32') {
+    return { success: true, connected: false, charging: false, batteryPercent: null, connectionType: '' };
+  }
+
+  try {
+    const psScript = [
+      '$ErrorActionPreference = "SilentlyContinue"',
+      '$devices = Get-PnpDevice -Status OK | Where-Object { $_.InstanceId -match "VID_054C|VID_045E|IG_" -and ($_.Class -eq "HIDClass" -or $_.Class -eq "Bluetooth" -or $_.FriendlyName -match "Controller|DualSense|DualShock|Wireless Controller|Gamepad") }',
+      '$usbPad = $devices | Where-Object { $_.InstanceId -match "^USB\\\\" } | Select-Object -First 1',
+      '$btPad = $devices | Where-Object { $_.InstanceId -match "^BTHENUM\\\\" -or $_.Class -eq "Bluetooth" } | Select-Object -First 1',
+      '$bat = $null',
+      'foreach ($d in $devices) {',
+      '  $p = Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2" | Select-Object -First 1',
+      '  if ($p -and $null -ne $p.Data) { $bat = [int]$p.Data; break }',
+      '}',
+      '[PSCustomObject]@{',
+      '  connected = [bool]($devices.Count -gt 0)',
+      '  charging = [bool]($null -ne $usbPad)',
+      '  connectionType = if ($usbPad) { "USB" } elseif ($btPad) { "Bluetooth" } elseif ($devices.Count -gt 0) { "Wireless" } else { "" }',
+      '  batteryPercent = $bat',
+      '  name = ($devices | Select-Object -First 1 -ExpandProperty FriendlyName)',
+      '} | ConvertTo-Json -Compress'
+    ].join('; ');
+
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
+      { windowsHide: true, timeout: 4000 }
+    );
+    const parsed = JSON.parse(String(stdout || '{}').trim() || '{}');
+    cachedControllerStatus = {
+      success: true,
+      connected: Boolean(parsed.connected),
+      charging: Boolean(parsed.charging),
+      connectionType: String(parsed.connectionType || ''),
+      batteryPercent: Number.isFinite(Number(parsed.batteryPercent)) ? Number(parsed.batteryPercent) : null,
+      name: String(parsed.name || '')
+    };
+    cachedControllerAt = Date.now();
+    return cachedControllerStatus;
+  } catch (e) {
+    return { success: false, connected: false, charging: false, batteryPercent: null, connectionType: '' };
+  }
+});
+
+function findInstalledDiscordExe() {
+  const localApp = process.env.LOCALAPPDATA || '';
+  return findExistingFile([
+    localApp ? path.join(localApp, 'Discord', 'Update.exe') : '',
+    localApp ? path.join(localApp, 'DiscordCanary', 'Update.exe') : '',
+    localApp ? path.join(localApp, 'DiscordPTB', 'Update.exe') : ''
+  ]);
+}
+
+ipcMain.handle('discord:get-status', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false, installed: false, running: false };
+  const updateExe = findInstalledDiscordExe();
+  let running = false;
+  if (process.platform === 'win32') {
+    try {
+      const { stdout } = await execFileAsync('tasklist.exe', ['/FI', 'IMAGENAME eq Discord.exe', '/NH'], {
+        windowsHide: true,
+        timeout: 2500
+      });
+      running = /Discord\.exe/i.test(String(stdout || ''));
+    } catch (e) {}
+  }
+  return {
+    success: true,
+    installed: Boolean(updateExe),
+    running,
+    statusLabel: running ? 'Discord Active' : (updateExe ? 'Discord Ready' : 'Discord Web')
+  };
+});
+
+function readDiscordConfig() {
+  try {
+    const data = getSecretsStore()?.data || {};
+    return {
+      botToken: String(data.discordBotToken || '').trim(),
+      guildId: String(data.discordGuildId || '').trim()
+    };
+  } catch (e) {
+    return { botToken: '', guildId: '' };
+  }
+}
+
+let discordGatewayWs = null;
+let discordHeartbeatTimer = null;
+let discordLastSeq = null;
+let discordGatewayConnected = false;
+let discordGatewayError = '';
+let discordMembersMap = new Map();
+let discordPresencesMap = new Map();
+
+function buildDiscordAvatarUrl(user) {
+  if (!user || !user.id) return '';
+  if (user.avatar) {
+    return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`;
+  }
+  try {
+    const idx = Number((BigInt(user.id) >> 22n) % 6n);
+    return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
+  } catch (e) {
+    return 'https://cdn.discordapp.com/embed/avatars/0.png';
+  }
+}
+
+function getLiveDiscordFriendsSnapshot() {
+  const { botToken, guildId } = readDiscordConfig();
+  if (!botToken || !/^\d{17,22}$/.test(guildId)) {
+    return {
+      success: true,
+      configured: false,
+      connected: false,
+      guildId,
+      onlineCount: 0,
+      friends: [],
+      error: discordGatewayError
+    };
+  }
+
+  const stateLabels = {
+    online: 'Online',
+    idle: 'Idle',
+    dnd: 'Do Not Disturb'
+  };
+
+  const friends = [];
+  for (const [uid, presence] of discordPresencesMap.entries()) {
+    const status = String(presence?.status || 'offline').toLowerCase();
+    if (status === 'offline' || status === 'invisible') continue;
+    const member = discordMembersMap.get(uid);
+    const user = member?.user || presence?.user;
+    if (!user || user.bot) continue;
+
+    const activities = Array.isArray(presence?.activities) ? presence.activities : [];
+    const playingAct = activities.find((a) => a && a.type === 0 && a.name) || activities.find((a) => a && a.name && a.type !== 4);
+    const customAct = activities.find((a) => a && a.type === 4 && a.state);
+    const gameName = playingAct ? String(playingAct.name).trim() : '';
+    const name = String(member?.nick || user.global_name || user.username || 'Discord Friend');
+
+    friends.push({
+      id: String(uid),
+      name,
+      avatar: buildDiscordAvatarUrl(user),
+      status,
+      inGame: Boolean(gameName),
+      gameName,
+      statusText: gameName ? `Playing ${gameName}` : (customAct?.state ? String(customAct.state) : (stateLabels[status] || 'Online'))
+    });
+  }
+
+  friends.sort((a, b) => {
+    if (a.inGame !== b.inGame) return a.inGame ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  return {
+    success: true,
+    configured: true,
+    connected: discordGatewayConnected,
+    guildId,
+    onlineCount: friends.length,
+    friends,
+    error: discordGatewayError
+  };
+}
+
+function broadcastDiscordFriends() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.webContents.send('discord:friends-updated', getLiveDiscordFriendsSnapshot());
+    } catch (e) {}
+  }
+}
+
+function stopDiscordGateway() {
+  if (discordHeartbeatTimer) {
+    clearInterval(discordHeartbeatTimer);
+    discordHeartbeatTimer = null;
+  }
+  if (discordGatewayWs) {
+    try { discordGatewayWs.close(); } catch (e) {}
+    discordGatewayWs = null;
+  }
+  discordGatewayConnected = false;
+  discordLastSeq = null;
+}
+
+function connectDiscordGateway() {
+  stopDiscordGateway();
+  discordMembersMap.clear();
+  discordPresencesMap.clear();
+  discordGatewayError = '';
+
+  const { botToken, guildId } = readDiscordConfig();
+  if (!botToken || !/^\d{17,22}$/.test(guildId) || typeof WebSocket !== 'function') {
+    return;
+  }
+
+  try {
+    const ws = new WebSocket('wss://gateway.discord.gg/?v=10&encoding=json');
+    discordGatewayWs = ws;
+
+    ws.addEventListener('message', (event) => {
+      if (discordGatewayWs !== ws) return;
+      let payload = null;
+      try { payload = JSON.parse(String(event.data || '{}')); } catch (e) { return; }
+      if (!payload) return;
+      if (payload.s !== null && payload.s !== undefined) discordLastSeq = payload.s;
+
+      if (payload.op === 10 && payload.d?.heartbeat_interval) {
+        const interval = Math.max(10000, Number(payload.d.heartbeat_interval));
+        if (discordHeartbeatTimer) clearInterval(discordHeartbeatTimer);
+        discordHeartbeatTimer = setInterval(() => {
+          if (ws.readyState === 1) {
+            try { ws.send(JSON.stringify({ op: 1, d: discordLastSeq })); } catch (e) {}
+          }
+        }, interval);
+
+        try {
+          ws.send(JSON.stringify({
+            op: 2,
+            d: {
+              token: botToken,
+              intents: 259, // GUILDS (1) | GUILD_MEMBERS (2) | GUILD_PRESENCES (256)
+              properties: { os: 'windows', browser: 'MYRAA', device: 'MYRAA' }
+            }
+          }));
+        } catch (e) {}
+      } else if (payload.t === 'READY') {
+        discordGatewayConnected = true;
+        discordGatewayError = '';
+      } else if (payload.t === 'GUILD_CREATE' && String(payload.d?.id || '') === guildId) {
+        const members = Array.isArray(payload.d.members) ? payload.d.members : [];
+        for (const m of members) {
+          if (m?.user?.id) discordMembersMap.set(String(m.user.id), m);
+        }
+        const presences = Array.isArray(payload.d.presences) ? payload.d.presences : [];
+        for (const p of presences) {
+          if (p?.user?.id) discordPresencesMap.set(String(p.user.id), p);
+        }
+        try {
+          ws.send(JSON.stringify({
+            op: 8,
+            d: { guild_id: guildId, query: '', limit: 0, presences: true }
+          }));
+        } catch (e) {}
+        broadcastDiscordFriends();
+      } else if (payload.t === 'GUILD_MEMBERS_CHUNK' && String(payload.d?.guild_id || '') === guildId) {
+        const members = Array.isArray(payload.d.members) ? payload.d.members : [];
+        for (const m of members) {
+          if (m?.user?.id) discordMembersMap.set(String(m.user.id), m);
+        }
+        const presences = Array.isArray(payload.d.presences) ? payload.d.presences : [];
+        for (const p of presences) {
+          if (p?.user?.id) discordPresencesMap.set(String(p.user.id), p);
+        }
+        broadcastDiscordFriends();
+      } else if (payload.t === 'PRESENCE_UPDATE' && String(payload.d?.guild_id || '') === guildId) {
+        const uid = String(payload.d?.user?.id || '');
+        if (uid) {
+          discordPresencesMap.set(uid, payload.d);
+          broadcastDiscordFriends();
+        }
+      }
+    });
+
+    ws.addEventListener('close', (ev) => {
+      if (discordGatewayWs !== ws) return;
+      discordGatewayConnected = false;
+      if (ev?.code === 4004) discordGatewayError = 'Invalid Discord Bot Token.';
+      else if (ev?.code === 4014) discordGatewayError = 'Enable Presence & Server Members Intents in Discord Developer Portal.';
+      if (discordHeartbeatTimer) {
+        clearInterval(discordHeartbeatTimer);
+        discordHeartbeatTimer = null;
+      }
+      broadcastDiscordFriends();
+    });
+
+    ws.addEventListener('error', () => {
+      if (discordGatewayWs !== ws) return;
+      discordGatewayConnected = false;
+      discordGatewayError = 'Could not connect to Discord Gateway.';
+    });
+  } catch (e) {
+    discordGatewayError = String(e?.message || e || 'Discord Gateway failed.');
+  }
+}
+
+ipcMain.handle('discord:get-config-status', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false, configured: false };
+  const { botToken, guildId } = readDiscordConfig();
+  return {
+    success: true,
+    configured: Boolean(botToken && /^\d{17,22}$/.test(guildId)),
+    connected: discordGatewayConnected,
+    guildId,
+    maskedToken: botToken ? `••••${botToken.slice(-4)}` : '',
+    error: discordGatewayError
+  };
+});
+
+ipcMain.handle('discord:set-config', async (event, payload = {}) => {
+  if (!isTrustedIpcSender(event)) return { success: false, error: 'Untrusted request.' };
+  const botToken = String(payload?.botToken || '').trim();
+  const guildId = String(payload?.guildId || '').trim();
+  if ((botToken && !/^\d{17,22}$/.test(guildId)) || (guildId && !/^\d{17,22}$/.test(guildId))) {
+    return { success: false, error: 'Server (Guild) ID must be a 17–22 digit Discord ID.' };
+  }
+  const store = getSecretsStore();
+  store.data = {
+    ...store.data,
+    discordBotToken: botToken,
+    discordGuildId: guildId
+  };
+  store.saveSoon();
+  connectDiscordGateway();
+  return {
+    success: true,
+    configured: Boolean(botToken && guildId),
+    guildId
+  };
+});
+
+ipcMain.handle('discord:get-friends', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false, configured: false, friends: [] };
+  const { botToken, guildId } = readDiscordConfig();
+  if (botToken && /^\d{17,22}$/.test(guildId) && !discordGatewayWs) {
+    connectDiscordGateway();
+  }
+  return getLiveDiscordFriendsSnapshot();
+});
+
+ipcMain.handle('discord:open', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  const updateExe = findInstalledDiscordExe();
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setAlwaysOnTop(false);
+      if (!mainWindow.isMinimized()) mainWindow.minimize();
+    } catch (e) {}
+  }
+
+  try {
+    if (updateExe) {
+      const exeName = path.basename(path.dirname(updateExe)) + '.exe';
+      const procBase = path.basename(exeName, '.exe');
+      const child = child_process.spawn(updateExe, ['--processStart', exeName], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      child.unref();
+
+      if (process.platform === 'win32') {
+        const focusPs = [
+          'Add-Type -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\' -Name WinFocus -Namespace MyraaDiscord;',
+          `$p = Get-Process -Name '${procBase}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1;`,
+          'if ($p) { [void][MyraaDiscord.WinFocus]::ShowWindow($p.MainWindowHandle, 9); [void][MyraaDiscord.WinFocus]::SetForegroundWindow($p.MainWindowHandle) }'
+        ].join(' ');
+        setTimeout(() => {
+          child_process.spawn(
+            'powershell.exe',
+            ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', focusPs],
+            { detached: true, stdio: 'ignore', windowsHide: true }
+          ).unref();
+        }, 450);
+      }
+      return { success: true, method: 'desktop' };
+    }
+    await shell.openExternal('https://discord.com/channels/@me');
+    return { success: true, method: 'web' };
+  } catch (err) {
+    return { success: false, error: String(err?.message || err || 'Could not open Discord.') };
+  }
+});
+
+let cachedSteamFriends = null;
+let cachedSteamFriendsAt = 0;
+
+function readSteamWebApiKey() {
+  try {
+    return String(getSecretsStore()?.data?.steamWebApiKey || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+ipcMain.handle('steam:get-api-key-status', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false, configured: false };
+  const key = readSteamWebApiKey();
+  const account = typeof getConnectedSteamAccount === 'function' ? getConnectedSteamAccount() : {};
+  return {
+    success: true,
+    configured: Boolean(key),
+    masked: key ? `••••${key.slice(-4)}` : '',
+    steamId64: String(account?.steamId64 || '')
+  };
+});
+
+ipcMain.handle('steam:set-api-key', async (event, rawKey) => {
+  if (!isTrustedIpcSender(event)) return { success: false, error: 'Untrusted request.' };
+  const cleaned = String(rawKey || '').trim();
+  if (cleaned && !/^[0-9A-Za-z_-]{16,64}$/.test(cleaned)) {
+    return { success: false, error: 'Invalid Steam Web API key format.' };
+  }
+  const store = getSecretsStore();
+  store.data = {
+    ...store.data,
+    steamWebApiKey: cleaned
+  };
+  store.saveSoon();
+  cachedSteamFriends = null;
+  cachedSteamFriendsAt = 0;
+  return {
+    success: true,
+    configured: Boolean(cleaned),
+    masked: cleaned ? `••••${cleaned.slice(-4)}` : ''
+  };
+});
+
+ipcMain.handle('steam:get-friends', async (event, options = {}) => {
+  if (!isTrustedIpcSender(event)) return { success: false, configured: false, friends: [] };
+  const force = options?.force === true;
+  if (!force && cachedSteamFriends && Date.now() - cachedSteamFriendsAt < 30000) {
+    return cachedSteamFriends;
+  }
+
+  const key = readSteamWebApiKey();
+  const account = typeof getConnectedSteamAccount === 'function' ? getConnectedSteamAccount() : {};
+  const steamId64 = String(account?.steamId64 || '').trim();
+
+  if (!key || !/^\d{17}$/.test(steamId64)) {
+    return {
+      success: true,
+      configured: Boolean(key),
+      hasSteamId: /^\d{17}$/.test(steamId64),
+      steamId64,
+      onlineCount: 0,
+      totalCount: 0,
+      friends: []
+    };
+  }
+
+  const fetchFn = typeof net?.fetch === 'function' ? net.fetch.bind(net) : fetch;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7500);
+    try {
+      const flUrl = `https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key=${encodeURIComponent(key)}&steamid=${encodeURIComponent(steamId64)}&relationship=friend`;
+      const flRes = await fetchFn(flUrl, { signal: controller.signal });
+      if (!flRes.ok) {
+        const msg = flRes.status === 401 || flRes.status === 403
+          ? 'Steam Web API key was rejected or your Friends List is private.'
+          : `Steam Friends API returned HTTP ${flRes.status}.`;
+        return { success: false, configured: true, error: msg, onlineCount: 0, totalCount: 0, friends: [] };
+      }
+      const flJson = await flRes.json();
+      const rawFriends = Array.isArray(flJson?.friendslist?.friends) ? flJson.friendslist.friends : [];
+      const ids = rawFriends.map((f) => String(f?.steamid || '')).filter((id) => /^\d{17}$/.test(id)).slice(0, 100);
+
+      if (!ids.length) {
+        cachedSteamFriends = { success: true, configured: true, hasSteamId: true, steamId64, onlineCount: 0, totalCount: 0, friends: [] };
+        cachedSteamFriendsAt = Date.now();
+        return cachedSteamFriends;
+      }
+
+      const sumUrl = `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${encodeURIComponent(key)}&steamids=${ids.join(',')}`;
+      const sumRes = await fetchFn(sumUrl, { signal: controller.signal });
+      if (!sumRes.ok) {
+        return { success: false, configured: true, error: `Steam Player Summaries returned HTTP ${sumRes.status}.`, onlineCount: 0, totalCount: 0, friends: [] };
+      }
+      const sumJson = await sumRes.json();
+      const players = Array.isArray(sumJson?.response?.players) ? sumJson.response.players : [];
+
+      const stateLabels = {
+        0: 'Offline',
+        1: 'Online',
+        2: 'Busy',
+        3: 'Away',
+        4: 'Snooze',
+        5: 'Looking to Trade',
+        6: 'Looking to Play'
+      };
+
+      const friends = players
+        .map((p) => {
+          const state = Number(p?.personastate || 0);
+          const gameName = String(p?.gameextrainfo || '').trim();
+          const gameId = String(p?.gameid || '').trim();
+          const isOnline = state > 0 || Boolean(gameName);
+          return {
+            steamId: String(p?.steamid || ''),
+            name: String(p?.personaname || 'Steam Friend'),
+            avatar: String(p?.avatarmedium || p?.avatarfull || p?.avatar || ''),
+            personaState: state,
+            isOnline,
+            statusText: gameName ? `Playing ${gameName}` : (stateLabels[state] || 'Online'),
+            inGame: Boolean(gameName),
+            gameName,
+            gameId,
+            lastLogoff: Number(p?.lastlogoff || 0)
+          };
+        })
+        .sort((a, b) => {
+          if (a.inGame !== b.inGame) return a.inGame ? -1 : 1;
+          if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
+
+      const onlineCount = friends.filter((f) => f.isOnline).length;
+      cachedSteamFriends = {
+        success: true,
+        configured: true,
+        hasSteamId: true,
+        steamId64,
+        onlineCount,
+        totalCount: friends.length,
+        friends
+      };
+      cachedSteamFriendsAt = Date.now();
+      return cachedSteamFriends;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    return {
+      success: false,
+      configured: true,
+      error: err?.name === 'AbortError' ? 'Steam API request timed out.' : String(err?.message || err || 'Failed to load Steam friends.'),
+      onlineCount: 0,
+      totalCount: 0,
+      friends: []
+    };
+  }
+});
+
 ipcMain.handle('steam:get-downloads', async () => {
   try {
     const downloads = await getEnrichedSteamDownloads();
@@ -7236,6 +7861,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   stopLaunchReadinessWatcher();
   stopGameplayTimerResolution();
+  stopDiscordGateway();
   setMyraaProcessPriorities(false);
   isGameplayBoostPaused = false;
   if (gameBoost.getCurrentState().active) {
