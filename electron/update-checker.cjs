@@ -11,6 +11,7 @@ const path = require('path');
 const GITHUB_REPO = 'satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters';
 const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+const PINNED_CERT_THUMBPRINT = '51AFB60A7529C109809FC4E08C9117B606ACC8E7';
 const REQUEST_TIMEOUT_MS = 9000;
 const SUCCESS_CACHE_TTL_MS = 15 * 60 * 1000;
 const ERROR_CACHE_TTL_MS = 2 * 60 * 1000;
@@ -214,15 +215,81 @@ function parseReleaseNotes(body) {
   };
 }
 
-function pickDownloadUrl(assets) {
+function pickDownloadAsset(assets) {
   const safeAssets = (Array.isArray(assets) ? assets : []).filter(
     (asset) => asset && isSafeGitHubUrl(asset.browser_download_url)
   );
-  const preferred =
+  return (
     safeAssets.find((asset) => /^MYRAA-PS5-Setup-\d+\.\d+\.\d+.*\.exe$/i.test(String(asset.name || ''))) ||
     safeAssets.find((asset) => /^MYRAA-Setup\.exe$/i.test(String(asset.name || ''))) ||
-    safeAssets.find((asset) => /MYRAA.*\.exe$/i.test(String(asset.name || '')));
+    safeAssets.find((asset) => /MYRAA.*\.exe$/i.test(String(asset.name || ''))) ||
+    null
+  );
+}
+
+function pickDownloadUrl(assets) {
+  const preferred = pickDownloadAsset(assets);
   return preferred ? String(preferred.browser_download_url) : '';
+}
+
+function pickChecksumsUrl(assets) {
+  const safeAssets = (Array.isArray(assets) ? assets : []).filter(
+    (asset) => asset && isSafeGitHubUrl(asset.browser_download_url)
+  );
+  const sums = safeAssets.find((asset) => /^SHA256SUMS\.txt$/i.test(String(asset.name || '').trim()));
+  return sums ? String(sums.browser_download_url) : '';
+}
+
+function parseSha256Sums(text) {
+  const map = new Map();
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const match = rawLine.trim().match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
+    if (match) {
+      map.set(path.basename(match[2].trim()).toLowerCase(), match[1].toLowerCase());
+    }
+  }
+  return map;
+}
+
+function verifyFileSha256(filePath, expectedSha256) {
+  const crypto = require('crypto');
+  const fs = require('fs');
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  const actual = hash.digest('hex').toLowerCase();
+  const expected = String(expectedSha256 || '').trim().toLowerCase();
+  return { valid: Boolean(expected) && actual === expected, actual, expected };
+}
+
+function verifyAuthenticodeSignature(filePath, expectedThumbprint = PINNED_CERT_THUMBPRINT) {
+  if (process.platform !== 'win32') return { valid: true, signed: false, trusted: false, thumbprint: '' };
+  const { execFileSync } = require('child_process');
+  try {
+    const out = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        `$sig = Get-AuthenticodeSignature -LiteralPath '${String(filePath).replace(/'/g, "''")}'; [PSCustomObject]@{ Status = [string]$sig.Status; Thumbprint = [string]($sig.SignerCertificate.Thumbprint) } | ConvertTo-Json -Compress`
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', windowsHide: true }
+    );
+    const parsed = JSON.parse(String(out || '{}').trim() || '{}');
+    const status = String(parsed.Status || '');
+    const thumbprint = String(parsed.Thumbprint || '').toUpperCase();
+    if (status === 'HashMismatch') {
+      return { valid: false, signed: true, trusted: false, thumbprint, reason: 'Installer signature hash mismatch (file may be corrupted or tampered).' };
+    }
+    if (thumbprint) {
+      if (thumbprint !== String(expectedThumbprint || '').toUpperCase()) {
+        return { valid: false, signed: true, trusted: false, thumbprint, reason: `Installer is signed by an unexpected certificate (${thumbprint}).` };
+      }
+      return { valid: true, signed: true, trusted: status === 'Valid', thumbprint };
+    }
+    return { valid: true, signed: false, trusted: false, thumbprint: '' };
+  } catch (err) {
+    return { valid: false, signed: false, trusted: false, thumbprint: '', reason: `Signature check failed: ${err?.message || err}` };
+  }
 }
 
 function buildReleaseUrl(tagName) {
@@ -258,6 +325,7 @@ function normalizeRelease(release, currentVersion) {
 
   const parsedNotes = parseReleaseNotes(release.body);
   const tag = String(release.tag_name || '').trim();
+  const downloadAsset = pickDownloadAsset(release.assets);
   return {
     success: true,
     currentVersion: current,
@@ -267,7 +335,9 @@ function normalizeRelease(release, currentVersion) {
     releaseTag: tag,
     releaseUrl: buildReleaseUrl(tag),
     releasesUrl: RELEASES_URL,
-    downloadUrl: pickDownloadUrl(release.assets),
+    downloadUrl: downloadAsset ? String(downloadAsset.browser_download_url) : '',
+    downloadFileName: downloadAsset ? String(downloadAsset.name || '') : '',
+    checksumsUrl: pickChecksumsUrl(release.assets),
     publishedAt: String(release.published_at || ''),
     checkedAt,
     sections: parsedNotes.sections,
@@ -476,5 +546,9 @@ module.exports = {
   parseReleaseNotes,
   normalizeRelease,
   resolveCurrentVersion,
-  isSafeGitHubUrl
+  isSafeGitHubUrl,
+  PINNED_CERT_THUMBPRINT,
+  parseSha256Sums,
+  verifyFileSha256,
+  verifyAuthenticodeSignature
 };

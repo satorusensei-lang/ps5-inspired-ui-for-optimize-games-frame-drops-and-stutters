@@ -1,6 +1,6 @@
 {
   "name": "myraa",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "productName": "MYRAA",
   "description": "MYRAA PlayStation 5 Desktop Experience & Multi-Store Game Launcher",
   "author": "MYRAA Contributors",
@@ -17,14 +17,16 @@
     "build": "vite build",
     "verify:agent": "node scripts/verify-agent-grounding.mjs",
     "verify:hardware": "node scripts/verify-hardware-profile.mjs",
+    "test": "node --test scripts/verify-ipc-and-ui.mjs",
     "audit:hardware": "node scripts/hardware-audit.mjs",
     "preview": "vite preview",
     "desktop": "cross-env NODE_ENV=development concurrently -k -s first \"npm run dev\" \"electron .\"",
     "desktop:app": "electron .",
     "build:desktop": "vite build && electron .",
-    "dist:win": "vite build && electron-builder --win nsis zip --publish never && node scripts/prepare-release-artifacts.mjs",
+    "dist:win": "vite build && electron-builder --win nsis zip --publish never && node scripts/prepare-release-artifacts.mjs && node scripts/sign-release.mjs --if-available",
     "dist:msix": "vite build && electron-builder --win appx --publish never && node scripts/prepare-release-artifacts.mjs --allow-missing-setup",
-    "dist:all": "vite build && electron-builder --win nsis zip appx --publish never && node scripts/prepare-release-artifacts.mjs",
+    "dist:all": "vite build && electron-builder --win nsis zip appx --publish never && node scripts/prepare-release-artifacts.mjs && node scripts/sign-release.mjs --if-available",
+    "sign:win": "node scripts/sign-release.mjs",
     "release:github": "node scripts/publish-github.mjs"
   },
   "devDependencies": {
@@ -52,6 +54,8 @@
       "electron/**/*",
       "!electron/*.bat",
       "!electron/*.vbs",
+      "!electron/certs/**",
+      "!electron/installer.nsh",
       "package.json"
     ],
     "win": {
@@ -86,14 +90,15 @@
       "license": "LICENSE",
       "installerIcon": "electron/icon.ico",
       "uninstallerIcon": "electron/icon.ico",
-      "artifactName": "MYRAA-PS5-Setup-${version}.${ext}"
+      "artifactName": "MYRAA-PS5-Setup-${version}.${ext}",
+      "include": "electron/installer.nsh"
     },
     "appx": {
       "identityName": "MYRAA.DesktopLauncher",
       "applicationId": "MYRAA",
       "displayName": "MYRAA",
-      "publisher": "CN=00000000-0000-0000-0000-000000000000",
-      "publisherDisplayName": "MYRAA Contributors",
+      "publisher": "CN=MYRAA Software",
+      "publisherDisplayName": "MYRAA Software",
       "backgroundColor": "#050508",
       "minVersion": "10.0.19041.0",
       "maxVersionTested": "10.0.26100.0",

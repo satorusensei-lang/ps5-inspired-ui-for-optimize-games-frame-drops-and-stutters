@@ -170,6 +170,13 @@ export function initCarousel() {
     updateActiveTile();
   });
 
+  window.addEventListener('ps5-store-stats-updated', () => {
+    updateActiveTile();
+    if (isGameHubActive) {
+      renderGameHub(getCurrentItem(), homeItems);
+    }
+  });
+
   // Preload all assets in parallel into GPU memory
   preloadAssets();
 
@@ -1522,9 +1529,8 @@ export function navigateCarousel(direction) {
   if (libraryModalOpen) return;
 
   if (isGameHubActive) {
-    if (navigateGameHub(direction)) return;
-    // At a grid edge, leave the hub and let the carousel take over.
-    exitGameHub();
+    navigateGameHub(direction);
+    return;
   }
 
   if (direction === 'left' && activeIndex > 0) {
@@ -2491,7 +2497,10 @@ function updateHeroDisplay(immediate = false) {
         trophiesCard.style.display = 'none';
       } else {
         trophiesCard.style.display = 'flex';
-        const tr = item.trophies || hubMeta?.trophies || { platinum: 0, gold: 0, silver: 1, bronze: 11 };
+        const tr = item.trophies || hubMeta?.trophies || { platinum: 0, gold: 0, silver: 0, bronze: 0 };
+        trophiesCard.title = tr.total > 0
+          ? `PS5 Trophies (${tr.progressPercent ?? 0}% • ${tr.unlocked ?? 0}/${tr.total} achievements)`
+          : 'PS5 Trophies';
         heroTrophiesRow.innerHTML = `
           <div class="ps5-trophy-item">
             <span class="ps5-trophy-icon platinum" title="Platinum Trophies">
@@ -3025,6 +3034,13 @@ export function switchTab(tab) {
   document.body.classList.toggle('tab-media-active', tab === 'media');
 
   loadTabItems();
+
+  if (tab === 'games') {
+    const hubIdx = homeItems.findIndex(item => item?.isExplore || item?.id === 'ps5-game-hub');
+    if (hubIdx >= 0) {
+      selectIndex(hubIdx);
+    }
+  }
 }
 
 /* ==========================================================================

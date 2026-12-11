@@ -2,9 +2,7 @@
    PlayStation 5 Design System Tokens & Variables
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Space+Grotesk:wght@400..700&display=swap');
-
-/* Official Sony PlayStation 5 SST Typeface */
+/* Local Sony PlayStation 5 SST Typeface (offline-first, no external font fetch) */
 @font-face {
   font-family: 'SST';
   src: url('/fonts/sst/SSTLight.TTF') format('truetype');

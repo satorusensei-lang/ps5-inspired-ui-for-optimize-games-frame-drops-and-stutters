@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { extractXboxAchievementsFromStats } = require('./store-stats-sync.cjs');
 
 let DatabaseSync = null;
 try {
@@ -264,6 +265,7 @@ function readXboxAccountGames() {
       const pfn = String(altIds.find(a => a && a.idType === 'PACKAGEFAMILYNAME')?.id || '').trim();
 
       let playMins = 0;
+      let xboxTrophies = null;
       if (getStatsStmt && titleId && xuid) {
         try {
           const statsRow = getStatsStmt.get(`userStats_${xuid}_${titleId}`);
@@ -272,6 +274,7 @@ function readXboxAccountGames() {
             if (Array.isArray(statsArr)) {
               const mp = statsArr.find(s => s && s.name === 'MinutesPlayed' && s.value !== undefined);
               if (mp) playMins = Number(mp.value) || 0;
+              xboxTrophies = extractXboxAchievementsFromStats(statsArr);
             }
           }
         } catch (e) {}
@@ -323,6 +326,8 @@ function readXboxAccountGames() {
         badge: installed ? 'Installed' : 'Owned',
         installSize: installed ? 'Xbox Install' : 'Xbox Store',
         playTime: playTimeText,
+        playtimeMinutes: playMins > 0 ? playMins : 0,
+        ...(xboxTrophies ? { trophies: xboxTrophies } : {}),
         storageType: installed ? 'Laptop SSD (Xbox App)' : `Xbox ID (${gamertag || 'Signed In'})`,
         liveStatus: installed
           ? `Installed on Laptop • Xbox (${gamertag || 'Connected'})`

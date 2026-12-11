@@ -9,6 +9,7 @@ const { pathToFileURL } = require('url');
 const { readXboxAccountGames, stripXboxPlatformSuffix, mergeXboxMetadataIntoRecord } = require('./xbox-sync.cjs');
 const { createGameBoostManager } = require('./game-boost.cjs');
 const { reconcileSteamSnapshot } = require('./steam-download-sync.cjs');
+const storeStatsSync = require('./store-stats-sync.cjs');
 const updateChecker = require('./update-checker.cjs');
 
 // Read-only hardware audit CLI. Runs before any window/IPC setup and exits.
@@ -45,6 +46,17 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       corsEnabled: true,
+      stream: true
+    }
+  },
+  {
+    scheme: 'myra-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      bypassCSP: true,
       stream: true
     }
   }
@@ -950,6 +962,14 @@ function handleDetectedGameExit({ appId = null, title = null, launchTimedOut = f
   const activeMeta = activeMonitoredGame || launchTargetMeta || {};
   const finalAppId = appId ?? activeMeta.appId ?? null;
   const finalTitle = title ?? activeMeta.title ?? null;
+
+  if (!launchTimedOut && activeMeta.startedAt) {
+    const elapsedMins = (Date.now() - Number(activeMeta.startedAt)) / 60000;
+    const sessionKey = String(activeMeta.id || finalAppId || finalTitle || '').trim();
+    if (sessionKey && elapsedMins >= 0.5) {
+      storeStatsSync.recordSessionPlaytime(app.getPath('userData'), sessionKey, elapsedMins);
+    }
+  }
 
   stopActiveGameMonitor();
   isAwaitingGameLoad = false;
@@ -2786,10 +2806,46 @@ ipcMain.handle('updates:download', async (event, options = {}) => {
       try { fs.unlinkSync(targetPath); } catch (e) {}
       fs.renameSync(partPath, targetPath);
 
+      let expectedSha256 = '';
+      try {
+        let checksumsUrl = String(options?.checksumsUrl || '').trim();
+        if (!checksumsUrl) {
+          const latestInfo = await updateChecker.checkForUpdates();
+          if (latestInfo?.checksumsUrl) checksumsUrl = latestInfo.checksumsUrl;
+        }
+        if (checksumsUrl && updateChecker.isSafeGitHubUrl(checksumsUrl)) {
+          const sumsRes = await fetchFn(checksumsUrl, {
+            headers: { 'User-Agent': userAgent },
+            signal: updateDownloadController.signal
+          });
+          if (sumsRes?.ok) {
+            const sumsMap = updateChecker.parseSha256Sums(await sumsRes.text());
+            const urlFileName = path.basename(new URL(downloadUrl).pathname).toLowerCase();
+            expectedSha256 = sumsMap.get(urlFileName) || sumsMap.get(path.basename(targetPath).toLowerCase()) || '';
+          }
+        }
+      } catch (e) {}
+
+      if (expectedSha256) {
+        const shaResult = updateChecker.verifyFileSha256(targetPath, expectedSha256);
+        if (!shaResult.valid) {
+          try { fs.unlinkSync(targetPath); } catch (e) {}
+          throw new Error('Downloaded installer failed SHA-256 verification.');
+        }
+      }
+
+      const sigResult = updateChecker.verifyAuthenticodeSignature(targetPath);
+      if (!sigResult.valid) {
+        try { fs.unlinkSync(targetPath); } catch (e) {}
+        throw new Error(sigResult.reason || 'Downloaded installer failed signature verification.');
+      }
+
       updateDownloadState = {
         status: 'downloaded',
         version,
         filePath: targetPath,
+        expectedSha256,
+        signatureVerified: Boolean(sigResult.signed),
         downloadedBytes,
         totalBytes: updateDownloadState.totalBytes || downloadedBytes,
         percent: 100,
@@ -2847,6 +2903,18 @@ ipcMain.handle('updates:install-and-restart', async (event, options = {}) => {
     !fs.existsSync(installerPath)
   ) {
     return { success: false, error: 'Downloaded installer was not found. Please download the update again.' };
+  }
+
+  if (updateDownloadState.expectedSha256) {
+    const shaCheck = updateChecker.verifyFileSha256(installerPath, updateDownloadState.expectedSha256);
+    if (!shaCheck.valid) {
+      return { success: false, error: 'Installer failed SHA-256 verification. Please download the update again.' };
+    }
+  }
+
+  const sigCheck = updateChecker.verifyAuthenticodeSignature(installerPath);
+  if (!sigCheck.valid) {
+    return { success: false, error: sigCheck.reason || 'Installer failed signature verification.' };
   }
 
   try {
@@ -3392,17 +3460,24 @@ ipcMain.handle('system:open-bluetooth-settings', () => {
   }
 });
 
-// Real local Windows & Steam Screenshots Scanner for Media Gallery
+const scannedMediaPathMap = new Map();
+
+// Real local Windows, NVIDIA, AMD, Xbox & Steam Screenshots + Screen Recordings Scanner
 ipcMain.handle('media:list-screenshots', async () => {
-  const results = [];
-  const exts = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+  const images = [];
+  const videos = [];
+  const imageExts = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+  const videoExts = new Set(['.mp4', '.webm', '.mkv', '.mov']);
   const home = os.homedir();
   const dirsToScan = [
-    { dir: path.join(home, 'Videos', 'Captures'), source: 'Xbox Captures' },
-    { dir: path.join(home, 'Pictures', 'Screenshots'), source: 'Windows Screenshots' }
+    { dir: path.join(home, 'Videos', 'Captures'), source: 'Xbox Captures', recurseSubdirs: true },
+    { dir: path.join(home, 'Videos', 'Screen Recordings'), source: 'Screen Recordings', recurseSubdirs: true },
+    { dir: path.join(home, 'Videos', 'NVIDIA'), source: 'NVIDIA Captures', recurseSubdirs: true },
+    { dir: path.join(home, 'Videos', 'Radeon ReLive'), source: 'AMD ReLive', recurseSubdirs: true },
+    { dir: path.join(home, 'Pictures', 'Screenshots'), source: 'Windows Screenshots', recurseSubdirs: true }
   ];
 
-  // Add Steam userdata screenshot folders
+  // Add Steam userdata screenshot & game recording folders
   const steamRoots = [
     'C:\\Program Files (x86)\\Steam\\userdata',
     'C:\\Program Files\\Steam\\userdata',
@@ -3415,42 +3490,63 @@ ipcMain.handle('media:list-screenshots', async () => {
       if (!fs.existsSync(sRoot)) continue;
       for (const uid of fs.readdirSync(sRoot)) {
         const remoteDir = path.join(sRoot, uid, '760', 'remote');
-        if (!fs.existsSync(remoteDir)) continue;
-        for (const appId of fs.readdirSync(remoteDir)) {
-          const ssDir = path.join(remoteDir, appId, 'screenshots');
-          if (fs.existsSync(ssDir)) {
-            dirsToScan.push({ dir: ssDir, source: `Steam (${appId})` });
+        if (fs.existsSync(remoteDir)) {
+          for (const appId of fs.readdirSync(remoteDir)) {
+            const ssDir = path.join(remoteDir, appId, 'screenshots');
+            if (fs.existsSync(ssDir)) {
+              dirsToScan.push({ dir: ssDir, source: `Steam (${appId})`, recurseSubdirs: false });
+            }
           }
+        }
+        const recDir = path.join(sRoot, uid, 'gamerecordings');
+        if (fs.existsSync(recDir)) {
+          dirsToScan.push({ dir: recDir, source: 'Steam Recordings', recurseSubdirs: true });
         }
       }
     } catch {}
   }
 
-  for (const entry of dirsToScan) {
+  const scanMediaFolder = (dirPath, source, depth = 0) => {
     try {
-      if (!fs.existsSync(entry.dir)) continue;
-      const items = fs.readdirSync(entry.dir, { withFileTypes: true });
+      if (!fs.existsSync(dirPath)) return;
+      const items = fs.readdirSync(dirPath, { withFileTypes: true });
       for (const item of items) {
+        const fullPath = path.join(dirPath, item.name);
+        if (item.isDirectory()) {
+          if (depth < 1) scanMediaFolder(fullPath, source, depth + 1);
+          continue;
+        }
         if (!item.isFile()) continue;
         const ext = path.extname(item.name).toLowerCase();
-        if (!exts.has(ext)) continue;
-        const fullPath = path.join(entry.dir, item.name);
+        const isVideo = videoExts.has(ext);
+        const isImage = imageExts.has(ext);
+        if (!isVideo && !isImage) continue;
         try {
           const stat = fs.statSync(fullPath);
-          results.push({
+          const mediaId = crypto.createHash('sha1').update(fullPath).digest('hex');
+          scannedMediaPathMap.set(mediaId, fullPath);
+          const entryObj = {
             path: fullPath,
-            fileUrl: pathToFileURL(fullPath).href,
+            fileUrl: `myra-media://capture/${mediaId}${ext}`,
             name: item.name,
-            source: entry.source,
+            source,
+            mediaType: isVideo ? 'video' : 'image',
             mtimeMs: stat.mtimeMs || 0
-          });
+          };
+          if (isVideo) videos.push(entryObj);
+          else images.push(entryObj);
         } catch {}
       }
     } catch {}
+  };
+
+  for (const entry of dirsToScan) {
+    scanMediaFolder(entry.dir, entry.source, entry.recurseSubdirs ? 0 : 1);
   }
 
-  results.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  return results.slice(0, 24);
+  images.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  videos.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return [...images.slice(0, 24), ...videos.slice(0, 24)].sort((a, b) => b.mtimeMs - a.mtimeMs);
 });
 
 // Live Windows Logical Disks Storage Query
@@ -5661,6 +5757,107 @@ function scanHostStores() {
   return deduplicateHostScannedGames(games);
 }
 
+ipcMain.handle('stores:sync-realtime-stats', async (event, games = [], options = {}) => {
+  if (!isTrustedIpcSender(event)) return { success: false, updates: [] };
+  const inputGames = Array.isArray(games) ? games : [];
+  if (inputGames.length === 0) return { success: true, updates: [], syncedAt: Date.now() };
+
+  const force = Boolean(options?.force);
+  try {
+    await syncLiveFavoritesFromSteamClient().catch(() => null);
+  } catch (e) {}
+
+  let steamId64 = '';
+  try {
+    const acc = typeof detectConnectedSteamAccount === 'function' ? detectConnectedSteamAccount() : null;
+    steamId64 = String(acc?.steamId64 || '').trim();
+  } catch (e) {}
+  const steamWebApiKey = typeof readSteamWebApiKey === 'function' ? readSteamWebApiKey() : '';
+  const fetchFn = typeof net?.fetch === 'function' ? net.fetch.bind(net) : (typeof fetch === 'function' ? fetch : null);
+
+  let xboxMap = null;
+  if (force && inputGames.some((g) => g?.store === 'xbox')) {
+    try {
+      const xboxRes = readXboxAccountGames({ readSavedStoreProfile: () => ({}) });
+      xboxMap = new Map((xboxRes?.games || []).map((xg) => [String(xg.id), xg]));
+    } catch (e) {}
+  }
+
+  const updates = [];
+  const steamTargets = [];
+  const sessionPlaytimes = storeStatsSync.readSessionPlaytimes(app.getPath('userData'));
+
+  for (const g of inputGames) {
+    if (!g || g.isExplore || g.isStore || g.isLibrary) continue;
+    const appId = String(g.appId || '').trim();
+    const sessionMins = Number(
+      sessionPlaytimes[g.id] ||
+      (appId ? sessionPlaytimes[appId] : 0) ||
+      (g.title ? sessionPlaytimes[g.title] : 0) ||
+      0
+    );
+
+    if (g.store === 'steam' || appId) {
+      const liveMeta = appId ? cachedLiveSteamFavoritesMeta?.get(appId) : null;
+      const storeMins = Number(liveMeta?.playtimeMinutes || 0);
+      const mins = Math.max(storeMins, sessionMins);
+      const playTime = mins > 0 ? (storeStatsSync.formatPlayTimeLabel(mins) || formatSteamPlaytime(mins)) : null;
+      steamTargets.push({ g, appId, playTime, playtimeMinutes: mins });
+    } else if (g.store === 'xbox') {
+      const xg = xboxMap ? xboxMap.get(String(g.id)) : null;
+      const storeMins = Number(xg?.playtimeMinutes || 0);
+      const mins = Math.max(storeMins, sessionMins);
+      const playTime = xg?.playTime || (mins > 0 ? storeStatsSync.formatPlayTimeLabel(mins) : null);
+      if (xg || mins > 0) {
+        updates.push({
+          id: g.id,
+          store: 'xbox',
+          ...(playTime ? { playTime, playtimeMinutes: mins } : {}),
+          ...(xg?.trophies || g.trophies ? { trophies: xg?.trophies || g.trophies } : {})
+        });
+      }
+    } else if (sessionMins > 0) {
+      updates.push({
+        id: g.id,
+        store: g.store || 'pc',
+        playTime: storeStatsSync.formatPlayTimeLabel(sessionMins),
+        playtimeMinutes: sessionMins
+      });
+    }
+  }
+
+  // Fetch Steam achievements in bounded batches of 4
+  const BATCH_SIZE = 4;
+  for (let i = 0; i < steamTargets.length && i < 24; i += BATCH_SIZE) {
+    const batch = steamTargets.slice(i, i + BATCH_SIZE);
+    const resolved = await Promise.all(batch.map(async ({ g, appId, playTime, playtimeMinutes }) => {
+      let trophies = null;
+      if (appId && steamId64 && fetchFn) {
+        trophies = await storeStatsSync.fetchSteamAchievementsForApp({
+          appId,
+          steamId64,
+          steamWebApiKey,
+          force,
+          fetcher: fetchFn
+        });
+      }
+      if (!playTime && !trophies) return null;
+      return {
+        id: g.id,
+        appId,
+        store: 'steam',
+        ...(playTime ? { playTime, playtimeMinutes } : {}),
+        ...(trophies ? { trophies } : {})
+      };
+    }));
+    for (const item of resolved) {
+      if (item) updates.push(item);
+    }
+  }
+
+  return { success: true, updates, syncedAt: Date.now() };
+});
+
 ipcMain.handle('library:sync-all-stores', async () => {
   try {
     try { await syncLiveFavoritesFromSteamClient(); } catch (e) {}
@@ -7112,49 +7309,107 @@ ipcMain.handle('discord:get-friends', async (event) => {
   return getLiveDiscordFriendsSnapshot();
 });
 
-ipcMain.handle('discord:open', async (event) => {
-  if (!isTrustedIpcSender(event)) return { success: false };
-  const updateExe = findInstalledDiscordExe();
+let discordOpenInFlight = null;
 
+async function isDiscordProcessRunning() {
+  try {
+    const { stdout } = await execFileAsync('tasklist.exe', ['/FI', 'IMAGENAME eq Discord.exe', '/NH'], {
+      windowsHide: true,
+      timeout: 2500
+    });
+    return /Discord\.exe/i.test(String(stdout || ''));
+  } catch {
+    return false;
+  }
+}
+
+async function tryFocusDiscordWindow(procBase = 'Discord') {
+  if (process.platform !== 'win32') return false;
+  const focusPs = [
+    'Add-Type -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow); [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);\' -Name WinFocus -Namespace MyraaDiscord -ErrorAction SilentlyContinue;',
+    `$p = Get-Process -Name '${procBase}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1;`,
+    'if ($p) { [void][MyraaDiscord.WinFocus]::AllowSetForegroundWindow(-1); [void][MyraaDiscord.WinFocus]::ShowWindow($p.MainWindowHandle, 9); [void][MyraaDiscord.WinFocus]::SetForegroundWindow($p.MainWindowHandle); "FOCUSED" }'
+  ].join(' ');
+  try {
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', focusPs],
+      { windowsHide: true, timeout: 4000 }
+    );
+    return /FOCUSED/.test(String(stdout || ''));
+  } catch {
+    return false;
+  }
+}
+
+function minimizeMainWindowForExternalApp() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
       mainWindow.setAlwaysOnTop(false);
       if (!mainWindow.isMinimized()) mainWindow.minimize();
     } catch (e) {}
   }
+}
 
-  try {
-    if (updateExe) {
-      const exeName = path.basename(path.dirname(updateExe)) + '.exe';
-      const procBase = path.basename(exeName, '.exe');
-      const child = child_process.spawn(updateExe, ['--processStart', exeName], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true
-      });
-      child.unref();
+ipcMain.handle('discord:open', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  if (discordOpenInFlight) return discordOpenInFlight;
 
-      if (process.platform === 'win32') {
-        const focusPs = [
-          'Add-Type -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\' -Name WinFocus -Namespace MyraaDiscord;',
-          `$p = Get-Process -Name '${procBase}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1;`,
-          'if ($p) { [void][MyraaDiscord.WinFocus]::ShowWindow($p.MainWindowHandle, 9); [void][MyraaDiscord.WinFocus]::SetForegroundWindow($p.MainWindowHandle) }'
-        ].join(' ');
-        setTimeout(() => {
-          child_process.spawn(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', focusPs],
-            { detached: true, stdio: 'ignore', windowsHide: true }
-          ).unref();
-        }, 450);
+  discordOpenInFlight = (async () => {
+    const updateExe = findInstalledDiscordExe();
+    try {
+      if (updateExe) {
+        const exeName = path.basename(path.dirname(updateExe)) + '.exe';
+        const procBase = path.basename(exeName, '.exe');
+        const alreadyRunning = await isDiscordProcessRunning();
+
+        if (alreadyRunning) {
+          let focused = await tryFocusDiscordWindow(procBase);
+          if (!focused) {
+            // Discord is likely minimized to the system tray (MainWindowHandle == 0).
+            // Triggering discord:// asks the running instance to un-hide its window.
+            try { await shell.openExternal('discord://-/channels/@me'); } catch (e) {}
+            for (let i = 0; i < 12; i += 1) {
+              await new Promise((r) => setTimeout(r, 220));
+              focused = await tryFocusDiscordWindow(procBase);
+              if (focused) break;
+            }
+          }
+          minimizeMainWindowForExternalApp();
+          if (focused) await tryFocusDiscordWindow(procBase);
+          return { success: true, method: 'desktop', focused };
+        }
+
+        const child = child_process.spawn(updateExe, ['--processStart', exeName], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true
+        });
+        child.unref();
+
+        // Wait until Discord's main window is ready before minimizing MYRAA
+        let focused = false;
+        for (let i = 0; i < 24; i += 1) {
+          await new Promise((r) => setTimeout(r, 300));
+          focused = await tryFocusDiscordWindow(procBase);
+          if (focused) break;
+        }
+        minimizeMainWindowForExternalApp();
+        if (focused) await tryFocusDiscordWindow(procBase);
+        return { success: true, method: 'desktop', focused };
       }
-      return { success: true, method: 'desktop' };
+
+      minimizeMainWindowForExternalApp();
+      await shell.openExternal('https://discord.com/channels/@me');
+      return { success: true, method: 'web' };
+    } catch (err) {
+      return { success: false, error: String(err?.message || err || 'Could not open Discord.') };
+    } finally {
+      discordOpenInFlight = null;
     }
-    await shell.openExternal('https://discord.com/channels/@me');
-    return { success: true, method: 'web' };
-  } catch (err) {
-    return { success: false, error: String(err?.message || err || 'Could not open Discord.') };
-  }
+  })();
+
+  return discordOpenInFlight;
 });
 
 let cachedSteamFriends = null;
@@ -7844,6 +8099,20 @@ async function handleAppProtocolRequest(request) {
 // --------------------------------------------------------------------------
 app.whenReady().then(() => {
   protocol.handle('app', (request) => handleAppProtocolRequest(request));
+  protocol.handle('myra-media', (request) => {
+    try {
+      const parsed = new URL(request.url);
+      const base = path.basename(parsed.pathname || '');
+      const id = base.replace(/\.[^.]+$/, '');
+      const fullPath = scannedMediaPathMap.get(id);
+      if (!fullPath || !fs.existsSync(fullPath)) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return net.fetch(pathToFileURL(fullPath).toString());
+    } catch {
+      return new Response('Bad Request', { status: 400 });
+    }
+  });
 
   createWindow();
 

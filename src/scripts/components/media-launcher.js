@@ -51,12 +51,30 @@ export function getCurrentMediaApp() {
   return currentMediaApp;
 }
 
-export function openMediaApp(app) {
+export async function openMediaApp(app) {
   if (!app) return;
   currentMediaApp = app;
-  isMediaOpen = true;
 
   ps5Audio.playBootChord();
+
+  // For Discord Desktop, hand off directly without opening the web-wrapper modal
+  // or firing heavy UI animations while Windows switches focus.
+  if (app?.id === 'discord' && window.electronAPI?.openDiscord) {
+    document.body.classList.add('game-boost-idle');
+    const restoreIdle = () => document.body.classList.remove('game-boost-idle');
+    window.addEventListener('focus', restoreIdle, { once: true });
+
+    try {
+      const res = await window.electronAPI.openDiscord();
+      if (res?.success) {
+        isMediaOpen = false;
+        return;
+      }
+    } catch (e) {}
+    restoreIdle();
+  }
+
+  isMediaOpen = true;
 
   // Update In-Dashboard HUD Card
   updateMediaModalUI(app);

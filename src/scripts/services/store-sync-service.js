@@ -8,7 +8,7 @@
    ========================================================================== */
 
 import { ps5Audio } from '../audio/ps5-audio.js';
-import { syncPCInstalledGames, areGamesEquivalent } from '../data/ps5-games-data.js';
+import { syncPCInstalledGames, areGamesEquivalent, getPS5Games } from '../data/ps5-games-data.js';
 import { EPIC_GAMES_CATALOG, XBOX_GAME_PASS_CATALOG } from '../data/store-catalogs-data.js';
 import { autoDownloadMissingGameArtworks } from './artwork-service.js';
 
@@ -127,6 +127,9 @@ export async function performMultiStoreSync(silent = false, preloadedPayload = n
     // Automatically check for any games without artwork and fetch official cards & backgrounds in background
     autoDownloadMissingGameArtworks(allCandidates).catch(e => console.warn('[Store Sync] Artwork auto-fetch warning:', e));
 
+    // Non-blocking real-time playtime & achievement -> PS5 trophy sync
+    syncRealtimeStoreStats({ force: !silent }).catch(() => {});
+
     // Compute store breakdown statistics
     const stats = {
       steam: 0,
@@ -166,4 +169,93 @@ export async function performMultiStoreSync(silent = false, preloadedPayload = n
     console.error('[Store Sync] Failed multi-store sync:', err);
     return { success: false, error: err.message };
   }
+}
+
+let realtimeStatsInFlight = null;
+let realtimeListenersWired = false;
+
+export function ensureRealtimeStatsListeners() {
+  if (realtimeListenersWired || typeof window === 'undefined') return;
+  realtimeListenersWired = true;
+
+  if (window.electronAPI?.onGameProcessExited) {
+    window.electronAPI.onGameProcessExited(() => {
+      // Refresh playtime & newly earned achievements right after exiting a game
+      setTimeout(() => {
+        syncRealtimeStoreStats({ force: true }).catch(() => {});
+      }, 1500);
+    });
+  }
+
+  setInterval(() => {
+    if (document.hidden || document.body?.classList?.contains('game-boost-idle')) return;
+    syncRealtimeStoreStats({ force: false }).catch(() => {});
+  }, 60000);
+}
+
+export async function syncRealtimeStoreStats({ force = false } = {}) {
+  if (typeof window === 'undefined' || !window.electronAPI?.syncRealtimeStats) return null;
+  ensureRealtimeStatsListeners();
+  if (realtimeStatsInFlight) return realtimeStatsInFlight;
+
+  realtimeStatsInFlight = (async () => {
+    try {
+      const games = getPS5Games();
+      const payloadGames = games
+        .filter((g) => g && !g.isExplore && !g.isStore && !g.isLibrary)
+        .map((g) => ({
+          id: g.id,
+          appId: g.appId || '',
+          store: g.store || '',
+          trophies: g.trophies || null
+        }));
+
+      const res = await window.electronAPI.syncRealtimeStats(payloadGames, { force });
+      if (!res?.success || !Array.isArray(res.updates) || res.updates.length === 0) return res;
+
+      let updatedCount = 0;
+      for (const patch of res.updates) {
+        const target = games.find(
+          (g) => g && (g.id === patch.id || (patch.appId && String(g.appId || '') === String(patch.appId)))
+        );
+        if (!target) continue;
+
+        let changed = false;
+        if (patch.playTime && patch.playTime !== target.playTime) {
+          target.playTime = patch.playTime;
+          changed = true;
+        }
+        if (Number.isFinite(patch.playtimeMinutes) && patch.playtimeMinutes > 0) {
+          target.playtimeMinutes = patch.playtimeMinutes;
+        }
+        if (patch.trophies) {
+          const prev = target.trophies || {};
+          const next = patch.trophies;
+          if (
+            prev.platinum !== next.platinum ||
+            prev.gold !== next.gold ||
+            prev.silver !== next.silver ||
+            prev.bronze !== next.bronze ||
+            prev.unlocked !== next.unlocked ||
+            prev.total !== next.total
+          ) {
+            target.trophies = next;
+            changed = true;
+          }
+        }
+        if (changed) updatedCount += 1;
+      }
+
+      if (updatedCount > 0) {
+        window.dispatchEvent(new CustomEvent('ps5-store-stats-updated', { detail: { updatedCount, syncedAt: res.syncedAt } }));
+      }
+      return res;
+    } catch (e) {
+      return null;
+    } finally {
+      realtimeStatsInFlight = null;
+    }
+  })();
+
+  return realtimeStatsInFlight;
 }

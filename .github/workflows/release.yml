@@ -52,7 +52,25 @@ jobs:
       - name: Verify project grounding & tests
         run: |
           npm run verify:agent
+          npm test
           node scripts/verify-steam-download-snapshot.mjs
+
+      - name: Import optional Windows code-signing certificate
+        if: ${{ secrets.MYRAA_CERT_PFX_B64 != '' && secrets.MYRAA_CERT_PASSWORD != '' }}
+        shell: pwsh
+        env:
+          MYRAA_CERT_PFX_B64: ${{ secrets.MYRAA_CERT_PFX_B64 }}
+          MYRAA_CERT_PASSWORD: ${{ secrets.MYRAA_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'myraa-sign.pfx'
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:MYRAA_CERT_PFX_B64))
+          try {
+            $secPwd = ConvertTo-SecureString -String $env:MYRAA_CERT_PASSWORD -AsPlainText -Force
+            Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $secPwd | Out-Null
+          } finally {
+            Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Build Windows installer, portable ZIP & MSIX packages
         run: npm run dist:all

@@ -11,7 +11,6 @@ import { initOverlays } from './components/overlays.js';
 import { initMediaLauncher } from './components/media-launcher.js';
 import { initBootScreen } from './components/boot-screen.js';
 import { initProfileManager } from './components/profile-manager.js';
-import { initSettingsManager } from './components/settings-manager.js';
 import { initGameHub } from './components/game-hub.js';
 import { initArtworkModal } from './components/artwork-modal.js';
 import { initUpdateNotifier } from './components/update-notifier.js';
@@ -40,7 +39,6 @@ document.addEventListener('DOMContentLoaded', () => {
     ['Game Hub', initGameHub],
     ['Overlays', initOverlays],
     ['Profile Manager', initProfileManager],
-    ['Settings Manager', initSettingsManager],
     ['Artwork Modal', initArtworkModal],
     ['Update Notifier', initUpdateNotifier],
     ['Desktop Controls', initDesktopControls]
@@ -52,6 +50,18 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       console.error(`[PS5] Failed to initialize ${name}:`, err);
     }
+  }
+
+  // Defer Settings Manager DOM wiring until after initial boot frame
+  const scheduleSettingsInit = () => {
+    import('./components/settings-manager.js')
+      .then((mod) => mod.initSettingsManager?.())
+      .catch((err) => console.error('[PS5] Failed to lazy-init Settings Manager:', err));
+  };
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(scheduleSettingsInit, { timeout: 300 });
+  } else {
+    setTimeout(scheduleSettingsInit, 120);
   }
 
   // Single silent Steam/Multi-Store & Media Apps synchronization after initial boot frame

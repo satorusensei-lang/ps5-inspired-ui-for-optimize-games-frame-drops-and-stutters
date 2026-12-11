@@ -341,17 +341,22 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
   word-break: break-word;
 }
 
+.ps5-tile:not(.active) {
+  filter: brightness(0.78);
+}
+
 .ps5-tile:hover {
   opacity: 1;
+  filter: brightness(0.96);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
 }
 
 @keyframes ps5TileFocusBreath {
   0%, 100% {
-    box-shadow: 0 0 22px rgba(255, 255, 255, 0.22), 0 18px 40px rgba(0, 0, 0, 0.75);
+    box-shadow: 0 0 24px rgba(255, 255, 255, 0.28), 0 0 42px rgba(0, 112, 209, 0.34), 0 18px 40px rgba(0, 0, 0, 0.78);
   }
   50% {
-    box-shadow: 0 0 32px rgba(255, 255, 255, 0.36), 0 20px 44px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 0 34px rgba(255, 255, 255, 0.44), 0 0 58px rgba(56, 189, 248, 0.42), 0 22px 46px rgba(0, 0, 0, 0.84);
   }
 }
 
@@ -363,6 +368,8 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
   outline: 2.5px solid rgba(255, 255, 255, 0.96);
   outline-offset: 3px;
   opacity: 1;
+  filter: brightness(1.04);
+  transform: translateY(-2px);
   animation: ps5TileFocusBreath 3.2s ease-in-out infinite;
   z-index: 10;
 }
@@ -927,7 +934,7 @@ body.ps5-gamepad-active .ps5-widget-card:focus {
 .ps5-widget-promo-card {
   position: absolute;
   right: 74px;
-  bottom: 40px;
+  bottom: 64px;
   width: 275px;
   background: rgba(14, 18, 28, 0.84);
   backdrop-filter: blur(12px);
@@ -1026,7 +1033,7 @@ body.ps5-gamepad-active .ps5-widget-promo-card:focus {
 .ps5-bottom-right-stats {
   position: absolute;
   right: 74px;
-  bottom: 236px;
+  bottom: 260px;
   display: none;
   align-items: center;
   gap: 16px;
@@ -1066,13 +1073,13 @@ body.ps5-gamepad-active .ps5-widget-promo-card:focus {
   position: absolute;
   left: 74px;
   right: 74px;
-  bottom: 22px;
+  bottom: 68px;
   z-index: 40;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr) minmax(0, 1fr) 148px;
   grid-template-rows: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  height: clamp(270px, 47vh, 500px);
+  gap: 11px;
+  height: clamp(250px, 43vh, 455px);
   opacity: 0;
   visibility: hidden;
   transform: translateY(18px);
@@ -1119,7 +1126,7 @@ body.game-hub-active:not(.welcome-hub-active) .ps5-active-title-banner {
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
-  padding: 13px 16px;
+  padding: 10px 14px;
   background: rgba(14, 17, 26, 0.78);
   backdrop-filter: blur(26px) saturate(1.1);
   -webkit-backdrop-filter: blur(26px) saturate(1.1);
@@ -1668,17 +1675,17 @@ body.game-hub-active:not(.welcome-hub-active) .ps5-active-title-banner {
 
 @media (max-height: 900px) {
   .ps5-hub-widgets {
-    bottom: 14px;
-    height: clamp(240px, 46vh, 430px);
-    gap: 11px;
+    bottom: 64px;
+    height: clamp(220px, 42vh, 410px);
+    gap: 10px;
   }
 }
 
 @media (max-height: 740px) {
   .ps5-hub-widgets {
-    bottom: 10px;
-    height: clamp(220px, 46vh, 340px);
-    gap: 10px;
+    bottom: 58px;
+    height: clamp(200px, 40vh, 320px);
+    gap: 8px;
   }
   .ps5-hub-card {
     padding: 8px 10px;
@@ -1712,7 +1719,7 @@ body.game-hub-active:not(.welcome-hub-active) .ps5-active-title-banner {
   .ps5-hub-widgets {
     left: 22px;
     right: 22px;
-    bottom: 10px;
+    bottom: 58px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr) 84px;
     gap: 8px;
   }
@@ -2190,14 +2197,36 @@ body.ps5-gamepad-active .ps5-activity-card:focus .activity-resume-badge,
    ========================================================================== */
 .ps5-footer-bar {
   position: absolute;
-  bottom: 18px;
-  left: 64px;
-  right: 64px;
+  bottom: 16px;
+  left: 74px;
+  right: 74px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   z-index: 90;
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.ps5-footer-bar .ps-button-trigger {
+  display: none;
   pointer-events: auto;
+}
+
+.ps5-footer-bar .ps5-hints {
+  margin-left: auto;
+  pointer-events: auto;
+}
+
+body.game-hub-active .ps5-footer-bar .ps-button-trigger,
+body.welcome-hub-active .ps5-footer-bar .ps-button-trigger {
+  display: flex;
+}
+
+body.control-center-open .ps5-footer-bar {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
 }
 
 .ps-button-trigger {
@@ -2305,18 +2334,19 @@ body.ps5-gamepad-active .ps-button-trigger:focus {
   bottom: 0;
   left: 0;
   right: 0;
-  background: rgba(14, 15, 18, 0.94);
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  padding: 18px 48px 16px 48px;
+  background: linear-gradient(180deg, rgba(16, 20, 30, 0.86) 0%, rgba(10, 12, 18, 0.96) 100%);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px 22px 0 0;
+  padding: 18px 48px 18px 48px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   z-index: 100;
   transform: translateY(100%);
-  transition: transform 280ms var(--ps-smooth);
-  box-shadow: 0 -25px 70px rgba(0, 0, 0, 0.85);
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 -25px 70px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .ps5-control-center.open {
@@ -2329,6 +2359,8 @@ body.ps5-gamepad-active .ps-button-trigger:focus {
   align-items: stretch;
   gap: 16px;
   overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
   scrollbar-width: none;
 }
 
@@ -2337,6 +2369,7 @@ body.ps5-gamepad-active .ps-button-trigger:focus {
 }
 
 .cc-card {
+  scroll-snap-align: start;
   background: rgba(22, 27, 40, 0.85);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
@@ -7533,9 +7566,227 @@ body.game-hub-active .ps5-activities-row {
   transform: translateY(-6px);
 }
 
+@keyframes ps5HeroDrift {
+  0%, 100% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.055) translate3d(-0.8%, -0.4%, 0);
+  }
+}
+
+.ps5-bg-layer.active {
+  animation: ps5HeroDrift 28s ease-in-out infinite;
+}
+
+body.game-boost-idle .ps5-bg-layer.active {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps5-bg-layer.active,
+  .ps5-tile.active {
+    animation: none !important;
+  }
+}
+
 body.game-hub-active .ps5-bg-layer.active {
   filter: brightness(0.72) saturate(1.08);
   transition: filter 280ms ease;
+}
+
+.ps5-hub-card.hub-size-wide {
+  grid-column: span 2;
+}
+
+.ps5-hub-editor-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ps5-hub-editor-mini-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.ps5-hub-editor-mini-btn:hover {
+  background: rgba(0, 112, 209, 0.45);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.ps5-gallery-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ps5-gallery-filter-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.ps5-gallery-filter-btn.active,
+.ps5-gallery-filter-btn:hover {
+  background: rgba(0, 112, 209, 0.5);
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #ffffff;
+}
+
+.ps5-gallery-item video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ps5-gallery-video-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(5, 8, 16, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ps5-hub-gallery-video {
+  position: relative;
+  overflow: hidden;
+}
+
+.ps5-hub-gallery-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ps5-hub-gallery-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+  font-size: 0.85rem;
+}
+
+.ps5-trophies-panel {
+  width: min(760px, 92vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ps5-trophies-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ps5-trophy-game-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+}
+
+.ps5-trophy-game-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #111827;
+}
+
+.ps5-trophy-game-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ps5-trophy-game-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ps5-trophy-game-top strong {
+  font-size: 0.9rem;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ps5-trophy-store-pill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 112, 209, 0.28);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+}
+
+.ps5-trophy-playtime {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.ps5-trophy-progress-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.ps5-trophy-progress-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #0070d1, #38bdf8);
+  border-radius: inherit;
+}
+
+.ps5-trophy-tier-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.ps5-trophy-pct {
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 /* Crisp PS5 left-and-bottom readability scrim over 4K hero wallpapers */
@@ -7558,7 +7809,7 @@ body.game-hub-active .ps5-bg-layer.active {
     top: auto;
   }
   .ps5-widget-promo-card {
-    bottom: 24px;
+    bottom: 58px;
     width: 250px;
   }
   .ps5-promo-art-wrap {
@@ -7603,7 +7854,7 @@ body.game-hub-active .ps5-bg-layer.active {
     top: auto;
   }
   .ps5-widget-promo-card {
-    bottom: 16px;
+    bottom: 54px;
     width: 220px;
   }
   .ps5-promo-art-wrap {

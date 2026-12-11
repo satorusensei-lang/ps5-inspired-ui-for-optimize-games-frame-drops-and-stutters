@@ -23,6 +23,7 @@ import {
   handleItemSelect,
   selectIndex
 } from './carousel.js';
+import { focusCurrentGameHubCard, clearGameHubCardFocus } from './game-hub.js';
 
 import { isRunning, exitGame } from './game-launcher.js';
 import { isControlCenterOpen, toggleControlCenter, closeControlCenter } from './control-center.js';
@@ -502,6 +503,9 @@ function handleNavLeft() {
     navigateLibraryModal('left');
   } else if (document.activeElement?.closest('.ps5-header')) {
     navigateHeader('left');
+  } else if (isHubActive() && document.activeElement?.id === 'ps5-btn-trigger') {
+    focusCurrentGameHubCard();
+    ps5Audio.playNavTick();
   } else {
     navigateCarousel('left');
   }
@@ -530,6 +534,9 @@ function handleNavRight() {
     navigateLibraryModal('right');
   } else if (document.activeElement?.closest('.ps5-header')) {
     navigateHeader('right');
+  } else if (isHubActive() && document.activeElement?.id === 'ps5-btn-trigger') {
+    focusCurrentGameHubCard();
+    ps5Audio.playNavTick();
   } else {
     navigateCarousel('right');
   }
@@ -553,7 +560,15 @@ function handleNavDown() {
     const activeTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
     activeTile?.focus();
   } else if (isHubActive()) {
-    navigateGameHub('down');
+    if (document.activeElement?.id === 'ps5-btn-trigger') return;
+    if (!navigateGameHub('down')) {
+      const ccTrigger = document.getElementById('ps5-btn-trigger');
+      if (ccTrigger && ccTrigger.offsetParent !== null) {
+        clearGameHubCardFocus();
+        ccTrigger.focus();
+        ps5Audio.playNavTick();
+      }
+    }
   } else if (!isHubActive()) {
     enterGameHub();
   }
@@ -573,7 +588,10 @@ function handleNavUp() {
   } else if (isLibraryOpen()) {
     navigateLibraryModal('up');
   } else if (isHubActive()) {
-    if (!navigateGameHub('up')) {
+    if (document.activeElement?.id === 'ps5-btn-trigger') {
+      focusCurrentGameHubCard();
+      ps5Audio.playNavTick();
+    } else if (!navigateGameHub('up')) {
       exitGameHub();
       const activeTile = document.querySelector('.ps5-tile.active') || document.querySelector('.ps5-tile');
       activeTile?.focus();
@@ -672,6 +690,10 @@ function handleButtonCross() {
   }
 
   if (isHubActive()) {
+    if (document.activeElement?.id === 'ps5-btn-trigger') {
+      document.getElementById('ps5-btn-trigger')?.click();
+      return;
+    }
     triggerActiveActivity();
     return;
   }

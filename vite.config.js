@@ -2387,7 +2387,29 @@ export default defineConfig({
           const normalized = id.replace(/\\/g, '/');
           if (normalized.includes('/node_modules/')) return 'vendor';
           if (normalized.includes('/src/scripts/components/settings-manager.js')) return 'settings';
+          if (normalized.includes('/src/scripts/components/game-hub.js')) return 'game-hub';
           if (normalized.includes('/src/scripts/data/')) return 'catalog-data';
+          if (
+            normalized.includes('/src/scripts/components/boot-screen.js') ||
+            normalized.includes('/src/scripts/components/startup-flow.js') ||
+            normalized.includes('/src/scripts/components/profile-manager.js')
+          ) {
+            return 'startup';
+          }
+          if (
+            normalized.includes('/src/scripts/components/game-hub.js') ||
+            normalized.includes('/src/scripts/components/game-launcher.js') ||
+            normalized.includes('/src/scripts/components/media-launcher.js') ||
+            normalized.includes('/src/scripts/components/pc-launcher.js')
+          ) {
+            return 'launchers';
+          }
+          if (
+            normalized.includes('/src/scripts/components/update-notifier.js') ||
+            normalized.includes('/src/scripts/components/update-notes.js')
+          ) {
+            return 'updates';
+          }
           if (
             normalized.includes('/src/scripts/components/artwork-modal.js') ||
             normalized.includes('/src/scripts/components/overlays.js') ||

@@ -97,8 +97,8 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 
 ### Option 1: Windows Installer (Recommended)
 1. Download the latest `MYRAA-PS5-Setup-<version>.exe` from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
-2. Run the NSIS installer (`x64`). If Windows SmartScreen prompts because the installer is self-published without a paid EV code-signing certificate, verify you downloaded it directly from this repository's official Releases page before proceeding.
-3. Launch **PlayStation 5** from your Desktop or Start Menu shortcut.
+2. Run the NSIS installer (`x64`). If Windows SmartScreen prompts because the installer uses a self-signed certificate (`CN=MYRAA Software`), verify you downloaded it directly from this repository's official Releases page before proceeding. During setup, you can optionally approve trusting the bundled public `MYRAA.cer` certificate (pinned thumbprint `51AFB60A7529C109809FC4E08C9117B606ACC8E7`) in `LocalMachine\TrustedPeople` (with automatic cleanup on uninstall).
+3. Launch **MYRAA** from your Desktop or Start Menu shortcut.
 
 ### Option 2: Run or Build from Source
 Requirements: Windows 10/11 (x64) and Node.js 20+.
@@ -112,6 +112,9 @@ npm run desktop
 
 # 3. Verify imports, scripts & assets
 npm run verify:agent
+
+# 3a. Run IPC, certificate, and update-verification tests
+npm test
 
 # 3a. Read-only hardware audit + resolved performance plan (no changes applied)
 npm run audit:hardware
@@ -133,8 +136,11 @@ npm run build:desktop
 # 6. Build Windows installer, portable ZIP & MSIX (release/MYRAA-PS5-Setup-<version>.exe, MYRAA-Portable.zip, MYRAA-MSIX.msix)
 npm run dist:all
 
-# Installer + portable ZIP only
+# Installer + portable ZIP only (automatically signs locally if MYRAA cert is installed)
 npm run dist:win
+
+# Sign already-built release binaries & refresh SHA256SUMS.txt
+npm run sign:win
 
 # MSIX only
 npm run dist:msix

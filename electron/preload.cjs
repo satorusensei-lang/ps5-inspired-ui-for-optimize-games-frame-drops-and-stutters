@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cancelUpdateDownload: () => ipcRenderer.invoke('updates:cancel-download'),
   installUpdateAndRestart: (opts) => ipcRenderer.invoke('updates:install-and-restart', opts),
   syncAllStores: () => ipcRenderer.invoke('library:sync-all-stores'),
+  syncRealtimeStats: (games, opts) => ipcRenderer.invoke('stores:sync-realtime-stats', games, opts),
   syncNow: () => ipcRenderer.invoke('steam:sync-now'),
   getSteamSyncDiagnostics: () => ipcRenderer.invoke('steam:get-sync-diagnostics'),
   resyncSteamAccount: () => ipcRenderer.invoke('steam:resync-account'),
