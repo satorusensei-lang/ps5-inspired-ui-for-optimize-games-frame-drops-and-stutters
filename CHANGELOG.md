@@ -2,9 +2,9 @@
 
 All notable changes to MYRAA are documented here.
 
-The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [Unreleased]` / the newest entry when CI auto-bumps).
+The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-11
 
 ### Added & Improved
 
@@ -29,7 +29,7 @@ The release pipeline includes the section matching the version being built in th
 - **Zero-Overhead Gameplay Mode & 1 ms Timer Lock**: Throttles MYRAA's own Electron/renderer process priorities, freezes CSS animations/polling (`game-boost-idle`), and locks Windows system timer resolution (`timeBeginPeriod(1)`) while a game is running, restoring normal state on exit.
 - **Real-Time Installed PC Store Hub (PlayStation Store)**: Detects installed PC storefronts (Steam, Xbox, Epic, EA App, Ubisoft, Riot, GOG) live on open and lets you launch or sync them directly from a PS5 Store carousel and hero spotlight.
 - **PS5-Native Store Sync in Settings**: Restyled Store Sync Diagnostics with clean PS5 storefront rows, status dots, and `ps5-connecting-spinner` progress indicators.
-- **CI-Proof Changelog Resolution**: `release-notes.mjs` and the offline What's New reader now support `## [Unreleased]` and latest-entry fallback for auto-bumped releases.
+- **CI-Proof Changelog Resolution**: `release-notes.mjs` and the offline What's New reader now support `## [1.1.0] - 2026-12-11` and latest-entry fallback for auto-bumped releases.
 
 ## [1.0.7] - 2026-12-09
 
