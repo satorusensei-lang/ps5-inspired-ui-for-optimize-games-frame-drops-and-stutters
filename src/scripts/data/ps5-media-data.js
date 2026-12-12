@@ -192,31 +192,41 @@ export function setMediaInstalled(id, isInstalled) {
   return app;
 }
 
+let mediaAppsSyncInFlight = null;
+
 export async function syncMediaAppsFromHost() {
   if (typeof window === 'undefined' || !window.electronAPI?.detectInstalledMediaApps) {
     return false;
   }
-  try {
-    const res = await window.electronAPI.detectInstalledMediaApps();
-    if (!res?.success || !res.installed || typeof res.installed !== 'object') {
-      return false;
-    }
-    let changed = false;
-    PS5_MEDIA_APPS.forEach(app => {
-      if (!app?.id || !(app.id in res.installed)) return;
-      const nextInstalled = Boolean(res.installed[app.id]);
-      if (Boolean(app.installed) !== nextInstalled) {
-        applyMediaInstallState(app.id, nextInstalled);
-        changed = true;
-      }
-    });
-    if (changed) {
-      persistMediaInstallState();
-      window.dispatchEvent(new CustomEvent('ps5-catalog-changed'));
-    }
-    return changed;
-  } catch (err) {
-    console.warn('[PS5 Media] Host media app detection failed:', err);
-    return false;
+  if (mediaAppsSyncInFlight) {
+    return mediaAppsSyncInFlight;
   }
+  mediaAppsSyncInFlight = (async () => {
+    try {
+      const res = await window.electronAPI.detectInstalledMediaApps();
+      if (!res?.success || !res.installed || typeof res.installed !== 'object') {
+        return false;
+      }
+      let changed = false;
+      PS5_MEDIA_APPS.forEach(app => {
+        if (!app?.id || !(app.id in res.installed)) return;
+        const nextInstalled = Boolean(res.installed[app.id]);
+        if (Boolean(app.installed) !== nextInstalled) {
+          applyMediaInstallState(app.id, nextInstalled);
+          changed = true;
+        }
+      });
+      if (changed) {
+        persistMediaInstallState();
+        window.dispatchEvent(new CustomEvent('ps5-catalog-changed'));
+      }
+      return changed;
+    } catch (err) {
+      console.warn('[PS5 Media] Host media app detection failed:', err);
+      return false;
+    } finally {
+      mediaAppsSyncInFlight = null;
+    }
+  })();
+  return mediaAppsSyncInFlight;
 }

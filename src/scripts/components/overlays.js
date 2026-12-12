@@ -19,6 +19,12 @@ import { downloadOfficialArtworkInBackground } from '../services/artwork-service
 import { openArtworkManager } from './artwork-modal.js';
 import { closeControlCenter } from './control-center.js';
 import { resetSettingsView, getNotificationSettings, setDoNotDisturb } from './settings-manager.js';
+import {
+  getPerGameBoostMode,
+  cyclePerGameBoostMode,
+  BOOST_MODE_LABELS,
+  BOOST_MODE_DESCRIPTIONS
+} from '../services/game-boost-profile-service.js';
 
 let activeOverlayId = null;
 
@@ -43,6 +49,24 @@ export function initOverlays() {
     if (item && !item.isExplore && !item.isStore && !item.isLibrary) {
       downloadOfficialArtworkInBackground(item);
     }
+  });
+
+  // Wire Per-Game Boost Profile toggle
+  document.getElementById('opt-btn-boost-profile')?.addEventListener('click', () => {
+    const item = getCurrentItem();
+    if (!item || item.isExplore || item.isStore || item.isLibrary) return;
+    const nextMode = cyclePerGameBoostMode(item);
+    const btn = document.getElementById('opt-btn-boost-profile');
+    if (btn) {
+      btn.textContent = `🚀 Game Boost: ${BOOST_MODE_LABELS[nextMode]}`;
+    }
+    try { ps5Audio.playSelectChime(); } catch (e) {}
+    window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+      detail: {
+        title: `Game Boost • ${item.title}`,
+        subtitle: `${BOOST_MODE_LABELS[nextMode]} — ${BOOST_MODE_DESCRIPTIONS[nextMode]}`
+      }
+    }));
   });
 
   // Wire Move Card Left / Right buttons
@@ -286,6 +310,19 @@ export function openOverlay(overlayId) {
 
   if (overlayId === 'ps5-game-base-modal') {
     refreshGameBaseModal();
+  }
+
+  if (overlayId === 'ps5-options-menu') {
+    const boostBtn = document.getElementById('opt-btn-boost-profile');
+    if (boostBtn) {
+      const item = getCurrentItem();
+      const isGame = Boolean(item && !item.isExplore && !item.isStore && !item.isLibrary && item.type !== 'media');
+      boostBtn.style.display = isGame ? '' : 'none';
+      if (isGame) {
+        const mode = getPerGameBoostMode(item);
+        boostBtn.textContent = `🚀 Game Boost: ${BOOST_MODE_LABELS[mode]}`;
+      }
+    }
   }
 
   if (overlayId === 'ps5-notifications-hub') {
@@ -921,11 +958,20 @@ export function showPS5Notification(title, subtitle, options = {}) {
     priority: isTrophy ? 2 : (isDownload ? 1 : 0) // Trophies have highest priority
   };
 
-  // Keyed notifications (e.g. repeated "Card Moved") replace themselves instead
-  // of queueing behind the current banner, so rapid actions never feel delayed.
+  // Keyed notifications (e.g. repeated "Card Moved" or real-time launch sync)
+  // replace themselves instead of queueing behind the current banner.
   if (notification.key) {
     if (activeNotification && activeNotification.key === notification.key) {
       refreshActiveNotification(notification);
+      return;
+    }
+    if (options.immediate) {
+      for (let i = notificationQueue.length - 1; i >= 0; i -= 1) {
+        if (notificationQueue[i].key === notification.key) {
+          notificationQueue.splice(i, 1);
+        }
+      }
+      presentNotification(notification);
       return;
     }
     const queuedIdx = notificationQueue.findIndex(item => item.key === notification.key);
@@ -933,6 +979,11 @@ export function showPS5Notification(title, subtitle, options = {}) {
       notificationQueue[queuedIdx] = { ...notification, id: notificationQueue[queuedIdx].id };
       return;
     }
+  }
+
+  if (options.immediate) {
+    presentNotification(notification);
+    return;
   }
 
   // Add to queue

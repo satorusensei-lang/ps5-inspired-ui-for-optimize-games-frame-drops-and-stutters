@@ -100,6 +100,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('game:launch-ready', handler);
     return () => ipcRenderer.removeListener('game:launch-ready', handler);
   },
+  onGameLaunchStatus: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('game:launch-status', handler);
+    return () => ipcRenderer.removeListener('game:launch-status', handler);
+  },
   onBoostStateChanged: (callback) => {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on('boost:state-changed', handler);

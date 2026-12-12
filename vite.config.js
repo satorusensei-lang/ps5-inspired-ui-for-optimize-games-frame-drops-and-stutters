@@ -1326,7 +1326,9 @@ function pcLauncherPlugin() {
             const targets = new Set();
 
             if (effectiveAppId) {
-              targets.addAll(resolveCloseTargetsFromSteamAppId(effectiveAppId));
+              for (const exe of resolveCloseTargetsFromSteamAppId(effectiveAppId)) {
+                targets.add(exe);
+              }
             }
 
             // If the plugin previously launched a direct executable, only kill its

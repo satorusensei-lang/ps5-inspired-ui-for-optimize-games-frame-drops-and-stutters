@@ -5,6 +5,7 @@
 
 import { ps5Audio } from '../audio/ps5-audio.js';
 import { getGameBoostSettings } from './settings-manager.js';
+import { getPerGameBoostMode, beginGameSessionTracking } from '../services/game-boost-profile-service.js';
 
 let pendingBoostMinimizeTimer = null;
 let lastBoostTriggerAt = 0;
@@ -42,9 +43,34 @@ export async function ensureAutoGameBoost(item) {
   }
   lastBoostTriggerAt = now;
 
+  const boostMode = getPerGameBoostMode(item);
+  beginGameSessionTracking(item, boostMode);
+
+  if (boostMode === 'off') {
+    return { skipped: true, active: false, boostMode: 'off' };
+  }
+
   const boostCfg = typeof getGameBoostSettings === 'function' ? getGameBoostSettings() : {};
+  const modeOverrides = boostMode === 'quiet'
+    ? {
+        boostPowerPlan: false,
+        boostTrimRam: false,
+        boostCloseBrowsers: false,
+        boostCloseChatApps: false,
+        boostCloseLaunchers: false
+      }
+    : boostMode === 'max'
+      ? {
+          boostPowerPlan: true,
+          boostTrimRam: true,
+          boostCloseBrowsers: true
+        }
+      : {};
+
   const payload = {
     ...boostCfg,
+    ...modeOverrides,
+    boostMode,
     autoGameBoost: true,
     gameInfo: {
       id: item.id,
@@ -121,15 +147,19 @@ export async function launchPCApp(item) {
     return;
   }
 
-  // 1. Trigger PS5 launch HUD immediately, and let pre-launch cleanup release browser/chat VRAM/SSD load before starting game
+  // 1. Trigger PS5 launch HUD + real-time notification immediately (0ms delay),
+  // while Game Boost and game startup run concurrently.
+  window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+    detail: {
+      key: 'game-launch-sync',
+      immediate: true,
+      displayTime: '8s',
+      title: `Launching ${item.title || 'Game'}`,
+      subtitle: 'Starting game & optimizing system...'
+    }
+  }));
   const boostPromise = ensureAutoGameBoost(item).catch(() => null);
   window.dispatchEvent(new CustomEvent('ps5-launch-game', { detail: item }));
-
-  // Give background bloat closing up to 900ms to flush caches and free VRAM BEFORE game/DX12 initializes
-  await Promise.race([
-    boostPromise,
-    new Promise(resolve => setTimeout(resolve, 900))
-  ]);
 
   let launched = false;
 

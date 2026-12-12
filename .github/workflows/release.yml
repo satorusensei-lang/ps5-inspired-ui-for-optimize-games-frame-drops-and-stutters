@@ -52,6 +52,7 @@ jobs:
       - name: Verify project grounding & tests
         run: |
           npm run verify:agent
+          npm run verify:hardware
           npm test
           node scripts/verify-steam-download-snapshot.mjs
 

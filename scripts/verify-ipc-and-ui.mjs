@@ -17,9 +17,11 @@ test('electron/preload.cjs IPC channels match electron/main.cjs handlers', () =>
 
   const mainHandles = new Set([...mainSrc.matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]));
   const mainOns = new Set([...mainSrc.matchAll(/ipcMain\.on\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]));
+  const mainSends = new Set([...mainSrc.matchAll(/webContents\.send\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]));
 
   const preloadInvokes = [...preloadSrc.matchAll(/ipcRenderer\.invoke\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
   const preloadSends = [...preloadSrc.matchAll(/ipcRenderer\.send\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  const preloadOns = [...preloadSrc.matchAll(/ipcRenderer\.on\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
 
   assert.ok(preloadInvokes.length > 0, 'Expected preload.cjs to expose ipcRenderer.invoke channels');
   for (const ch of preloadInvokes) {
@@ -27,6 +29,17 @@ test('electron/preload.cjs IPC channels match electron/main.cjs handlers', () =>
   }
   for (const ch of preloadSends) {
     assert.ok(mainOns.has(ch), `Missing ipcMain.on('${ch}') in electron/main.cjs`);
+  }
+  assert.ok(preloadOns.length > 0, 'Expected preload.cjs to expose ipcRenderer.on listeners');
+  for (const ch of preloadOns) {
+    assert.ok(mainSends.has(ch), `Missing webContents.send('${ch}') in electron/main.cjs`);
+  }
+});
+
+test('dev middleware and main process avoid non-standard Set.addAll calls', () => {
+  for (const relPath of ['vite.config.js', path.join('electron', 'main.cjs')]) {
+    const src = fs.readFileSync(path.join(root, relPath), 'utf8');
+    assert.equal(/\.addAll\s*\(/.test(src), false, `${relPath} must not call non-standard Set.prototype.addAll()`);
   }
 });
 

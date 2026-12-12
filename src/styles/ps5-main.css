@@ -129,11 +129,8 @@ body.game-boost-idle .ps5-ambient-blur-top {
   -webkit-backdrop-filter: none !important;
 }
 
-/* Release 4K background & overlay compositor textures from GPU VRAM while minimized behind a game */
-body.game-boost-idle.window-hidden-vram-save .ps5-background-layer,
-body.game-boost-idle.window-hidden-vram-save .ps5-particles-overlay,
-body.game-boost-idle.window-hidden-vram-save .ps5-carousel-section,
-body.game-boost-idle.window-hidden-vram-save #ps5-running-game-modal {
+/* Keep layout & hero layers intact on restore so MYRAA never flashes a black screen */
+body.game-boost-idle.window-hidden-vram-save .ps5-particles-overlay {
   display: none !important;
 }
 

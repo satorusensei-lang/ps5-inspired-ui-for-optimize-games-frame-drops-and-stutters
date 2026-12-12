@@ -3,6 +3,7 @@
    ========================================================================== */
 
 import { ps5Audio } from '../audio/ps5-audio.js';
+import { consumeGameSessionSummary } from '../services/game-boost-profile-service.js';
 import { getCurrentItem, getCurrentTab, resolveAssetUrl } from './carousel.js';
 import { launchPCApp, closePCApp, cancelPendingBoostMinimize, ensureAutoGameBoost } from './pc-launcher.js';
 import { openMediaApp, isMediaAppOpen, closeMediaApp } from './media-launcher.js';
@@ -38,13 +39,21 @@ export function initGameLauncher() {
     } catch (e) {}
   };
   const syncIdleClass = (forceIdle = false) => {
+    const isWindowHidden = Boolean(document.hidden || isNativeWindowIdle);
     const shouldIdle = Boolean(forceIdle || document.hidden || isGameRunning);
     document.body.classList.toggle('game-boost-idle', shouldIdle);
-    document.body.classList.toggle('window-hidden-vram-save', Boolean(shouldIdle && (isNativeWindowIdle || document.hidden)));
+    // Only engage VRAM-save hiding when the document is actually hidden/minimized, never while visible.
+    document.body.classList.toggle('window-hidden-vram-save', Boolean(shouldIdle && document.hidden && isWindowHidden));
     if (lastIdleState === true && !shouldIdle) forceRepaint();
     lastIdleState = shouldIdle;
   };
-  document.addEventListener('visibilitychange', () => syncIdleClass(false));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      isNativeWindowIdle = false;
+      forceRepaint();
+    }
+    syncIdleClass(false);
+  });
   window.addEventListener('focus', () => {
     isNativeWindowIdle = false;
     syncIdleClass(false);
@@ -53,6 +62,7 @@ export function initGameLauncher() {
   window.addEventListener('pageshow', () => {
     isNativeWindowIdle = false;
     syncIdleClass(false);
+    forceRepaint();
   });
   if (window.electronAPI?.onWindowIdleState) {
     window.electronAPI.onWindowIdleState((isIdle) => {
@@ -79,17 +89,82 @@ export function initGameLauncher() {
       ps5Audio.resumeFromGameplay?.();
       const closedTitle = currentGame?.title || data?.title || 'Game';
       currentGame = null;
-      window.dispatchEvent(new CustomEvent('ps5-show-notification', {
-        detail: data?.launchTimedOut
-          ? {
-              title: `Launch Cancelled or Timed Out`,
-              subtitle: `${closedTitle} did not finish launching • Returned to PS5 Home.`
-            }
-          : {
-              title: `Game Session Ended`,
-              subtitle: `${closedTitle} closed • System Performance restored.`
-            }
-      }));
+      const summary = consumeGameSessionSummary();
+      if (data?.launchTimedOut) {
+        window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+          detail: {
+            title: `Launch Cancelled or Timed Out`,
+            subtitle: `${closedTitle} did not finish launching • Returned to PS5 Home.`
+          }
+        }));
+      } else {
+        const summaryParts = [closedTitle];
+        if (summary?.durationLabel) summaryParts.push(summary.durationLabel);
+        if (summary?.boostLabel) summaryParts.push(`Boost: ${summary.boostLabel}`);
+        summaryParts.push(summary?.boostMode === 'off' ? 'Returned to PS5 Home' : 'System Performance restored');
+        window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+          detail: {
+            title: `Game Session Ended`,
+            subtitle: summaryParts.join(' • ')
+          }
+        }));
+      }
+    });
+  }
+
+  // Real-time launch lifecycle sync: Play tapped -> waiting -> game responded -> MYRAA minimized & game window active
+  if (window.electronAPI?.onGameLaunchStatus) {
+    window.electronAPI.onGameLaunchStatus((status) => {
+      if (!status || !status.phase) return;
+      const title = status.title || currentGame?.title || 'Game';
+      const gameStatus = document.getElementById('game-hud-status');
+
+      if (status.phase === 'waiting_window') {
+        if (gameStatus && isGameRunning) {
+          gameStatus.textContent = `Starting ${title} • Waiting for game window to respond...`;
+        }
+        window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+          detail: {
+            key: 'game-launch-sync',
+            immediate: true,
+            playSound: false,
+            displayTime: '8s',
+            title: `Starting ${title}`,
+            subtitle: 'Waiting for game window to open and respond...'
+          }
+        }));
+      } else if (status.phase === 'game_responding') {
+        const resInfo = status.width && status.height ? ` (${status.width}×${status.height})` : '';
+        if (gameStatus && isGameRunning) {
+          gameStatus.textContent = `${title} responded${resInfo} • Switching to game window...`;
+        }
+        window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+          detail: {
+            key: 'game-launch-sync',
+            immediate: true,
+            playSound: false,
+            displayTime: '6s',
+            title: `${title} Responded`,
+            subtitle: `Game window opened${resInfo} • Bringing game to front...`
+          }
+        }));
+      } else if (status.phase === 'game_ready') {
+        if (gameStatus && isGameRunning) {
+          gameStatus.textContent = currentGame?.liveStatus || 'Running in 4K 60FPS HDR';
+        }
+        window.dispatchEvent(new CustomEvent('ps5-show-notification', {
+          detail: {
+            key: 'game-launch-sync',
+            immediate: true,
+            playSound: false,
+            displayTime: '3s',
+            title: `Now Playing: ${title}`,
+            subtitle: status.minimized !== false
+              ? 'Game window active • MYRAA minimized smoothly'
+              : 'Game window active'
+          }
+        }));
+      }
     });
   }
 

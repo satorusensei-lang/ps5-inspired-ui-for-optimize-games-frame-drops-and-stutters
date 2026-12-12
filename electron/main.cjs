@@ -528,20 +528,17 @@ async function createWindow() {
       mainWindow.webContents.send('window:idle-state', true);
     }
   });
-  mainWindow.on('restore', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      try { mainWindow.webContents.setBackgroundThrottling(false); } catch (e) {}
-      mainWindow.webContents.send('window:idle-state', false);
-      try { mainWindow.webContents.invalidate(); } catch (e) {}
-    }
-  });
-  mainWindow.on('show', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      try { mainWindow.webContents.setBackgroundThrottling(false); } catch (e) {}
-      mainWindow.webContents.send('window:idle-state', false);
-      try { mainWindow.webContents.invalidate(); } catch (e) {}
-    }
-  });
+  const wakeRendererWindow = () => {
+    cancelSmoothMinimize();
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try { mainWindow.setOpacity(1); } catch (e) {}
+    try { mainWindow.webContents.setBackgroundThrottling(false); } catch (e) {}
+    try { mainWindow.webContents.send('window:idle-state', false); } catch (e) {}
+    try { mainWindow.webContents.invalidate(); } catch (e) {}
+  };
+  mainWindow.on('restore', wakeRendererWindow);
+  mainWindow.on('show', wakeRendererWindow);
+  mainWindow.on('focus', wakeRendererWindow);
 
   // Run the update check after the renderer has finished loading. The checker
   // itself caches results, so the renderer's fallback request is effectively
@@ -901,7 +898,54 @@ function enterLaunchGuard(shouldMinimizeWhenReady, meta = {}) {
   }
 }
 
-function releaseLaunchGuard({ minimize = false, keepWatcherForExit = false } = {}) {
+let smoothMinimizeTimer = null;
+
+function sendLaunchStatus(phase, extra = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    const meta = launchTargetMeta || {};
+    mainWindow.webContents.send('game:launch-status', {
+      phase,
+      appId: extra.appId ?? meta.appId ?? null,
+      title: extra.title ?? meta.title ?? null,
+      ...extra
+    });
+  } catch (e) {}
+}
+
+function cancelSmoothMinimize() {
+  if (smoothMinimizeTimer) {
+    clearTimeout(smoothMinimizeTimer);
+    smoothMinimizeTimer = null;
+  }
+}
+
+function smoothMinimizeWindow() {
+  cancelSmoothMinimize();
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
+  try {
+    setGameplayIdleThrottling(true);
+    mainWindow.setAlwaysOnTop(false);
+    // Gentle opacity fade right as the game window takes focus, then minimize cleanly
+    mainWindow.setOpacity(0.82);
+    smoothMinimizeTimer = setTimeout(() => {
+      smoothMinimizeTimer = null;
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      try {
+        if (!mainWindow.isMinimized()) mainWindow.minimize();
+      } catch (e) {}
+      try { mainWindow.setOpacity(1); } catch (e) {}
+    }, 95);
+  } catch (e) {
+    try {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+        mainWindow.minimize();
+      }
+    } catch (e2) {}
+  }
+}
+
+function releaseLaunchGuard({ minimize = false, keepWatcherForExit = false, smooth = true } = {}) {
   if (!keepWatcherForExit) {
     stopLaunchReadinessWatcher();
   }
@@ -914,8 +958,12 @@ function releaseLaunchGuard({ minimize = false, keepWatcherForExit = false } = {
         mainWindow.setAlwaysOnTop(Boolean(launchPrevAlwaysOnTop));
       }
       if (minimize && !mainWindow.isMinimized()) {
-        setGameplayIdleThrottling(true);
-        mainWindow.minimize();
+        if (smooth) {
+          smoothMinimizeWindow();
+        } else {
+          setGameplayIdleThrottling(true);
+          mainWindow.minimize();
+        }
       }
     } catch (e) {}
   }
@@ -926,7 +974,9 @@ function releaseLaunchGuard({ minimize = false, keepWatcherForExit = false } = {
 }
 
 function restoreMainWindowToFront() {
+  cancelSmoothMinimize();
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  try { mainWindow.setOpacity(1); } catch (e) {}
   try { mainWindow.webContents.setBackgroundThrottling(false); } catch (e) {}
   try { mainWindow.webContents.send('window:idle-state', false); } catch (e) {}
   try { mainWindow.flashFrame(false); } catch (e) {}
@@ -1172,11 +1222,17 @@ if ($env:MYRAA_TARGET_EXES) {
 $null = [int]::TryParse($env:MYRAA_LAUNCHED_PID, [ref]$launchedPid)
 $steamNames = @('steam', 'steamwebhelper', 'gameoverlayui')
 $ignoredFallbackNames = @(
-  'steam', 'steamwebhelper', 'gameoverlayui', 'electron', 'explorer', 'dwm',
-  'shellexperiencehost', 'searchhost', 'startmenuexperiencehost', 'textinputhost',
-  'applicationframehost', 'systemsettings', 'taskmgr', 'powershell', 'pwsh', 'cmd',
-  'conhost', 'windowsterminal', 'nvidia overlay', 'nvidia share', 'nvcontainer',
-  'chrome', 'msedge', 'firefox', 'brave', 'opera', 'code', 'antigravity', 'node', 'vite'
+  'steam', 'steamwebhelper', 'gameoverlayui', 'steamservice', 'steamerrorreporter',
+  'electron', 'explorer', 'dwm', 'shellexperiencehost', 'searchhost',
+  'startmenuexperiencehost', 'textinputhost', 'applicationframehost', 'systemsettings',
+  'taskmgr', 'powershell', 'pwsh', 'cmd', 'conhost', 'windowsterminal',
+  'nvidia overlay', 'nvidia share', 'nvcontainer',
+  'chrome', 'msedge', 'firefox', 'brave', 'opera', 'code', 'antigravity', 'node', 'vite',
+  'easyanticheat', 'easyanticheat_eos', 'eac_launcher', 'battleye', 'beservice',
+  'ue4prereq', 'ueprereq', 'ue4prereqsetup_x64', 'crashreportclient',
+  'unitycrashhandler32', 'unitycrashhandler64', 'epicwebhelper', 'vc_redist',
+  'dxsetup', 'msedgewebview2', 'webview2', 'zfgamebrowser', 'socialclubhelper',
+  'ubisoftgamelauncher', 'ealauncher', 'eabackgroundservice'
 )
 $baselineStartUtc = [DateTime]::UtcNow.AddSeconds(-2)
 
@@ -1186,13 +1242,14 @@ $screenH = [Math]::Max(600, [Win32LaunchGuard]::GetSystemMetrics(1))
 $readyStreak = 0
 $lastCandidateHwnd = [IntPtr]::Zero
 $lastFocusEventAt = [DateTime]::MinValue
+$emittedResponding = $false
 
 $activeGamePid = 0
 $activeGameHwnd = [IntPtr]::Zero
 $activeGameName = ''
 $activeGameIsCompactLauncher = $false
 
-for ($tick = 0; $tick -lt 450; $tick++) {
+for ($tick = 0; $tick -lt 750; $tick++) {
     $winMap = [Win32LaunchGuard]::GetVisibleWindowsByPid()
     $fgNow = [Win32LaunchGuard]::GetForegroundWindow()
     [uint32]$fgNowPid = 0
@@ -1200,7 +1257,6 @@ for ($tick = 0; $tick -lt 450; $tick++) {
         $null = [Win32LaunchGuard]::GetWindowThreadProcessId($fgNow, [ref]$fgNowPid)
     }
 
-    $procs = [System.Diagnostics.Process]::GetProcesses()
     $steamPids = New-Object 'System.Collections.Generic.HashSet[int]'
 
     $bestHwnd = [IntPtr]::Zero
@@ -1212,21 +1268,22 @@ for ($tick = 0; $tick -lt 450; $tick++) {
     $bestIsFullOrLarge = $false
     $bestIsCompactLauncher = $false
 
-    try {
-        foreach ($p in $procs) {
-            $pName = ''
-            $procId = 0
-            try {
-                $pName = $p.ProcessName.ToLowerInvariant()
-                $procId = $p.Id
-            } catch { continue }
+    foreach ($procId in $winMap.Keys) {
+        $p = $null
+        $pName = ''
+        try {
+            $p = [System.Diagnostics.Process]::GetProcessById($procId)
+            $pName = $p.ProcessName.ToLowerInvariant()
+        } catch {
+            if ($p) { try { $p.Dispose() } catch {} }
+            continue
+        }
 
+        try {
             if ($steamNames -contains $pName) {
                 $null = $steamPids.Add($procId)
                 continue
             }
-
-            if (-not $winMap.ContainsKey($procId)) { continue }
 
             $isMatch = $false
             $isForegroundFallback = $false
@@ -1256,13 +1313,14 @@ for ($tick = 0; $tick -lt 450; $tick++) {
                 if ([Win32LaunchGuard]::GetWindowRect($hWnd, [ref]$rect)) {
                     $w = $rect.Right - $rect.Left
                     $h = $rect.Bottom - $rect.Top
-                    $isFullOrLarge = ($w -ge ($screenW * 0.72) -and $h -ge ($screenH * 0.72)) -or ($w -ge 1200 -and $h -ge 680)
+                    # Fullscreen / borderless game covering the screen (>= 90% of display)
+                    $isFullCoverage = ($w -ge ($screenW * 0.90) -and $h -ge ($screenH * 0.90))
+                    # Large windowed game (>= 760x480 or >= 50% of display)
                     $isWindowedGame = (-not $isForegroundFallback) -and (($w -ge 760 -and $h -ge 480) -or ($w -ge ($screenW * 0.50) -and $h -ge ($screenH * 0.50)))
-                    $isFullFallback = $isForegroundFallback -and ($w -ge ($screenW * 0.85) -and $h -ge ($screenH * 0.85))
-                    # Allow compact Nixxes / pre-game launcher windows (e.g. Play / Settings / Quit in Spider-Man, Ghost of Tsushima)
-                    $isMatchedPreLauncher = (-not $isForegroundFallback) -and $isExactTarget -and ($w -ge 300 -and $h -ge 200)
-                    $isFreshLauncherWin = (-not $isForegroundFallback) -and (-not $isExactTarget) -and ($w -ge 300 -and $h -ge 200)
-                    if ($isFullOrLarge -or $isWindowedGame -or $isFullFallback -or $isMatchedPreLauncher -or $isFreshLauncherWin) {
+                    $isFullFallback = $isForegroundFallback -and ($w -ge ($screenW * 0.90) -and $h -ge ($screenH * 0.90))
+                    # Allow compact pre-game launcher windows for exact targets (e.g. Play / Settings / Quit)
+                    $isMatchedPreLauncher = (-not $isForegroundFallback) -and $isExactTarget -and ($w -ge 360 -and $h -ge 240)
+                    if ($isFullCoverage -or $isWindowedGame -or $isFullFallback -or $isMatchedPreLauncher) {
                         if (-not [Win32LaunchGuard]::IsWindowResponding($hWnd)) { continue }
                         $area = [Int64]$w * [Int64]$h
                         if ($area -gt $bestArea) {
@@ -1272,25 +1330,39 @@ for ($tick = 0; $tick -lt 450; $tick++) {
                             $bestH = $h
                             $bestPid = $procId
                             $bestName = $pName
-                            $bestIsFullOrLarge = ($isFullOrLarge -or $isFullFallback -or $isMatchedPreLauncher)
-                            $bestIsCompactLauncher = $isMatchedPreLauncher -and (-not ($isFullOrLarge -or $isFullFallback -or $isWindowedGame))
+                            $bestIsFullOrLarge = ($isFullCoverage -or $isFullFallback)
+                            $bestIsCompactLauncher = $isMatchedPreLauncher -and (-not ($isFullCoverage -or $isFullFallback -or $isWindowedGame))
                         }
                     }
                 }
             }
+        } finally {
+            if ($p) { try { $p.Dispose() } catch {} }
         }
-    } finally {
-        foreach ($p in $procs) { try { $p.Dispose() } catch {} }
     }
 
     if ($bestHwnd -ne [IntPtr]::Zero) {
+        if (-not $emittedResponding) {
+            $emittedResponding = $true
+            $respPayload = @{
+                event = 'game_responding'
+                pid = $bestPid
+                hwnd = $bestHwnd.ToInt64()
+                processName = $bestName
+                width = $bestW
+                height = $bestH
+                coversScreen = $bestIsFullOrLarge
+            } | ConvertTo-Json -Compress
+            [Console]::Out.WriteLine($respPayload)
+            [Console]::Out.Flush()
+        }
         if ($bestHwnd -eq $lastCandidateHwnd) {
             $readyStreak++
         } else {
             $lastCandidateHwnd = $bestHwnd
             $readyStreak = 1
         }
-        $requiredStreak = if ($bestIsFullOrLarge) { 2 } else { 3 }
+        $requiredStreak = if ($bestIsFullOrLarge) { 3 } elseif ($bestIsCompactLauncher) { 5 } else { 4 }
         if ($readyStreak -ge $requiredStreak) {
             $null = [Win32LaunchGuard]::DisableEcoQoSByPid($bestPid)
             $bestExePath = ''
@@ -1299,6 +1371,14 @@ for ($tick = 0; $tick -lt 450; $tick++) {
                 try { $bestExePath = $bestProcObj.MainModule.FileName } catch {}
                 $bestProcObj.Dispose()
             } catch {}
+            # Drop MYRAA's topmost guard and bring the game window to the foreground FIRST so it covers MYRAA before minimize
+            if ($myraaHwnd -ne [IntPtr]::Zero) {
+                $null = [Win32LaunchGuard]::SetWindowPos($myraaHwnd, [Win32LaunchGuard]::HWND_NOTOPMOST, 0, 0, 0, 0, [Win32LaunchGuard]::SWP_NOMOVE -bor [Win32LaunchGuard]::SWP_NOSIZE -bor [Win32LaunchGuard]::SWP_NOACTIVATE)
+            }
+            if (-not [Win32LaunchGuard]::IsIconic($bestHwnd)) {
+                [Win32LaunchGuard]::ForceForeground($bestHwnd)
+                Start-Sleep -Milliseconds 110
+            }
             $payload = @{
                 event = 'game_ready'
                 pid = $bestPid
@@ -1307,13 +1387,10 @@ for ($tick = 0; $tick -lt 450; $tick++) {
                 exePath = $bestExePath
                 width = $bestW
                 height = $bestH
+                coversScreen = $bestIsFullOrLarge
             } | ConvertTo-Json -Compress
             [Console]::Out.WriteLine($payload)
             [Console]::Out.Flush()
-            Start-Sleep -Milliseconds 220
-            if (-not [Win32LaunchGuard]::IsIconic($bestHwnd)) {
-                [Win32LaunchGuard]::ForceForeground($bestHwnd)
-            }
             $activeGamePid = $bestPid
             $activeGameHwnd = $bestHwnd
             $activeGameName = $bestName
@@ -1355,7 +1432,7 @@ for ($tick = 0; $tick -lt 450; $tick++) {
         }
     }
 
-    Start-Sleep -Milliseconds 200
+    Start-Sleep -Milliseconds 120
 }
 
 # Phase 2: Ultra-idle kernel wait on game process & window handoffs (pre-launcher -> full game)
@@ -1498,6 +1575,17 @@ if ($activeGamePid -gt 0 -and $activeGameHwnd -ne [IntPtr]::Zero) {
               mainWindow.focus();
             } catch (e) {}
           }
+        } else if (msg.event === 'game_responding') {
+          const meta = launchTargetMeta || { appId, title };
+          sendLaunchStatus('game_responding', {
+            appId: meta.appId || appId || null,
+            title: meta.title || title || null,
+            pid: msg.pid,
+            processName: msg.processName,
+            width: msg.width,
+            height: msg.height,
+            coversScreen: Boolean(msg.coversScreen)
+          });
         } else if (msg.event === 'game_ready') {
           const meta = launchTargetMeta || { appId, title };
           const minimizeNow = Boolean(launchShouldMinimizeWhenReady);
@@ -1525,7 +1613,17 @@ if ($activeGamePid -gt 0 -and $activeGameHwnd -ne [IntPtr]::Zero) {
           if (gameBoost.isActivatingOrActive?.() && lastBoostOptions?.boostGameProcessPriority !== false && msg.pid) {
             gameBoost.boostGameProcessPriority({ pid: Number(msg.pid), targetExes: msg.processName ? [`${msg.processName}.exe`] : [] }).catch(() => {});
           }
-          releaseLaunchGuard({ minimize: minimizeNow, keepWatcherForExit: true });
+          sendLaunchStatus('game_ready', {
+            appId: meta.appId || appId || null,
+            title: meta.title || title || null,
+            pid: msg.pid,
+            processName: msg.processName,
+            width: msg.width,
+            height: msg.height,
+            coversScreen: Boolean(msg.coversScreen),
+            minimized: minimizeNow
+          });
+          releaseLaunchGuard({ minimize: minimizeNow, keepWatcherForExit: true, smooth: true });
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('game:launch-ready', {
               appId: meta.appId || appId || null,
@@ -1730,7 +1828,8 @@ ipcMain.handle('game:launch', async (event, data) => {
     if (isMediaApp && mainWindow && !mainWindow.isDestroyed()) {
       try {
         mainWindow.setAlwaysOnTop(false);
-        if (!mainWindow.isMinimized()) mainWindow.minimize();
+        const isDiscordMedia = String(title || '').toLowerCase().includes('discord');
+        if (!isDiscordMedia && !mainWindow.isMinimized()) mainWindow.minimize();
       } catch (e) {}
     }
 
@@ -1798,14 +1897,16 @@ ipcMain.handle('game:launch', async (event, data) => {
     }
 
     // Per-exe compatibility flags are read by Windows at process creation, so apply
-    // them before the game is spawned rather than after its first window appears.
+    // them in parallel before the game is spawned rather than sequentially.
     if (isRealLaunch) {
       const prelaunchExePaths = resolvedSteam.paths.length > 0
         ? resolvedSteam.paths
         : (execPath && fs.existsSync(String(execPath).trim()) ? [String(execPath).trim()] : []);
       if (prelaunchExePaths.length > 0) {
-        await gameBoost.applyHighPerfGpuPreferences(prelaunchExePaths).catch(() => {});
-        await gameBoost.applyFullscreenOptimizationsOff(prelaunchExePaths).catch(() => {});
+        await Promise.all([
+          gameBoost.applyHighPerfGpuPreferences(prelaunchExePaths).catch(() => {}),
+          gameBoost.applyFullscreenOptimizationsOff(prelaunchExePaths).catch(() => {})
+        ]);
       }
     }
 
@@ -1817,6 +1918,7 @@ ipcMain.handle('game:launch', async (event, data) => {
     // Keep MYRAA visible and topmost above Steam's "Starting game" overlay; defer minimize until the game window loads
     if (isRealLaunch) {
       enterLaunchGuard(shouldMinimize, { appId: appId ? String(appId) : null, title: title || null });
+      sendLaunchStatus('waiting_window', { appId: appId ? String(appId) : null, title: title || null });
     }
 
     // 1. Steam Games: Always prefer Steam URI protocol so Steam overlay, achievements, and DRM work properly
@@ -7342,11 +7444,11 @@ async function tryFocusDiscordWindow(procBase = 'Discord') {
   }
 }
 
-function minimizeMainWindowForExternalApp() {
+function ensureMainWindowBehindExternalApp() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
       mainWindow.setAlwaysOnTop(false);
-      if (!mainWindow.isMinimized()) mainWindow.minimize();
+      if (mainWindow.isMinimized()) mainWindow.restore();
     } catch (e) {}
   }
 }
@@ -7364,6 +7466,7 @@ ipcMain.handle('discord:open', async (event) => {
         const alreadyRunning = await isDiscordProcessRunning();
 
         if (alreadyRunning) {
+          ensureMainWindowBehindExternalApp();
           let focused = await tryFocusDiscordWindow(procBase);
           if (!focused) {
             // Discord is likely minimized to the system tray (MainWindowHandle == 0).
@@ -7375,7 +7478,6 @@ ipcMain.handle('discord:open', async (event) => {
               if (focused) break;
             }
           }
-          minimizeMainWindowForExternalApp();
           if (focused) await tryFocusDiscordWindow(procBase);
           return { success: true, method: 'desktop', focused };
         }
@@ -7387,19 +7489,19 @@ ipcMain.handle('discord:open', async (event) => {
         });
         child.unref();
 
-        // Wait until Discord's main window is ready before minimizing MYRAA
+        // Keep MYRAA open underneath and bring Discord to the front once ready
+        ensureMainWindowBehindExternalApp();
         let focused = false;
         for (let i = 0; i < 24; i += 1) {
           await new Promise((r) => setTimeout(r, 300));
           focused = await tryFocusDiscordWindow(procBase);
           if (focused) break;
         }
-        minimizeMainWindowForExternalApp();
         if (focused) await tryFocusDiscordWindow(procBase);
         return { success: true, method: 'desktop', focused };
       }
 
-      minimizeMainWindowForExternalApp();
+      ensureMainWindowBehindExternalApp();
       await shell.openExternal('https://discord.com/channels/@me');
       return { success: true, method: 'web' };
     } catch (err) {

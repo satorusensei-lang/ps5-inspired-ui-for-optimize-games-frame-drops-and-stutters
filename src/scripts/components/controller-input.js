@@ -34,7 +34,9 @@ import { isRestModeActive, exitRestMode, isBootScreenActive, skipBootScreen } fr
 import { isSettingsSubmenuActive, goBackSettings } from './settings-manager.js';
 import { isStartupOverlayActive, navigateStartupOverlay, activateStartupOverlay, backStartupOverlay } from './startup-flow.js';
 
-let gamepadPollInterval = null;
+let gamepadPollRaf = null;
+let gamepadIdleTimer = null;
+let gamepadPollStarted = false;
 let lastButtonStates = {};
 let lastStickTime = 0;
 let lastKeyNavTime = 0;
@@ -173,13 +175,28 @@ export function initControllerInput() {
   // 2. HTML5 Gamepad API Events
   window.addEventListener('gamepadconnected', (e) => {
     handleGamepadConnected(e.gamepad);
+    startGamepadPolling();
   });
 
   window.addEventListener('gamepaddisconnected', (e) => {
     handleGamepadDisconnected(e.gamepad);
+    startGamepadPolling();
   });
 
-  // Start continuous polling for low input latency
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) startGamepadPolling();
+  });
+  window.addEventListener('focus', () => startGamepadPolling());
+  if (typeof MutationObserver === 'function' && document.body) {
+    const idleObserver = new MutationObserver(() => {
+      if (!document.body.classList.contains('game-boost-idle')) {
+        startGamepadPolling();
+      }
+    });
+    idleObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // Start adaptive polling (vsync rAF when connected, low-frequency idle check otherwise)
   startGamepadPolling();
 
   // 3. Virtual Controller Button Triggers
@@ -191,7 +208,8 @@ export function initControllerInput() {
       showPS5Notification(e.detail.title, e.detail.subtitle, {
         key: e.detail.key,
         displayTime: e.detail.displayTime,
-        playSound: e.detail.playSound
+        playSound: e.detail.playSound,
+        immediate: e.detail.immediate
       });
     }
   });
@@ -246,32 +264,68 @@ function handleGamepadDisconnected() {
   ps5Audio.playBackCancel();
 }
 
-function startGamepadPolling() {
-  if (gamepadPollInterval) return;
+function clearScheduledGamepadPoll() {
+  if (gamepadPollRaf !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(gamepadPollRaf);
+    gamepadPollRaf = null;
+  }
+  if (gamepadIdleTimer !== null) {
+    clearTimeout(gamepadIdleTimer);
+    gamepadIdleTimer = null;
+  }
+}
 
-  gamepadPollInterval = setInterval(() => {
-    // Pause Chromium HID gamepad polling while minimized or running a launched game so controller input never contends with the game
-    if (isRunning() || document.hidden || document.body.classList.contains('game-boost-idle')) {
-      return;
-    }
-    const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let activeGp = null;
-    for (const gp of gamepads) {
-      if (gp) {
-        activeGp = gp;
-        break;
-      }
-    }
+function runGamepadTick() {
+  gamepadPollRaf = null;
+  gamepadIdleTimer = null;
 
-    if (activeGp) {
-      if (!connectedControllerName) {
-        handleGamepadConnected(activeGp);
-      }
-      pollGamepad(activeGp);
-    } else if (connectedControllerName) {
+  // Pause Chromium HID gamepad polling while minimized or running a launched game so controller input never contends with the game
+  if (isRunning() || document.hidden || document.body.classList.contains('game-boost-idle')) {
+    return;
+  }
+
+  const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let activeGp = null;
+  for (const gp of gamepads) {
+    if (gp) {
+      activeGp = gp;
+      break;
+    }
+  }
+
+  if (activeGp) {
+    if (!connectedControllerName) {
+      handleGamepadConnected(activeGp);
+    }
+    pollGamepad(activeGp);
+    if (typeof requestAnimationFrame === 'function') {
+      gamepadPollRaf = requestAnimationFrame(runGamepadTick);
+    } else {
+      gamepadIdleTimer = setTimeout(runGamepadTick, 16);
+    }
+  } else {
+    if (connectedControllerName) {
       handleGamepadDisconnected();
     }
-  }, 16);
+    gamepadIdleTimer = setTimeout(runGamepadTick, 500);
+  }
+}
+
+function startGamepadPolling() {
+  if (isRunning() || document.hidden || document.body.classList.contains('game-boost-idle')) {
+    clearScheduledGamepadPoll();
+    return;
+  }
+  if (gamepadPollStarted && (gamepadPollRaf !== null || gamepadIdleTimer !== null)) {
+    // If a controller just connected while waiting on the 500ms idle timer, wake up immediately
+    if (connectedControllerName && gamepadIdleTimer !== null) {
+      clearScheduledGamepadPoll();
+    } else {
+      return;
+    }
+  }
+  gamepadPollStarted = true;
+  runGamepadTick();
 }
 
 function pollGamepad(gp) {
