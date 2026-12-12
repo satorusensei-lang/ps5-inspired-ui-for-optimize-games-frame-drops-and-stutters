@@ -345,6 +345,73 @@ function normalizeRelease(release, currentVersion) {
   };
 }
 
+async function performFetch(url, requestOptions, fetcher) {
+  if (typeof fetcher === 'function') {
+    return fetcher(url, requestOptions);
+  }
+  let electronNet = null;
+  try {
+    electronNet = require('electron').net;
+  } catch (e) {}
+  if (electronNet && typeof electronNet.fetch === 'function') {
+    return electronNet.fetch(url, requestOptions);
+  }
+  if (typeof fetch === 'function') {
+    return fetch(url, requestOptions);
+  }
+  throw new Error('No HTTP client is available for the update check.');
+}
+
+async function fetchLatestReleaseFromWeb({ timeoutMs = REQUEST_TIMEOUT_MS, fetcher = null } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers = {
+      Accept: 'text/html,application/xhtml+xml',
+      'User-Agent': `MYRAA/${resolveCurrentVersion() || 'unknown'}`
+    };
+    const latestRes = await performFetch(`${RELEASES_URL}/latest`, { headers, signal: controller.signal }, fetcher);
+    if (!latestRes || !latestRes.ok) {
+      throw new Error('GitHub web release fallback failed.');
+    }
+    const finalUrl = String(latestRes.url || '');
+    const tagMatch = finalUrl.match(/\/releases\/tag\/([^/?#]+)/i);
+    const tag = tagMatch ? decodeURIComponent(tagMatch[1]) : 'ps5';
+    const html = await latestRes.text();
+
+    // Fetch expanded assets list for the resolved release tag
+    const assetsUrl = `${RELEASES_URL}/expanded_assets/${encodeURIComponent(tag)}`;
+    const assetsRes = await performFetch(assetsUrl, { headers, signal: controller.signal }, fetcher);
+    const assetsHtml = assetsRes && assetsRes.ok ? await assetsRes.text() : html;
+
+    const assets = [];
+    const seen = new Set();
+    const hrefRe = /href="(\/[^"]+\/releases\/download\/[^"]+)"/gi;
+    let match;
+    while ((match = hrefRe.exec(assetsHtml)) !== null) {
+      const relPath = match[1];
+      const fullUrl = `https://github.com${relPath}`;
+      if (seen.has(fullUrl) || !isSafeGitHubUrl(fullUrl)) continue;
+      seen.add(fullUrl);
+      const assetName = decodeURIComponent(relPath.split('/').pop() || '');
+      if (assetName) {
+        assets.push({ name: assetName, browser_download_url: fullUrl });
+      }
+    }
+
+    const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
+    return {
+      tag_name: tag,
+      name: titleMatch ? stripMarkdownInline(titleMatch[1]) : tag,
+      body: '',
+      assets,
+      published_at: ''
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchLatestRelease({ timeoutMs = REQUEST_TIMEOUT_MS, fetcher = null } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -356,22 +423,7 @@ async function fetchLatestRelease({ timeoutMs = REQUEST_TIMEOUT_MS, fetcher = nu
     };
     const requestOptions = { headers, signal: controller.signal };
 
-    let response;
-    if (typeof fetcher === 'function') {
-      response = await fetcher(RELEASES_API, requestOptions);
-    } else {
-      let electronNet = null;
-      try {
-        electronNet = require('electron').net;
-      } catch (e) {}
-      if (electronNet && typeof electronNet.fetch === 'function') {
-        response = await electronNet.fetch(RELEASES_API, requestOptions);
-      } else if (typeof fetch === 'function') {
-        response = await fetch(RELEASES_API, requestOptions);
-      } else {
-        throw new Error('No HTTP client is available for the update check.');
-      }
-    }
+    const response = await performFetch(RELEASES_API, requestOptions, fetcher);
 
     if (!response || !response.ok) {
       const status = Number(response?.status || 0);
@@ -381,6 +433,16 @@ async function fetchLatestRelease({ timeoutMs = REQUEST_TIMEOUT_MS, fetcher = nu
       throw new Error(status ? `GitHub release check returned HTTP ${status}.` : 'No response from GitHub.');
     }
     return await response.json();
+  } catch (apiErr) {
+    // Fallback to github.com/releases/latest when api.github.com is blocked or rate-limited
+    if (typeof fetcher === 'function') {
+      throw apiErr;
+    }
+    try {
+      return await fetchLatestReleaseFromWeb({ timeoutMs, fetcher });
+    } catch (webErr) {
+      throw apiErr;
+    }
   } finally {
     clearTimeout(timer);
   }
