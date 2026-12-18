@@ -350,7 +350,7 @@ function renderWizardStep() {
                 <span class="myra-row-title">${p.label}</span>
                 <span class="myra-row-sub">${p.sub}</span>
               </div>
-              <span class="ps5-toggle-pill ${wizardDraft[p.key] ? 'active' : ''}"></span>
+              <span class="ps5-toggle-pill ${wizardDraft[p.key] ? 'active' : ''}"><span class="ps5-toggle-thumb"></span></span>
             </button>
           `).join('')}
         </div>

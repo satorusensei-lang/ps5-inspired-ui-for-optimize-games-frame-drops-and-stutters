@@ -25,7 +25,15 @@
 
 ---
 
-## Current Release: v1.1.3 (Artwork Fixes, Faster Download Sync & Carousel Smoothness)
+## Current Release: v1.1.4 (Redesigned Switches & Setup Buttons)
+
+### Highlights
+- **Redesigned Switches (Setup & Settings)**: New glossy glass toggle track with an animated thumb, glowing blue active color, a small pop animation when switched on, and a clear focus ring. Setup preference rows now show the real switch thumb.
+- **Upgraded Setup Rows & Buttons**: Setup choices are rounded glass cards with a blue accent bar, lift on hover/focus, and a soft shadow. **Continue / Start Gaming** and **Back** buttons have layered gradients, a light sweep on hover, spring lift, glow, and press feedback.
+
+---
+
+## Previous Release: v1.1.3 (Artwork Fixes, Faster Download Sync & Carousel Smoothness)
 
 ### Highlights
 - **Corrected Game Artwork**:

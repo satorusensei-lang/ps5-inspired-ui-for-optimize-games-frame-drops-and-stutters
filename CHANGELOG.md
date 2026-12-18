@@ -4,6 +4,13 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.4] - 2026-12-18
+
+### Added & Improved
+
+- **Redesigned Setup & Settings Switches**: New glossy glass toggle track with a spring-animated thumb, glowing blue active state with a pulse on switch-on, and a clear focus ring. Setup preference rows now show the real thumb and a matching ON/OFF look.
+- **Upgraded Setup Rows & Buttons**: Setup choices are now rounded glass cards with a blue accent bar, lift on hover/focus, and a soft shadow. **Continue / Start Gaming** and **Back** buttons have layered gradients, a light sweep on hover, spring lift, glow, and press feedback.
+
 ## [1.1.3] - 2026-12-18
 
 ### Fixed & Improved
