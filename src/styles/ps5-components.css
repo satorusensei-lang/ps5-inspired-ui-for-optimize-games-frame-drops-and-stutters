@@ -249,7 +249,7 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
 
 .ps5-carousel-track {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 14px;
   transition: transform 200ms var(--ps-spring);
   will-change: transform;
@@ -368,7 +368,8 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
   outline-offset: 3px;
   opacity: 1;
   filter: brightness(1.04);
-  transform: translate3d(0, -2px, 0);
+  /* Active card grows around its center, so its row stays aligned with the other cards. */
+  transform: none;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78);
   z-index: 10;
 }

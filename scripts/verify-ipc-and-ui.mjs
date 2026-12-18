@@ -266,8 +266,11 @@ test('artwork validator rejects generated wordmarks, square icons and unofficial
     artworkService.validateArtworkUrl('/assets/games/gtav/hero.jpg', 'hero', { width: 800, height: 300 }).valid,
     false
   );
+  const nonSquareCard = artworkService.validateArtworkUrl('/assets/games/gtav/tile.jpg', 'tile', { width: 600, height: 900 });
+  assert.equal(nonSquareCard.valid, false);
+  assert.ok(nonSquareCard.issues.some(issue => issue.startsWith('card-not-square')));
   assert.equal(
-    artworkService.validateArtworkUrl('/assets/games/gtav/tile.jpg', 'tile', { width: 600, height: 900 }).valid,
+    artworkService.validateArtworkUrl('/assets/games/gtav/tile.jpg', 'tile', { width: 600, height: 600 }).valid,
     true
   );
   assert.equal(
@@ -442,6 +445,34 @@ test('PS5 optical logo sizing uses one uniform visual area across aspect ratios 
   assert.ok(/runHeavyUpdates\(\);\s*\},\s*110\)/.test(carouselSrc), 'Carousel hero updates must debounce rapid navigation');
   assert.ok(carouselSrc.includes('currentHeroRequestId === thisRequestId'), 'Stale logo swaps must be discarded');
   assert.ok(carouselSrc.includes('if (mySeq === heroLoadSeq)'), 'Stale hero wallpaper loads must be discarded');
+});
+
+test('every bundled game card is a square PS5-style card and every logo is a horizontal wordmark', () => {
+  const gamesDir = path.join(root, 'public', 'assets', 'games');
+  const dirs = fs.readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  let checkedCards = 0;
+  let checkedLogos = 0;
+  for (const dir of dirs) {
+    const fullDir = path.join(gamesDir, dir);
+    const files = fs.readdirSync(fullDir);
+    const tileFiles = files.filter((f) => /^tile\.(jpe?g|png|webp)$/i.test(f));
+    for (const file of tileFiles) {
+      const dims = readImageDimensions(path.join(fullDir, file));
+      assert.ok(dims && dims.width >= 500 && dims.height >= 500, `${dir}/${file} must be at least 500x500`);
+      assert.ok(Math.abs(dims.width / dims.height - 1) <= 0.05, `${dir}/${file} must be square, got ${dims.width}x${dims.height}`);
+      checkedCards += 1;
+    }
+    const logoFiles = files.filter((f) => /^logo\.(png|webp|jpe?g)$/i.test(f));
+    for (const file of logoFiles) {
+      const dims = readImageDimensions(path.join(fullDir, file));
+      if (!dims || !dims.width || !dims.height) continue;
+      assert.ok(dims.width >= 280 && dims.height >= 48, `${dir}/${file} logo must be large enough`);
+      assert.ok(dims.width / dims.height >= 1.3, `${dir}/${file} logo must be a horizontal wordmark, got ${dims.width}x${dims.height}`);
+      checkedLogos += 1;
+    }
+  }
+  assert.ok(checkedCards >= 40, `expected to check bundled game cards, checked ${checkedCards}`);
+  assert.ok(checkedLogos >= 30, `expected to check bundled game logos, checked ${checkedLogos}`);
 });
 
 test('Xbox sync only accepts horizontal wordmark logos and rejects square icon marks', () => {

@@ -5,12 +5,12 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
-## What's New in v1.1.5
+## What's New in v1.1.6
 
-- **Uniform Game Logo Sizes**: Every hero logo is now sized from one optical area, so small stacked logos (GTA V, Dragon Ball Sparking! ZERO) and wide wordmarks (Elden Ring, Call of Duty) look the same visual size. Call of Duty no longer has a bigger boost.
-- **Direct Updates From Older Versions**: Release uploads now put all new installer files on the release before they change the version number, delete old files only after the new ones are live, and upload `SHA256SUMS.txt` last. The update check retries quickly during an upload, and the startup prompt waits for a working download link.
-- **Previous Release (v1.1.4)**: Redesigned glass switches with an animated thumb and glow, setup rows as rounded cards, and setup buttons with gradient, hover sweep, and press feedback.
-- **Earlier (v1.1.3)**: Fixed GTA V, Call of Duty, and Wuthering Waves artwork, faster Steam download sync, and smoother carousel.
+- **PS5-Style Game Cards**: All top-row game cards are clean 600x600 square cards with full key art and logo in view. Fixed cropped cards for Black Myth: Wukong, Counter-Strike 2, EA SPORTS FC 27, Fortnite, Ghost of Tsushima, GTA V, Halo Infinite, Sea of Thieves, Skull and Bones, My Time at Sandrock, The Last of Us Part II, Starfield and more.
+- **Card Row Alignment**: The selected card grows around its center, so it stays aligned with the other cards in the row.
+- **Automatic Card & Logo Guard**: New card art is cropped to a square 600x600 card at save time and non-square cards are rejected and re-fetched. Every added game is checked for a real horizontal wordmark logo, and a missing or square icon logo is downloaded automatically from official store art.
+- **Previous Release (v1.1.5)**: Uniform hero logo sizes and reliable updates from older versions.
 
 ## Features
 

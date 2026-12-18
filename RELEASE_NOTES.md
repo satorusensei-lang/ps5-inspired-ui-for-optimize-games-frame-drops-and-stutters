@@ -25,7 +25,7 @@
 
 ---
 
-## Current Release: v1.1.5 (Uniform Logo Sizes & Reliable Updates)
+## Current Release: v1.1.6 (PS5-Style Game Cards & Auto Artwork Guard)
 
 ### Highlights
 - **Uniform Game Logo Sizes**: Every hero logo is now sized from one optical area, so compact logos (GTA V, Dragon Ball Sparking! ZERO) and wide wordmarks (Elden Ring, Call of Duty) look the same visual size. Removed the Call of Duty size boost.

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, protocol, net, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, protocol, net, session, nativeImage } = require('electron');
 const path = require('path');
 const http = require('http');
 const child_process = require('child_process');
@@ -13,6 +13,29 @@ const storeStatsSync = require('./store-stats-sync.cjs');
 const updateChecker = require('./update-checker.cjs');
 const mediaIntegration = require('./media-integration.cjs');
 const { ensureTimerResolutionBinary, ensureQosHelperBinary, applyProcessIdleQosAndTrim } = require('./win-utils.cjs');
+
+// Normalizes any card image into a square 600x600 PS5-style card (top-biased crop for portraits).
+function normalizeSquareCardBuffer(buffer, filename = 'tile.jpg') {
+  try {
+    if (!buffer || buffer.length < 128) return buffer;
+    const img = nativeImage.createFromBuffer(buffer);
+    if (img.isEmpty()) return buffer;
+    const size = img.getSize();
+    if (!size.width || !size.height) return buffer;
+    const side = Math.min(size.width, size.height);
+    let card = img;
+    if (size.width !== side || size.height !== side) {
+      const x = Math.round((size.width - side) / 2);
+      const y = size.height > size.width ? 0 : Math.round((size.height - side) / 2);
+      card = img.crop({ x, y, width: side, height: side });
+    }
+    if (side !== 600) card = card.resize({ width: 600, height: 600, quality: 'best' });
+    const out = /\.png$/i.test(filename) ? card.toPNG() : card.toJPEG(90);
+    return out && out.length > 128 ? out : buffer;
+  } catch (e) {
+    return buffer;
+  }
+}
 
 // Read-only hardware audit CLI. Runs before any window/IPC setup and exits.
 // Usage: MYRAA.exe --hardware-audit [--no-telemetry] [--game=<path>]
@@ -3140,6 +3163,8 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
 
     const writeCachedImage = (buffer, filename) => {
       if (!buffer || buffer.length < 128) return null;
+      // Every game card must be a square PS5-style card. Crop any non-square art at save time.
+      if (filename === 'tile.jpg') buffer = normalizeSquareCardBuffer(buffer, filename);
       const filePath = path.join(cacheDir, filename);
       fs.writeFileSync(filePath, buffer);
       if (!fs.existsSync(filePath) || fs.statSync(filePath).size < 128) return null;
@@ -3317,21 +3342,21 @@ ipcMain.handle('game:save-custom-artwork', async (_event, data) => {
     const destCachePath = path.join(cacheDir, filename);
     const destUserPath = path.join(userDataArtDir, filename);
 
+    let artBuffer = null;
     if (filePath && fs.existsSync(filePath)) {
-      fs.copyFileSync(filePath, destCachePath);
-      try { fs.copyFileSync(filePath, destUserPath); } catch (e) {}
+      artBuffer = fs.readFileSync(filePath);
     } else if (dataUrl && dataUrl.includes('base64,')) {
       const b64 = dataUrl.split('base64,')[1];
-      const buf = Buffer.from(b64, 'base64');
-      fs.writeFileSync(destCachePath, buf);
-      try { fs.writeFileSync(destUserPath, buf); } catch (e) {}
+      artBuffer = Buffer.from(b64, 'base64');
     } else if (source && (source.startsWith('http://') || source.startsWith('https://'))) {
       const resp = await fetch(source);
-      if (resp.ok) {
-        const buf = Buffer.from(await resp.arrayBuffer());
-        fs.writeFileSync(destCachePath, buf);
-        try { fs.writeFileSync(destUserPath, buf); } catch (e) {}
-      }
+      if (resp.ok) artBuffer = Buffer.from(await resp.arrayBuffer());
+    }
+    if (artBuffer) {
+      // Keep every new game card a clean 600x600 square so cards always line up like PS5.
+      if (type === 'tile' || type === 'cover') artBuffer = normalizeSquareCardBuffer(artBuffer, 'tile.jpg');
+      fs.writeFileSync(destCachePath, artBuffer);
+      try { fs.writeFileSync(destUserPath, artBuffer); } catch (e) {}
     }
 
     const publicUrl = `/assets/cache/games/${safeId}/${filename}?t=${timestamp}`;

@@ -4,6 +4,15 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.6] - 2026-12-18
+
+### Fixed
+
+- **PS5-Style Game Cards**: All game cards are now clean 600x600 square cards with the full key art and logo in view. Fixed cropped cards for Black Myth: Wukong, Counter-Strike 2, EA SPORTS FC 27, Fortnite, Ghost of Tsushima, GTA V, Halo Infinite, Sea of Thieves, Skull and Bones, My Time at Sandrock, The Last of Us Part II, Starfield and other titles.
+- **Card Row Alignment**: The selected card now grows around its center, so it stays aligned with the other cards in the top row.
+- **Automatic Card Guard**: New and downloaded card art is cropped to a square 600x600 card automatically. Card validation rejects non-square art, so the app re-fetches and repairs a bad card instead of showing a cropped one.
+- **Automatic Logo Guard**: Every added game is checked for a real horizontal wordmark logo. A missing or square icon logo is downloaded automatically from the official store art. The build now tests every bundled card and logo.
+
 ## [1.1.5] - 2026-12-18
 
 ### Fixed

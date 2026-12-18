@@ -1395,7 +1395,9 @@ export function validateArtworkUrl(url, kind = 'tile', meta = {}) {
       if (!exception.allowCompact && aspect < 1.3) issues.push(`logo-not-horizontal(${width}x${height})`);
     } else if (kind === 'tile') {
       if (width < 500 || height < 500) issues.push(`card-too-small(${width}x${height})`);
+      // PS5 home cards are square. Non-square card art gets cropped or cuts off the logo.
       if (aspect < 0.4 || aspect > 2.2) issues.push(`card-bad-aspect(${width}x${height})`);
+      else if (Math.abs(aspect - 1) > 0.08) issues.push(`card-not-square(${width}x${height})`);
     } else if (kind === 'hero') {
       if (width < 1200 || height < 500) issues.push(`hero-too-small(${width}x${height})`);
       if (aspect < 1.2) issues.push(`hero-not-widescreen(${width}x${height})`);
