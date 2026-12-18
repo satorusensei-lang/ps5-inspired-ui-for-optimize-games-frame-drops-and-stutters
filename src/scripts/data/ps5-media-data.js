@@ -19,8 +19,8 @@ export const INITIAL_PS5_MEDIA_APPS = [
     trophies: null,
     friends: "8 friends watching streams",
     activities: [
-      { id: "yt1", title: "PlayStation Showcase Live", tag: "Live Stream", progress: 100, timeEst: "4K 60FPS" },
-      { id: "yt2", title: "Liked Gaming Videos", tag: "Library", progress: 100, timeEst: "180 videos" }
+      { id: "yt1", title: "Subscriptions Feed", tag: "Subscriptions", progress: 100, timeEst: "4K 60FPS", url: "https://www.youtube.com/feed/subscriptions" },
+      { id: "yt2", title: "Liked Gaming Videos", tag: "Library", progress: 100, timeEst: "Playlist", url: "https://www.youtube.com/playlist?list=LL" }
     ],
     liveStatus: "Signed in • 4K HDR Streaming Ready"
   },
@@ -40,8 +40,8 @@ export const INITIAL_PS5_MEDIA_APPS = [
     trophies: null,
     friends: "Now Playing in Background",
     activities: [
-      { id: "ytm1", title: "Liked Music & Replay Mix", tag: "Personal Mix", progress: 100, timeEst: "Continuous" },
-      { id: "ytm2", title: "Gaming High-Energy Beats", tag: "Soundtrack", progress: 85, timeEst: "Track 12" }
+      { id: "ytm1", title: "Your Music Library", tag: "Library", progress: 100, timeEst: "Continuous", url: "https://music.youtube.com/library" },
+      { id: "ytm2", title: "Liked Music & Mixes", tag: "Liked Songs", progress: 85, timeEst: "Playlist", url: "https://music.youtube.com/playlist?list=LM" }
     ],
     liveStatus: "Active in Quick Menu • Background Audio Ready"
   },
@@ -61,8 +61,8 @@ export const INITIAL_PS5_MEDIA_APPS = [
     trophies: null,
     friends: "Now Playing in Background",
     activities: [
-      { id: "spt1", title: "Cyberpunk 2077 Official OST", tag: "Playlist", progress: 40, timeEst: "Track 4" },
-      { id: "spt2", title: "Lo-Fi Gaming Chill Beats", tag: "Focus Mix", progress: 100, timeEst: "Looping" }
+      { id: "spt1", title: "Liked Songs", tag: "Library", progress: 100, timeEst: "Favorites", url: "https://open.spotify.com/collection/tracks" },
+      { id: "spt2", title: "Browse Gaming Playlists", tag: "Gaming", progress: 100, timeEst: "Mixes", url: "https://open.spotify.com/genre/gaming-page" }
     ],
     liveStatus: "Active in Quick Menu • Background Audio Ready"
   },
@@ -86,7 +86,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     trophies: null,
     friends: "Available in Media Store",
     activities: [
-      { id: "nfx1", title: "Arcane Season 2", tag: "Series", progress: 100, timeEst: "Download App" }
+      { id: "nfx1", title: "My List & Continue Watching", tag: "Watchlist", progress: 100, timeEst: "4K HDR", url: "https://www.netflix.com/browse/my-list" }
     ],
     liveStatus: "Not Installed • 2.1 GB Download Required"
   },
@@ -106,7 +106,7 @@ export const INITIAL_PS5_MEDIA_APPS = [
     trophies: null,
     friends: "Voice Server Available",
     activities: [
-      { id: "dsc1", title: "Raid Squad Voice Server", tag: "Guild", progress: 100, timeEst: "Download App" }
+      { id: "dsc1", title: "Direct Messages & Voice", tag: "Friends", progress: 100, timeEst: "Discord", url: "https://discord.com/channels/@me" }
     ],
     liveStatus: "Not Installed • 1.2 GB Download Required"
   },
@@ -126,13 +126,33 @@ export const INITIAL_PS5_MEDIA_APPS = [
     trophies: null,
     friends: "12 channels live",
     activities: [
-      { id: "tw1", title: "PlayStation Tournaments Live", tag: "Broadcast", progress: 100, timeEst: "Watch" }
+      { id: "tw1", title: "Following Live Channels", tag: "Broadcast", progress: 100, timeEst: "Watch", url: "https://www.twitch.tv/directory/following" }
     ],
     liveStatus: "Not Installed • 890 MB Download Required"
+  },
+  {
+    id: "vlc",
+    title: "VLC Media Player",
+    studio: "VideoLAN • Local 4K HDR & MKV Player",
+    genre: "Video & Audio Player",
+    logoImg: "/assets/media/vlc/logo.svg",
+    tileIcon: "/assets/media/vlc/tile.svg",
+    heroBg: "/assets/media/vlc/hero.svg",
+    badge: "Installed",
+    installed: true,
+    installSize: "120 MB",
+    storageType: "PC Local App",
+    playTime: "Local Media",
+    trophies: null,
+    friends: "Hardware Accelerated Playback",
+    activities: [
+      { id: "vlc1", title: "Open VLC Media Player", tag: "Desktop App", progress: 100, timeEst: "Native" }
+    ],
+    liveStatus: "Native Desktop Player • Ready to Launch"
   }
 ];
 
-export let PS5_MEDIA_APPS = JSON.parse(JSON.stringify(INITIAL_PS5_MEDIA_APPS));
+export let PS5_MEDIA_APPS = structuredClone(INITIAL_PS5_MEDIA_APPS);
 
 const MEDIA_INSTALL_STORAGE_KEY = 'ps5_media_install_state';
 

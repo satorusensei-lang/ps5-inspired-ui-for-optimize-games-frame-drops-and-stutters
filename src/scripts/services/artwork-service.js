@@ -15,6 +15,7 @@
    ========================================================================== */
 
 import { PS5_GAMES, getPS5Games, deduplicateGameList, getCanonicalTitleKey } from '../data/ps5-games-data.js';
+import { findCuratedOfficialArtwork, applyCuratedArtworkOverrides, isUserCustomArtwork } from '../data/official-artwork-overrides.js';
 import { ps5Audio } from '../audio/ps5-audio.js';
 
 // Concurrency tracking set to prevent duplicate download jobs and protect against stale overwrites
@@ -199,8 +200,8 @@ export const KNOWN_OFFICIAL_CATALOG = {
   },
   'black myth: wukong': {
     title: 'Black Myth: Wukong',
-    tile: '/assets/games/wukong/ps5_tile.webp',
-    hero: '/assets/games/wukong/ps5_hero.webp',
+    tile: '/assets/games/wukong/tile.jpg',
+    hero: '/assets/games/wukong/hero.jpg',
     logo: '/assets/games/wukong/logo.png',
     source: 'Game Science Official Web'
   },
@@ -336,6 +337,83 @@ export const KNOWN_OFFICIAL_CATALOG = {
     hero: '/assets/cache/games/pc_steam_2315690/hero.jpg',
     logo: '/assets/cache/games/pc_steam_2315690/logo.png',
     source: '2K Sports'
+  },
+  'roblox': {
+    title: 'Roblox',
+    tile: '/assets/games/roblox/tile.jpg',
+    hero: '/assets/games/roblox/hero.jpg',
+    logo: '/assets/games/roblox/logo.svg',
+    source: 'Roblox Corporation / Microsoft Store Official Art'
+  },
+  'call of duty': {
+    title: 'Call of Duty',
+    tile: '/assets/games/callofduty/tile.jpg',
+    hero: '/assets/games/callofduty/hero.jpg',
+    logo: '/assets/games/callofduty/logo.png',
+    source: 'Xbox / Activision Official Store Art'
+  },
+  'retro classics': {
+    title: 'Retro Classics',
+    tile: '/assets/games/retroclassics/tile.jpg',
+    hero: '/assets/games/retroclassics/hero.jpg',
+    logo: '/assets/games/retroclassics/logo.png',
+    source: 'Xbox Store Official Titled Hero Art'
+  },
+  'aniimo': {
+    title: 'Aniimo',
+    tile: '/assets/games/aniimo/tile.jpg',
+    hero: '/assets/games/aniimo/hero.jpg',
+    logo: '/assets/games/aniimo/logo.webp',
+    source: 'Xbox Store Official Art'
+  },
+  'vampir': {
+    title: 'VAMPIR',
+    tile: '/assets/games/vampir/tile.jpg',
+    hero: '/assets/games/vampir/hero.jpg',
+    logo: '/assets/games/vampir/logo.png',
+    source: 'Epic Games Official Store Art'
+  },
+  'my time at sandrock multiplayer': {
+    title: 'My Time at Sandrock Multiplayer',
+    tile: '/assets/games/sandrockmultiplayer/tile.jpg',
+    hero: '/assets/games/sandrockmultiplayer/hero.jpg',
+    logo: '/assets/games/sandrockmultiplayer/logo.png',
+    source: 'Epic Games Official CDN'
+  },
+  'my time at sandrock': {
+    title: 'My Time at Sandrock',
+    tile: '/assets/games/sandrock/tile.jpg',
+    hero: '/assets/games/sandrock/hero.jpg',
+    logo: '/assets/games/sandrock/logo.png',
+    source: 'Epic Games Official CDN'
+  },
+  'i have no mouth': {
+    title: 'I Have No Mouth, and I Must Scream',
+    tile: '/assets/games/ihavenomouth/tile.jpg',
+    hero: '/assets/games/ihavenomouth/hero.jpg',
+    logo: '/assets/games/ihavenomouth/logo.png',
+    source: 'Epic Games Official CDN'
+  },
+  'river city girls 2': {
+    title: 'River City Girls 2',
+    tile: '/assets/games/rivercitygirls2/tile.jpg',
+    hero: '/assets/games/rivercitygirls2/hero.jpg',
+    logo: '/assets/games/rivercitygirls2/logo.png',
+    source: 'Epic Games Official CDN'
+  },
+  'skull and bones': {
+    title: 'Skull and Bones',
+    tile: '/assets/games/skullandbones/tile.jpg',
+    hero: '/assets/games/skullandbones/hero.jpg',
+    logo: '/assets/games/skullandbones/logo.png',
+    source: 'Epic Games Official CDN'
+  },
+  'resident evil requiem': {
+    title: 'Resident Evil Requiem',
+    tile: '/assets/games/rerequiem/tile.jpg',
+    hero: '/assets/games/rerequiem/hero.jpg',
+    logo: '/assets/games/rerequiem/logo.png',
+    source: 'Capcom Official Share Art'
   }
 };
 
@@ -460,6 +538,20 @@ export async function searchOfficialArtwork(title, metadata = {}) {
     };
   }
 
+  // 0b. Curated official artwork overrides (local verified official assets)
+  const curatedMatch = findCuratedOfficialArtwork({ title: cleanTitle, appId: metadata.appId });
+  if (curatedMatch?.assets) {
+    return {
+      success: true,
+      title: curatedMatch.assets.title || cleanTitle,
+      appId: appId ? String(appId) : undefined,
+      tile: curatedMatch.assets.tile,
+      hero: curatedMatch.assets.hero,
+      logo: curatedMatch.assets.logo || '',
+      source: curatedMatch.source || 'Curated Official Artwork'
+    };
+  }
+
   // 1. Check known curated official catalog first (verified on disk/cache; fall back to Steam CDN if cache not yet populated)
   // Sort by key length descending so more specific keys (e.g. 'the last of us part ii')
   // are matched before shorter overlapping keys (e.g. 'the last of us')
@@ -486,17 +578,19 @@ export async function searchOfficialArtwork(title, metadata = {}) {
     }
   }
 
-  // 2. Direct match for games with a known Steam App ID (Official Steam Akamai CDN)
-  if (appId) {
-    const storeArtwork = await getSteamStoreArtwork(appId);
+  // 2. Direct match for games with a known numeric Steam App ID (Official Steam Akamai CDN)
+  // Non-Steam stores (Epic appName hex strings, Xbox ids, etc.) must never be treated as Steam IDs.
+  if (appId && /^\d+$/.test(String(appId).trim())) {
+    const steamAppId = String(appId).trim();
+    const storeArtwork = await getSteamStoreArtwork(steamAppId);
     if (storeArtwork) return storeArtwork;
     return {
       success: true,
-      title: cleanTitle || `App ${appId}`,
-      appId: String(appId),
-      tile: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900_2x.jpg`,
-      hero: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_hero.jpg`,
-      logo: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/logo.png`,
+      title: cleanTitle || `App ${steamAppId}`,
+      appId: steamAppId,
+      tile: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_600x900_2x.jpg`,
+      hero: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_hero.jpg`,
+      logo: getSteamLogoUrl(steamAppId),
       source: 'Steam Web / Akamai CDN (Official)'
     };
   }
@@ -504,9 +598,11 @@ export async function searchOfficialArtwork(title, metadata = {}) {
   // 3. Query official Steam Store Web Search API to resolve Steam App ID for official 4K assets
   if (cleanTitle) {
     try {
+      // Use the same-origin proxy in packaged app:// builds and Vite dev/browser HTTP
+      // (direct store.steampowered.com requests from the Electron renderer are blocked by CORS).
       const canProxySteamSearch = typeof window !== 'undefined' && (
         window.location.protocol === 'app:' ||
-        (window.location.protocol.startsWith('http') && !window.electronAPI?.isDesktop && window.location.host)
+        (window.location.protocol.startsWith('http') && window.location.host)
       );
       const steamApiUrl = canProxySteamSearch
         ? `/api/steam/search?term=${encodeURIComponent(cleanTitle)}`
@@ -514,21 +610,27 @@ export async function searchOfficialArtwork(title, metadata = {}) {
       const response = await fetch(steamApiUrl);
       if (response.ok) {
         const data = await response.json();
-        if (data && data.items && data.items.length > 0) {
-          const match = data.items.find(it => it.type === 'app') || data.items[0];
+        if (data && Array.isArray(data.items) && data.items.length > 0) {
+          // Require a strong title match so ambiguous titles (e.g. "VAMPIR") never grab a different game's assets
+          const targetKey = normalizeTitleForLogoMatch(cleanTitle);
+          const match = data.items
+            .filter(it => it && it.id && it.type === 'app')
+            .map(it => ({ item: it, score: titleMatchScore(targetKey, normalizeTitleForLogoMatch(it.name)) }))
+            .filter(entry => entry.score >= 0.8)
+            .sort((a, b) => b.score - a.score)[0]?.item;
           if (match && match.id) {
             appId = String(match.id);
-          const storeArtwork = await getSteamStoreArtwork(appId);
-          if (storeArtwork) {
-            return { ...storeArtwork, title: match.name || storeArtwork.title };
-          }
+            const storeArtwork = await getSteamStoreArtwork(appId);
+            if (storeArtwork) {
+              return { ...storeArtwork, title: match.name || storeArtwork.title };
+            }
             return {
               success: true,
               title: match.name || cleanTitle,
               appId: String(appId),
               tile: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900_2x.jpg`,
               hero: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_hero.jpg`,
-              logo: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/logo.png`,
+              logo: getSteamLogoUrl(appId),
               source: 'Steam Web / Akamai CDN (Official)'
             };
           }
@@ -539,36 +641,11 @@ export async function searchOfficialArtwork(title, metadata = {}) {
     }
   }
 
-  // 4. Fallback: Query Wikipedia Public API / Web Key Art for verified official promo artwork
-  try {
-    const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(cleanTitle + ' video game')}&gsrlimit=1&prop=pageimages&piprop=original`;
-    const wikiRes = await fetch(wikiUrl);
-    if (wikiRes.ok) {
-      const wikiData = await wikiRes.json();
-      const pages = wikiData?.query?.pages;
-      if (pages) {
-        const pageKey = Object.keys(pages)[0];
-        const originalImg = pages[pageKey]?.thumbnail?.original || pages[pageKey]?.original?.source;
-        if (originalImg) {
-          return {
-            success: true,
-            title: pages[pageKey]?.title?.replace(/\s*\([^)]*\)/g, '') || cleanTitle,
-            tile: originalImg,
-            hero: originalImg,
-            logo: '',
-            source: 'Official Web Key Art'
-          };
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[Artwork Service] Web key art search error:', err);
-  }
-
+  // 4. Never substitute arbitrary/Wikipedia images: only verified official sources are accepted.
   return {
     success: false,
     title: cleanTitle,
-    error: 'No official web artwork found for this game title'
+    error: 'No official artwork found for this game title'
   };
 }
 
@@ -874,10 +951,11 @@ export async function downloadOfficialArtworkInBackground(game, quiet = false) {
       }));
     }
 
-    // Extract Steam App ID if present
-    let appId = game.appId;
+    // Extract numeric Steam App ID if present (never treat Epic/Xbox ids as Steam ids)
+    let appId = /^\d+$/.test(String(game.appId || '').trim()) ? String(game.appId).trim() : '';
     if (!appId && typeof targetGameId === 'string' && targetGameId.startsWith('pc_steam_')) {
-      appId = targetGameId.replace('pc_steam_', '');
+      const candidate = targetGameId.replace('pc_steam_', '');
+      if (/^\d+$/.test(candidate)) appId = candidate;
     }
 
     // 3. Search multi-source providers (Curated -> Steam Store/Akamai CDN -> Web Key Art)
@@ -910,21 +988,25 @@ export async function downloadOfficialArtworkInBackground(game, quiet = false) {
     }
 
     // 6. Crop and resize to authentic PS5 dimensions (16:9 for hero, 1:1 or 2:3 for tile)
-    let processedHero = artResult.hero;
-    let processedTile = artResult.tile;
-    let processedLogo = artResult.logo || game.logoImg || '';
+    // Only accept verified official sources (local curated paths or trusted official hosts).
+    const officialHero = validateArtworkUrl(artResult.hero, 'hero').valid ? artResult.hero : '';
+    const officialTile = validateArtworkUrl(artResult.tile, 'tile').valid ? artResult.tile : '';
+    const officialLogo = validateArtworkUrl(artResult.logo, 'logo').valid ? artResult.logo : '';
+    let processedHero = officialHero;
+    let processedTile = officialTile;
+    let processedLogo = officialLogo || '';
 
-    if (artResult.hero && (artResult.hero.startsWith('http://') || artResult.hero.startsWith('https://'))) {
+    if (officialHero && (officialHero.startsWith('http://') || officialHero.startsWith('https://'))) {
       try {
-        processedHero = await cropAndResizeImage(artResult.hero, 1920, 1080, 'center');
+        processedHero = await cropAndResizeImage(officialHero, 1920, 1080, 'center');
       } catch (e) {
         console.warn('[Artwork Service] Hero crop fallback to source URL:', e);
       }
     }
 
-    if (artResult.tile && (artResult.tile.startsWith('http://') || artResult.tile.startsWith('https://'))) {
+    if (officialTile && (officialTile.startsWith('http://') || officialTile.startsWith('https://'))) {
       try {
-        processedTile = await cropAndResizeImage(artResult.tile, 600, 600, 'center');
+        processedTile = await cropAndResizeImage(officialTile, 600, 600, 'center');
       } catch (e) {
         console.warn('[Artwork Service] Tile crop fallback to source URL:', e);
       }
@@ -1026,7 +1108,7 @@ export async function autoDownloadMissingGameArtworks(gamesList, quiet = true) {
     if (!g || !g.id || g.isStore || g.isExplore || g.isLibrary) return false;
     // Preserve user-selected artwork. Automatically fetched records may be retried
     // when any of their card, background, or logo files is still unavailable.
-    if ((g.hasCustomArtwork || g.customArtwork) && !g.artworkAutoFetched) return false;
+    if (isUserCustomArtwork(g)) return false;
     const sig = `${g.tileIcon || ''}|${g.heroBg || ''}|${g.logoImg || ''}`;
     if (verifiedArtworkCache.get(g.id) === sig) return false;
     return true;
@@ -1034,25 +1116,39 @@ export async function autoDownloadMissingGameArtworks(gamesList, quiet = true) {
 
   if (candidates.length === 0) return;
 
+  // Repair curated library titles with verified local official artwork first.
+  applyCuratedArtworkOverrides(candidates);
+
   const needsArt = [];
+  const needsLogoOnly = [];
   const checkQueue = [...candidates];
   const checkWorkers = Array(Math.min(8, checkQueue.length)).fill(0).map(async () => {
     while (checkQueue.length) {
       const game = checkQueue.shift();
-      const sources = [game.tileIcon, game.heroBg, game.logoImg];
-      const missing = await Promise.all(sources.map(async source => {
-        if (!source || source.includes('/api/pc/asset')) return true;
-        if (source.startsWith('data:')) return false;
-        return !(await verifyImageLoads(source));
+      const fields = [['tile', game.tileIcon], ['hero', game.heroBg], ['logo', game.logoImg]];
+      const missing = await Promise.all(fields.map(async ([kind, source]) => {
+        if (!source) return true;
+        if (!validateArtworkUrl(source, kind).valid) return true;
+        const dims = await verifyArtworkDimensions(source, kind);
+        if (!dims.valid) return true;
+        return false;
       }));
-      if (missing.some(Boolean)) {
+      if (missing[0] || missing[1]) {
         needsArt.push(game);
+      } else if (missing[2]) {
+        // Tile and hero are already valid; only the logo is missing. Fill it without
+        // replacing existing official key art.
+        needsLogoOnly.push(game);
       } else {
         verifiedArtworkCache.set(game.id, `${game.tileIcon || ''}|${game.heroBg || ''}|${game.logoImg || ''}`);
       }
     }
   });
   await Promise.all(checkWorkers);
+
+  if (needsLogoOnly.length > 0) {
+    await ensureGameLogos(needsLogoOnly).catch(e => console.warn('[Artwork Service] Logo backfill warning:', e));
+  }
 
   if (needsArt.length === 0) return;
 
@@ -1071,43 +1167,501 @@ export async function autoDownloadMissingGameArtworks(gamesList, quiet = true) {
     }
   });
   await Promise.all(workers);
+  // Guarantee every newly-enriched game ends up with a logo (official or wordmark fallback)
+  await ensureGameLogos(needsArt).catch(() => {});
+}
+
+/* --------------------------------------------------------------------------
+   Universal Game Logo Engine
+   - Finds an official transparent title logo (Steam CDN via appId or title lookup)
+   - Falls back to a crisp vector wordmark so no game ever falls back to plain text
+   -------------------------------------------------------------------------- */
+
+const WORDMARK_LOGO_CACHE = new Map();
+const logoLookupInFlight = new Set();
+
+export function buildFallbackWordmarkLogo(title) {
+  const rawTitle = String(title || 'GAME').replace(/\s+/g, ' ').trim() || 'GAME';
+  const label = rawTitle.toUpperCase();
+  if (WORDMARK_LOGO_CACHE.has(label)) return WORDMARK_LOGO_CACHE.get(label);
+
+  const escaped = label
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+
+  const letterSpacing = 6;
+  const maxWidth = 1900;
+  const estimateWidth = (fs) => Math.ceil(label.length * fs * 0.72 + Math.max(0, label.length - 1) * letterSpacing + 96);
+  let fontSize = 132;
+  if (estimateWidth(fontSize) > maxWidth) {
+    const usable = maxWidth - 96 - Math.max(0, label.length - 1) * letterSpacing;
+    fontSize = Math.max(48, Math.floor(usable / Math.max(1, label.length * 0.72)));
+  }
+  const width = Math.max(420, estimateWidth(fontSize));
+  const height = Math.round(fontSize * 1.65);
+  const x = 48;
+  const baselineY = Math.round(height / 2 + fontSize * 0.36);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><text x="${x}" y="${baselineY}" fill="#ffffff" font-family="'Segoe UI', 'Inter', 'Arial Black', Arial, sans-serif" font-size="${fontSize}" font-weight="800" letter-spacing="${letterSpacing}" text-rendering="geometricPrecision">${escaped}</text></svg>`;
+  const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  WORDMARK_LOGO_CACHE.set(label, dataUrl);
+  return dataUrl;
+}
+
+export function isGeneratedWordmarkLogo(url) {
+  return typeof url === 'string' && url.startsWith('data:image/svg+xml');
+}
+
+export function getSteamAppIdFromGame(game) {
+  if (!game) return '';
+  const candidates = [
+    game.appId,
+    typeof game.id === 'string' && game.id.startsWith('pc_steam_') ? game.id.slice('pc_steam_'.length) : '',
+    typeof game.launchUri === 'string' ? game.launchUri.match(/rungameid\/(\d+)/)?.[1] : ''
+  ];
+  for (const candidate of candidates) {
+    const value = String(candidate || '').trim();
+    if (/^\d+$/.test(value)) return value;
+  }
+  return '';
+}
+
+function normalizeTitleForLogoMatch(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[®™©]/g, ' ')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\bthe\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function titleMatchScore(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a)) {
+    const ratio = Math.min(a.length, b.length) / Math.max(a.length, b.length);
+    return 0.9 * ratio;
+  }
+  const bigrams = (value) => {
+    const map = new Map();
+    for (let i = 0; i < value.length - 1; i += 1) {
+      const gram = value.slice(i, i + 2);
+      map.set(gram, (map.get(gram) || 0) + 1);
+    }
+    return map;
+  };
+  const aGrams = bigrams(a);
+  const bGrams = bigrams(b);
+  let overlap = 0;
+  for (const [gram, count] of aGrams) {
+    overlap += Math.min(count, bGrams.get(gram) || 0);
+  }
+  const total = Math.max(0, a.length - 1) + Math.max(0, b.length - 1);
+  return total > 0 ? (2 * overlap) / total : 0;
+}
+
+async function searchSteamLogoByTitle(title) {
+  const cleanTitle = normalizeGameTitle(title);
+  if (!cleanTitle) return '';
+  try {
+    const canProxySteamSearch = typeof window !== 'undefined' && (
+      window.location.protocol === 'app:' ||
+      (window.location.protocol.startsWith('http') && window.location.host)
+    );
+    const steamApiUrl = canProxySteamSearch
+      ? `/api/steam/search?term=${encodeURIComponent(cleanTitle)}`
+      : `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(cleanTitle)}&l=english&cc=US`;
+    const response = await fetch(steamApiUrl);
+    if (!response.ok) return '';
+    const data = await response.json();
+    const items = Array.isArray(data?.items) ? data.items.filter(it => it && it.type === 'app' && it.id) : [];
+    if (!items.length) return '';
+    const target = normalizeTitleForLogoMatch(cleanTitle);
+    const ranked = items
+      .map(it => ({ id: String(it.id), score: titleMatchScore(target, normalizeTitleForLogoMatch(it.name)) }))
+      .filter(entry => entry.score >= 0.8)
+      .sort((a, b) => b.score - a.score);
+    for (const candidate of ranked.slice(0, 3)) {
+      const logoUrl = getSteamLogoUrl(candidate.id);
+      if (logoUrl && await isUsableLogoUrl(logoUrl)) return logoUrl;
+    }
+  } catch (err) {
+    console.warn('[Artwork Service] Steam logo lookup failed for', title, err);
+  }
+  return '';
+}
+
+/* --------------------------------------------------------------------------
+   Official Artwork Validator
+   - Rejects generated SVG wordmarks, non-allowlisted SVGs, inline data URLs,
+     placeholder endpoints, fabricated Steam cache paths, stock placeholders,
+     and non-official remote hosts.
+   - Validates official game logos / cards / heroes and optional image dimensions
+     so square store icons and low-resolution placeholder cards never pass.
+   -------------------------------------------------------------------------- */
+
+export const OFFICIAL_ARTWORK_HOSTS = [
+  'shared.akamai.steamstatic.com',
+  'steamcdn-a.akamaihd.net',
+  'store-images.s-microsoft.com',
+  'cdn1.epicgames.com',
+  'cdn2.unrealengine.com',
+  'static.epicgames.com',
+  'image.api.playstation.com'
+];
+
+// Genuinely official vector wordmarks that are explicitly verified.
+export const OFFICIAL_SVG_LOGO_ALLOWLIST = new Set([
+  '/assets/games/roblox/logo.svg'
+]);
+
+// Explicit exceptions for genuine official logos that are compact/vertical.
+export const OFFICIAL_LOGO_EXCEPTIONS = {
+  '/assets/cache/games/pc_steam_221040/logo.png': {
+    allowCompact: true,
+    reason: 'Official tall Steam transparent logo for Resident Evil 6'
+  }
+};
+
+const PLACEHOLDER_ARTWORK_RE = /unsplash|photo-1550745165|via\.placeholder|placehold\.|dummyimage/i;
+
+function normalizeArtworkAssetPath(url) {
+  let clean = String(url || '').trim();
+  if (clean.startsWith('.')) clean = clean.slice(1);
+  clean = clean.split('#')[0].split('?')[0];
+  return clean;
+}
+
+export function isOfficialArtworkHost(url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    return OFFICIAL_ARTWORK_HOSTS.some(allowed => host === allowed || host.endsWith('.' + allowed));
+  } catch (err) {
+    return false;
+  }
+}
+
+export function validateArtworkUrl(url, kind = 'tile', meta = {}) {
+  const issues = [];
+  if (!url || typeof url !== 'string') {
+    return { valid: false, kind, url: '', issues: ['missing-url'] };
+  }
+  const trimmed = url.trim();
+  const clean = normalizeArtworkAssetPath(trimmed);
+
+  if (isGeneratedWordmarkLogo(trimmed)) issues.push('generated-svg-wordmark');
+  else if (trimmed.startsWith('data:')) issues.push('inline-data-url');
+  if (/\/api\/pc\/asset/i.test(trimmed)) issues.push('placeholder-api-endpoint');
+  if (BOGUS_STEAM_CACHE_PATH_RE.test(trimmed)) issues.push('bogus-steam-cache-path');
+  if (PLACEHOLDER_ARTWORK_RE.test(trimmed)) issues.push('stock-placeholder-image');
+
+  if (clean.toLowerCase().endsWith('.svg')) {
+    if (!(kind === 'logo' && OFFICIAL_SVG_LOGO_ALLOWLIST.has(clean))) {
+      issues.push('non-allowlisted-svg');
+    }
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    if (!isOfficialArtworkHost(trimmed)) issues.push('non-official-host');
+  } else if (!trimmed.startsWith('data:') && !clean.startsWith('/assets/')) {
+    issues.push('not-official-local-asset');
+  }
+
+  const width = Number(meta?.width || meta?.w || 0);
+  const height = Number(meta?.height || meta?.h || 0);
+  if (width > 0 && height > 0) {
+    const aspect = width / height;
+    if (kind === 'logo') {
+      const exception = OFFICIAL_LOGO_EXCEPTIONS[clean] || {};
+      const minWidth = exception.minWidth ?? 280;
+      // Official ultra-wide Steam wordmarks can be ~58px tall (e.g. Dark Souls III 579x58).
+      const minHeight = exception.minHeight ?? 48;
+      if (width < minWidth || height < minHeight) issues.push(`logo-too-small(${width}x${height})`);
+      if (Math.abs(aspect - 1) < 0.1) issues.push('square-icon-logo');
+      if (!exception.allowCompact && aspect < 1.3) issues.push(`logo-not-horizontal(${width}x${height})`);
+    } else if (kind === 'tile') {
+      if (width < 500 || height < 500) issues.push(`card-too-small(${width}x${height})`);
+      if (aspect < 0.4 || aspect > 2.2) issues.push(`card-bad-aspect(${width}x${height})`);
+    } else if (kind === 'hero') {
+      if (width < 1200 || height < 500) issues.push(`hero-too-small(${width}x${height})`);
+      if (aspect < 1.2) issues.push(`hero-not-widescreen(${width}x${height})`);
+    }
+  }
+
+  return {
+    valid: issues.length === 0,
+    kind,
+    url: trimmed,
+    width: width || undefined,
+    height: height || undefined,
+    issues
+  };
+}
+
+export function isOfficialGameLogo(logo, meta = {}) {
+  return validateArtworkUrl(logo, 'logo', meta).valid;
+}
+
+export function isOfficialGameCard(card, meta = {}) {
+  return validateArtworkUrl(card, 'tile', meta).valid;
+}
+
+export function isOfficialHeroArtwork(hero, meta = {}) {
+  return validateArtworkUrl(hero, 'hero', meta).valid;
+}
+
+export function validateGameArtwork(game, meta = {}) {
+  if (!game || typeof game !== 'object') {
+    return { valid: false, gameId: '', title: '', customArtwork: false, issues: [{ field: 'game', kind: 'game', url: '', issues: ['missing-game'] }] };
+  }
+  if (isUserCustomArtwork(game)) {
+    return { valid: true, gameId: game.id || '', title: game.title || '', customArtwork: true, issues: [] };
+  }
+  const issues = [];
+  for (const [field, kind] of [['logoImg', 'logo'], ['tileIcon', 'tile'], ['heroBg', 'hero']]) {
+    const kindMeta = meta?.[kind] || meta?.[field] || {};
+    const result = validateArtworkUrl(game[field], kind, kindMeta);
+    if (!result.valid) {
+      issues.push({ field, kind, url: game[field] || '', issues: result.issues });
+    }
+  }
+  return {
+    valid: issues.length === 0,
+    gameId: game.id || '',
+    title: game.title || '',
+    customArtwork: false,
+    issues
+  };
+}
+
+function loadImageDimensions(url) {
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined' || !url || typeof url !== 'string') return resolve(null);
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth || 0, height: img.naturalHeight || 0 });
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+async function verifyArtworkDimensions(url, kind) {
+  if (!validateArtworkUrl(url, kind).valid) {
+    return { valid: false, width: 0, height: 0 };
+  }
+  const dims = await loadImageDimensions(url);
+  if (!dims || !dims.width || !dims.height) {
+    return { valid: false, width: 0, height: 0 };
+  }
+  const check = validateArtworkUrl(url, kind, dims);
+  return { valid: check.valid, ...dims, issues: check.issues };
+}
+
+const usableLogoCache = new Set();
+
+async function isUsableLogoUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  if (isGeneratedWordmarkLogo(url)) return false;
+  if (!validateArtworkUrl(url, 'logo').valid) return false;
+  if (usableLogoCache.has(url)) return true;
+  const result = await verifyArtworkDimensions(url, 'logo');
+  if (result.valid) usableLogoCache.add(url);
+  return result.valid;
+}
+
+export async function resolveLogoForGame(game) {
+  if (!game || !game.title) return '';
+  if (isUserCustomArtwork(game) && game.logoImg && isOfficialGameLogo(game.logoImg)) {
+    return game.logoImg;
+  }
+  const curated = findCuratedOfficialArtwork(game);
+  if (curated?.assets?.logo && isOfficialGameLogo(curated.assets.logo)) {
+    return curated.assets.logo;
+  }
+  const steamId = getSteamAppIdFromGame(game);
+  if (steamId) {
+    const steamLogo = getSteamLogoUrl(steamId);
+    if (steamLogo && await isUsableLogoUrl(steamLogo)) return steamLogo;
+  }
+  const foundByTitle = await searchSteamLogoByTitle(game.title);
+  if (foundByTitle && await isUsableLogoUrl(foundByTitle)) return foundByTitle;
+  // Never fabricate an unofficial generated wordmark; the UI falls back to the game title text.
+  return '';
+}
+
+function applyResolvedLogoToGame(game, logoUrl) {
+  const allGames = typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES;
+  const gameTitleNorm = String(game.title || '').trim().toLowerCase();
+  const isSameGame = (item) => {
+    if (!item) return false;
+    if (item.id === game.id) return true;
+    if (game.appId && item.appId && String(item.appId) === String(game.appId)) return true;
+    return Boolean(gameTitleNorm && String(item.title || '').trim().toLowerCase() === gameTitleNorm);
+  };
+  if (Array.isArray(allGames)) {
+    for (const item of allGames) {
+      if (isSameGame(item) && !item.isStore && !item.isExplore && !item.isLibrary) {
+        item.logoImg = logoUrl;
+      }
+    }
+  }
+  if (Array.isArray(PS5_GAMES)) {
+    for (const item of PS5_GAMES) {
+      if (isSameGame(item) && !item.isStore && !item.isExplore && !item.isLibrary) {
+        item.logoImg = logoUrl;
+      }
+    }
+  }
+  try {
+    const raw = localStorage.getItem('ps5_synced_pc_games');
+    if (raw) {
+      const list = JSON.parse(raw);
+      if (Array.isArray(list)) {
+        let changed = false;
+        for (const item of list) {
+          if (isSameGame(item) && !item.isStore && !item.isExplore && !item.isLibrary) {
+            item.logoImg = logoUrl;
+            changed = true;
+          }
+        }
+        if (changed) localStorage.setItem('ps5_synced_pc_games', JSON.stringify(deduplicateGameList(list)));
+      }
+    }
+  } catch (err) {}
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ps5-game-artwork-updated', {
+      detail: { gameId: game.id, logoImg: logoUrl, autoGeneratedLogo: true }
+    }));
+  }
+}
+
+export async function ensureGameLogos(gamesList = null, { concurrency = 3 } = {}) {
+  if (typeof window === 'undefined') return;
+  const sourceGames = Array.isArray(gamesList) && gamesList.length > 0
+    ? gamesList
+    : (typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES);
+  if (!Array.isArray(sourceGames)) return;
+
+  const queue = [];
+  for (const game of sourceGames) {
+    if (!game || !game.id || !game.title) continue;
+    if (game.isStore || game.isExplore || game.isLibrary || game.isMedia) continue;
+    if (logoLookupInFlight.has(game.id)) continue;
+    logoLookupInFlight.add(game.id);
+    queue.push(game);
+  }
+  if (queue.length === 0) return;
+
+  const workers = Array(Math.min(concurrency, queue.length)).fill(0).map(async () => {
+    while (queue.length > 0) {
+      const game = queue.shift();
+      try {
+        if (isUserCustomArtwork(game)) continue;
+        const curated = findCuratedOfficialArtwork(game);
+        if (curated?.assets?.logo && isOfficialGameLogo(curated.assets.logo)) {
+          if (game.logoImg !== curated.assets.logo) applyResolvedLogoToGame(game, curated.assets.logo);
+          continue;
+        }
+        const currentIsWordmark = isGeneratedWordmarkLogo(game.logoImg);
+        const currentResolved = resolveAssetUrl(game.logoImg, game.appId, 'logo');
+        if (!currentIsWordmark && currentResolved && await isUsableLogoUrl(currentResolved)) {
+          continue;
+        }
+        if (inProgressDownloads.has(game.id) && !currentIsWordmark) {
+          // A full artwork download is already running for this game; let it finish first.
+          continue;
+        }
+        const logo = await resolveLogoForGame(game);
+        if (!logo || !isOfficialGameLogo(logo)) continue;
+        let persistedLogo = logo;
+        if (!logo.startsWith('data:')) {
+          if (window.electronAPI?.cacheArtwork) {
+            try {
+              const res = await window.electronAPI.cacheArtwork({ gameId: game.id, logoDataUrl: logo });
+              if (res?.success && res.saved?.logoImg) persistedLogo = res.saved.logoImg;
+            } catch (e) {}
+          }
+        }
+        applyResolvedLogoToGame(game, persistedLogo);
+      } catch (err) {
+        console.warn('[Artwork Service] Logo resolution failed for', game?.title, err);
+      } finally {
+        logoLookupInFlight.delete(game.id);
+      }
+    }
+  });
+  await Promise.all(workers);
 }
 
 export const OFFICIAL_LOCAL_ASSETS = {
-  '2358720': { tile: '/assets/games/wukong/ps5_tile.webp', hero: '/assets/games/wukong/ps5_hero.webp', logo: '/assets/games/wukong/logo.png' },
+  '2358720': { tile: '/assets/games/wukong/tile.jpg', hero: '/assets/games/wukong/hero.jpg', logo: '/assets/games/wukong/logo.png' },
   '3764200': { tile: '/assets/games/rerequiem/tile.jpg', hero: '/assets/games/rerequiem/hero.jpg', logo: '/assets/games/rerequiem/logo.png' },
   '4080220': { tile: '/assets/games/eafc27/tile.png', hero: '/assets/games/eafc27/hero.jpg', logo: '/assets/games/eafc27/logo.png' },
   '3357650': { tile: '/assets/games/pragmata/tile.png', hero: '/assets/games/pragmata/hero.jpg', logo: '/assets/games/pragmata/logo.png' },
   '1551360': { tile: '/assets/games/forzahorizon5/tile.jpg', hero: '/assets/games/forzahorizon5/hero.jpg', logo: '/assets/games/forzahorizon5/logo.png' },
-  '2440510': { tile: '/assets/games/forzamotorsport/tile.jpg', hero: '/assets/games/forzamotorsport/hero.jpg', logo: '/assets/games/forzamotorsport/logo.png' }
+  '2440510': { tile: '/assets/games/forzamotorsport/tile.jpg', hero: '/assets/games/forzamotorsport/hero.jpg', logo: '/assets/games/forzamotorsport/logo.png' },
+  '431960': { tile: '/assets/games/wallpaper/tile.jpg', hero: '/assets/games/wallpaper/hero.jpg', logo: '/assets/games/wallpaper/logo.png' }
 };
+
+// Matches only numeric Steam app cache folders, e.g. /assets/cache/games/pc_steam_730/tile.jpg
+const NUMERIC_STEAM_CACHE_PATH_RE = /\/assets\/cache\/games\/pc_steam_\d+\//i;
+// Detects broken cache paths fabricated from non-Steam store ids (Epic hex appNames etc.)
+const BOGUS_STEAM_CACHE_PATH_RE = /\/assets\/cache\/games\/pc_steam_(?!\d+\/)/i;
+
+export function getSteamLogoUrl(appId) {
+  const id = String(appId || '').trim();
+  if (!/^\d+$/.test(id)) return '';
+  return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/logo.png`;
+}
 
 export function resolveAssetUrl(url, appId, type = 'tile') {
   const isFileProto = typeof window !== 'undefined' && window.location?.protocol === 'file:';
   const aid = appId || (url && url.includes('appId=') ? url.split('appId=')[1]?.split('&')[0] : '');
+  const numericAid = /^\d+$/.test(String(aid || '').trim()) ? String(aid).trim() : '';
   const aType = type || (url && url.includes('type=') ? url.split('type=')[1]?.split('&')[0] : 'tile');
 
+  // Never resolve a fabricated Steam cache/Steam CDN path for non-Steam ids (Epic/Xbox ids are not Steam appIds)
+  if (typeof url === 'string' && BOGUS_STEAM_CACHE_PATH_RE.test(url)) {
+    url = '';
+  }
+  // Never render generated SVG wordmarks or non-official remote artwork; fall through to curated/cache assets.
+  if (typeof url === 'string') {
+    if (isGeneratedWordmarkLogo(url)) {
+      url = '';
+    } else if (/^https?:\/\//i.test(url) && !isOfficialArtworkHost(url)) {
+      url = '';
+    }
+  }
+
   const getCachedAsset = (id, assetType) => {
-    if (!id) return '';
+    if (!numericAid || !id) return '';
+    if (String(id).trim() !== numericAid) return '';
     const file = assetType === 'logo' ? 'logo.png' : (assetType === 'hero' ? 'hero.jpg' : 'tile.jpg');
-    return `/assets/cache/games/pc_steam_${id}/${file}`;
+    return `/assets/cache/games/pc_steam_${numericAid}/${file}`;
   };
 
   const getSteamCdn = (id, assetType) => {
-    if (!id) return '';
-    if (assetType === 'logo') return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/logo.png`;
-    if (assetType === 'hero') return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_hero.jpg`;
-    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_600x900_2x.jpg`;
+    if (!numericAid || !id || String(id).trim() !== numericAid) return '';
+    if (assetType === 'logo') return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${numericAid}/logo.png`;
+    if (assetType === 'hero') return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${numericAid}/library_hero.jpg`;
+    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${numericAid}/library_600x900_2x.jpg`;
   };
 
   if (!url) {
-    if (aid && OFFICIAL_LOCAL_ASSETS[aid]?.[aType]) {
-      const local = OFFICIAL_LOCAL_ASSETS[aid][aType];
+    if (numericAid && OFFICIAL_LOCAL_ASSETS[numericAid]?.[aType]) {
+      const local = OFFICIAL_LOCAL_ASSETS[numericAid][aType];
       return isFileProto ? '.' + local : local;
     }
-    if (aid) {
-      const cached = getCachedAsset(aid, aType);
-      return isFileProto ? '.' + cached : cached;
+    if (numericAid) {
+      const cached = getCachedAsset(numericAid, aType);
+      return cached ? (isFileProto ? '.' + cached : cached) : '';
     }
     return '';
   }
@@ -1129,26 +1683,26 @@ export function resolveAssetUrl(url, appId, type = 'tile') {
 
   // 4. Handle /api/pc/asset placeholder endpoints
   if (url.startsWith('/api/pc/asset')) {
-    if (aid && OFFICIAL_LOCAL_ASSETS[aid]?.[aType]) {
-      const local = OFFICIAL_LOCAL_ASSETS[aid][aType];
+    if (numericAid && OFFICIAL_LOCAL_ASSETS[numericAid]?.[aType]) {
+      const local = OFFICIAL_LOCAL_ASSETS[numericAid][aType];
       return isFileProto ? '.' + local : local;
     }
-    if (aid) {
-      const cached = getCachedAsset(aid, aType);
-      return isFileProto ? '.' + cached : cached;
+    if (numericAid) {
+      const cached = getCachedAsset(numericAid, aType);
+      return cached ? (isFileProto ? '.' + cached : cached) : '';
     }
     return url;
   }
 
   // 5. Handle generic placeholder images
   if (url.includes('unsplash') || url.includes('photo-1550745165-9bc0b252726f')) {
-    if (aid && OFFICIAL_LOCAL_ASSETS[aid]?.[aType]) {
-      const local = OFFICIAL_LOCAL_ASSETS[aid][aType];
+    if (numericAid && OFFICIAL_LOCAL_ASSETS[numericAid]?.[aType]) {
+      const local = OFFICIAL_LOCAL_ASSETS[numericAid][aType];
       return isFileProto ? '.' + local : local;
     }
-    if (aid) {
-      const cached = getCachedAsset(aid, aType);
-      return isFileProto ? '.' + cached : cached;
+    if (numericAid) {
+      const cached = getCachedAsset(numericAid, aType);
+      return cached ? (isFileProto ? '.' + cached : cached) : '';
     }
   }
 

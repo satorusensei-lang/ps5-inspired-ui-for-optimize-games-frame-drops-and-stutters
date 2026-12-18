@@ -141,26 +141,26 @@ export function startInAppUpdateDownload({
   header.className = 'myraa-update-progress-header';
   const statusEl = document.createElement('span');
   statusEl.className = 'myraa-update-progress-status';
-  statusEl.textContent = 'Downloading System Software Update...';
+  statusEl.setAttribute('role', 'status');
+  statusEl.setAttribute('aria-live', 'polite');
+  statusEl.textContent = 'Connecting to GitHub Releases...';
   const percentEl = document.createElement('span');
   percentEl.className = 'myraa-update-progress-percent';
   percentEl.textContent = '0%';
   header.appendChild(statusEl);
   header.appendChild(percentEl);
 
-  const track = document.createElement('div');
-  track.className = 'myraa-update-progress-track';
-  const fill = document.createElement('div');
-  fill.className = 'myraa-update-progress-fill';
-  fill.style.width = '0%';
-  track.appendChild(fill);
+  const progressBar = document.createElement('progress');
+  progressBar.className = 'myraa-update-progress-bar';
+  progressBar.max = 100;
+  progressBar.setAttribute('aria-label', 'System Software Update download progress');
 
   const detailEl = document.createElement('div');
   detailEl.className = 'myraa-update-progress-detail';
-  detailEl.textContent = 'Connecting to GitHub Releases...';
+  detailEl.textContent = 'Resolving update package...';
 
   progressHost.appendChild(header);
-  progressHost.appendChild(track);
+  progressHost.appendChild(progressBar);
   progressHost.appendChild(detailEl);
 
   const renderDownloadingActions = () => {
@@ -219,8 +219,9 @@ export function startInAppUpdateDownload({
         installBtn.disabled = false;
         laterBtn.disabled = false;
         installBtn.textContent = 'Install Update & Restart';
-        fill.classList.remove('is-complete');
-        fill.classList.add('is-error');
+        progressBar.classList.remove('is-complete');
+        progressBar.classList.add('is-error');
+        progressBar.value = 100;
         statusEl.textContent = 'Install Failed';
         detailEl.textContent = res?.error || 'Could not launch the downloaded installer.';
       }
@@ -237,8 +238,9 @@ export function startInAppUpdateDownload({
 
   const renderErrorActions = (message) => {
     actionsEl.textContent = '';
-    fill.classList.remove('is-complete');
-    fill.classList.add('is-error');
+    progressBar.classList.remove('is-complete');
+    progressBar.classList.add('is-error');
+    progressBar.value = highestPercent > 0 ? highestPercent : 100;
     statusEl.textContent = 'Download Failed';
     percentEl.textContent = '';
     detailEl.textContent = message || 'Could not download the update package.';
@@ -286,21 +288,69 @@ export function startInAppUpdateDownload({
     actionsEl.appendChild(retryBtn);
   };
 
+  let highestPercent = 0;
+  let highestBytes = 0;
+
+  const formatEta = (secs) => {
+    if (!Number.isFinite(secs) || secs <= 0) return '';
+    if (secs < 60) return ` • ~${secs}s left`;
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return ` • ~${mins}m ${rem}s left`;
+  };
+
   const applyProgress = (state) => {
     if (!active || !state) return;
     if (state.status === 'downloading') {
-      const pct = Math.max(0, Math.min(100, Number(state.percent || 0)));
-      fill.style.width = `${pct}%`;
-      percentEl.textContent = state.totalBytes > 0 ? `${pct}%` : formatBytes(state.downloadedBytes);
+      const phase = state.phase || 'downloading';
+      const rawBytes = Math.max(0, Number(state.downloadedBytes || 0));
+      highestBytes = Math.max(highestBytes, rawBytes);
+      const rawPct = Math.max(0, Math.min(99, Number(state.percent || 0)));
+      highestPercent = Math.max(highestPercent, rawPct);
+
+      progressBar.classList.remove('is-complete', 'is-error');
+
+      if (phase === 'connecting' && highestBytes === 0) {
+        progressBar.removeAttribute('value');
+        statusEl.textContent = 'Connecting to GitHub Releases...';
+        percentEl.textContent = '0%';
+        detailEl.textContent = 'Resolving update package...';
+        return;
+      }
+
+      if (phase === 'verifying') {
+        progressBar.removeAttribute('value');
+        statusEl.textContent = 'Verifying Update Integrity...';
+        percentEl.textContent = '99%';
+        const sizeText = state.totalBytes > 0
+          ? `${formatBytes(highestBytes)} / ${formatBytes(state.totalBytes)}`
+          : formatBytes(highestBytes);
+        detailEl.textContent = `${sizeText} • Checking SHA-256 & digital signature...`;
+        return;
+      }
+
+      if (state.totalBytes > 0) {
+        progressBar.value = highestPercent;
+      } else {
+        progressBar.removeAttribute('value');
+      }
+
+      statusEl.textContent = phase === 'retrying'
+        ? 'Reconnecting Stalled Segment...'
+        : 'Downloading System Software Update...';
+      percentEl.textContent = state.totalBytes > 0 ? `${highestPercent}%` : formatBytes(highestBytes);
       const sizeText = state.totalBytes > 0
-        ? `${formatBytes(state.downloadedBytes)} / ${formatBytes(state.totalBytes)}`
-        : `${formatBytes(state.downloadedBytes)} downloaded`;
-      const speedText = state.bytesPerSec > 0 ? ` • ${formatBytes(state.bytesPerSec)}/s` : '';
+        ? `${formatBytes(highestBytes)} / ${formatBytes(state.totalBytes)}`
+        : `${formatBytes(highestBytes)} downloaded`;
+      const speedText = phase === 'retrying'
+        ? ' • Retrying connection...'
+        : (state.bytesPerSec > 0 ? ` • ${formatBytes(state.bytesPerSec)}/s${formatEta(state.etaSeconds)}` : '');
       detailEl.textContent = `${sizeText}${speedText}`;
     } else if (state.status === 'downloaded') {
       downloading = false;
-      fill.style.width = '100%';
-      fill.classList.add('is-complete');
+      progressBar.value = 100;
+      progressBar.classList.remove('is-error');
+      progressBar.classList.add('is-complete');
       statusEl.textContent = 'Update Ready to Install';
       percentEl.textContent = '100%';
       const versionLabel = formatUpdateVersion(info.latestVersion);

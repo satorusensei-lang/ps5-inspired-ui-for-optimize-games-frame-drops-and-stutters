@@ -185,8 +185,8 @@ body.is-desktop-app button {
   align-items: center;
   gap: 6px;
   margin-left: 10px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(14px);
+  background: rgba(0, 0, 0, 0.62);
+
   padding: 3px 6px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -272,7 +272,6 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
               height 280ms var(--ps-spring),
               border-radius 280ms var(--ps-spring),
               border-color 180ms var(--ps-smooth),
-              box-shadow 280ms var(--ps-spring),
               opacity 180ms var(--ps-smooth),
               transform 280ms var(--ps-spring);
   user-select: none;
@@ -353,10 +352,10 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
 
 @keyframes ps5TileFocusBreath {
   0%, 100% {
-    box-shadow: 0 0 24px rgba(255, 255, 255, 0.28), 0 0 42px rgba(0, 112, 209, 0.34), 0 18px 40px rgba(0, 0, 0, 0.78);
+    opacity: 0.45;
   }
   50% {
-    box-shadow: 0 0 34px rgba(255, 255, 255, 0.44), 0 0 58px rgba(56, 189, 248, 0.42), 0 22px 46px rgba(0, 0, 0, 0.84);
+    opacity: 1;
   }
 }
 
@@ -369,9 +368,24 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
   outline-offset: 3px;
   opacity: 1;
   filter: brightness(1.04);
-  transform: translateY(-2px);
-  animation: ps5TileFocusBreath 3.2s ease-in-out infinite;
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78);
   z-index: 10;
+}
+
+.ps5-tile.active::after {
+  /* Focus halo: one gradient layer, animated by opacity only (no box-shadow repaints). */
+  content: '';
+  position: absolute;
+  inset: -18px;
+  border-radius: 28px;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.16) 46%, rgba(56, 189, 248, 0.26) 72%, rgba(56, 189, 248, 0) 100%);
+  opacity: 0.45;
+  transform: translateZ(0);
+  will-change: opacity;
+  animation: ps5TileFocusBreath 3.2s ease-in-out infinite;
 }
 
 .ps5-tile.active .ps5-tile-inner {
@@ -602,8 +616,8 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
 /* Active Game Title Banner (Own dedicated band below the carousel track — never over any tile) */
 .ps5-active-title-banner {
   position: absolute;
-  left: auto;
-  top: 241px;
+  left: 0;
+  top: 0;
   z-index: 45;
   display: flex;
   align-items: center;
@@ -685,8 +699,8 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
 }
 
 .ps5-hero-logo {
-  max-height: 88px;
-  max-width: 440px;
+  max-height: 84px;
+  max-width: 520px;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -792,9 +806,8 @@ body.ps5-gamepad-active .ps5-play-btn:focus {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: rgba(30, 32, 40, 0.74);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(30, 32, 40, 0.88);
+
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   display: grid;
@@ -830,9 +843,8 @@ body.ps5-gamepad-active .ps5-options-btn:focus {
   flex-direction: column;
   justify-content: center;
   padding: 10px 18px;
-  background: rgba(16, 20, 30, 0.68);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(16, 20, 30, 0.85);
+
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   min-width: 170px;
@@ -937,8 +949,7 @@ body.ps5-gamepad-active .ps5-widget-card:focus {
   bottom: 64px;
   width: 275px;
   background: rgba(14, 18, 28, 0.84);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
   overflow: hidden;
@@ -1048,9 +1059,8 @@ body.ps5-gamepad-active .ps5-widget-promo-card:focus {
   height: 48px;
   padding: 0 20px;
   border-radius: 12px;
-  background: rgba(20, 22, 28, 0.62);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(20, 22, 28, 0.8);
+
   font-size: 16px;
   font-weight: 500;
   color: #ffffff;
@@ -1127,9 +1137,8 @@ body.game-hub-active:not(.welcome-hub-active) .ps5-active-title-banner {
   gap: 6px;
   min-width: 0;
   padding: 10px 14px;
-  background: rgba(14, 17, 26, 0.78);
-  backdrop-filter: blur(26px) saturate(1.1);
-  -webkit-backdrop-filter: blur(26px) saturate(1.1);
+  background: rgba(14, 17, 26, 0.88);
+
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
@@ -1918,8 +1927,8 @@ body.ps5-gamepad-active .ps5-play-btn.ps5-btn-download-pill.ps5-pill-paused:focu
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.2);
+
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 6px;
   padding: 3px 6px;
@@ -2001,9 +2010,8 @@ body.ps5-gamepad-active .ps5-play-btn.ps5-btn-download-pill.ps5-pill-paused:focu
 }
 
 .ps5-options-btn {
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.2);
+
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: var(--ps-white);
   width: 52px;
@@ -2062,9 +2070,8 @@ body.game-hub-active .ps5-activities-row {
   flex-shrink: 0;
   width: 240px;
   min-width: 240px;
-  background: rgba(14, 18, 28, 0.72);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: rgba(14, 18, 28, 0.86);
+
   border: 1px solid rgba(255, 255, 255, 0.10);
   border-radius: 16px;
   padding: 14px 16px;
@@ -2233,9 +2240,8 @@ body.control-center-open .ps5-footer-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.16);
+
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: var(--ps-white);
   padding: 7px 20px;
@@ -2370,9 +2376,8 @@ body.ps5-gamepad-active .ps-button-trigger:focus {
 
 .cc-card {
   scroll-snap-align: start;
-  background: rgba(22, 27, 40, 0.85);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: rgba(22, 27, 40, 0.92);
+
   border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 16px;
   padding: 14px 18px;
@@ -2494,26 +2499,53 @@ body.ps5-gamepad-active .cc-btn-secondary:focus {
 }
 
 .cc-btn-music-play {
-  width: 34px;
-  height: 34px;
+  min-inline-size: 34px;
+  min-block-size: 34px;
   border-radius: 50%;
   background: #10b981;
-  border: none;
+  border: 1px solid transparent;
   color: #000;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  outline: none;
   transition: transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
+.cc-btn-music-play[aria-pressed="true"] {
+  background: #34d399;
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.45);
+}
+
+.cc-btn-music-skip {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform var(--ps-fast), background var(--ps-fast), box-shadow var(--ps-fast);
+}
+
+.cc-btn-music-skip:hover,
+.cc-btn-music-skip:focus-visible,
 .cc-btn-music-play:hover,
-.cc-btn-music-play:focus-visible ,
-body.ps5-gamepad-active .cc-btn-music-play:focus {
-  transform: scale(1.12);
-  outline: none;
-  box-shadow: 0 0 0 2px #ffffff, 0 0 16px rgba(16, 185, 129, 0.7);
+.cc-btn-music-play:focus-visible,
+body.ps5-gamepad-active .cc-btn-music-play:focus,
+body.ps5-gamepad-active .cc-btn-music-skip:focus {
+  transform: scale(1.1);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.65);
+}
+
+.cc-music-waveform.is-paused span {
+  animation-play-state: paused !important;
+  opacity: 0.35;
 }
 
 .cc-music-waveform {
@@ -2601,8 +2633,7 @@ body.ps5-gamepad-active .cc-dock-icon:focus,
   left: 50%;
   transform: translateX(-50%) translateY(4px);
   background: rgba(8, 10, 16, 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #ffffff;
   padding: 3px 10px;
@@ -2715,7 +2746,7 @@ body.ps5-gamepad-active .cc-dock-icon:focus .cc-dock-label,
   gap: 12px;
   padding: 8px 18px;
   background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(16px);
+
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 999px;
   font-family: var(--ps-font-heading);
@@ -2786,8 +2817,8 @@ body.ps5-gamepad-active .btn-resume-game:focus {
 }
 
 .btn-exit-game {
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.2);
+
   border: 1px solid rgba(255, 255, 255, 0.3);
   color: #fff;
   font-size: 1.05rem;
@@ -2827,8 +2858,7 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   right: 48px;
   z-index: 10000;
   background: rgba(14, 18, 28, 0.94);
-  backdrop-filter: blur(32px) saturate(140%);
-  -webkit-backdrop-filter: blur(32px) saturate(140%);
+
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
   padding: 8px 18px 8px 12px;
@@ -3009,8 +3039,7 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   inset: 0;
   z-index: 220;
   background: rgba(4, 6, 12, 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+
   display: flex;
   flex-direction: column;
   padding: 40px 60px;
@@ -3147,6 +3176,8 @@ body.ps5-gamepad-active .lib-tab:focus {
   border: 1px solid var(--ps-card-border);
   border-radius: 18px;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 230px;
   transition: transform var(--ps-fast), border-color var(--ps-fast), box-shadow var(--ps-fast);
   outline: none;
 }
@@ -3199,7 +3230,7 @@ body.ps5-gamepad-active .lib-card:focus,
   border-radius: 6px;
   font-size: 0.72rem;
   font-weight: 700;
-  backdrop-filter: blur(10px);
+
   z-index: 2;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
@@ -3232,7 +3263,7 @@ body.ps5-gamepad-active .lib-card:focus,
   display: flex;
   align-items: center;
   gap: 5px;
-  backdrop-filter: blur(12px);
+
   z-index: 2;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
@@ -3452,7 +3483,7 @@ body.game-hub-active .ps5-hero-details {
   position: sticky;
   top: -32px;
   background: rgba(18, 24, 38, 0.98);
-  backdrop-filter: blur(12px);
+
   z-index: 20;
   display: flex;
   align-items: center;
@@ -3532,8 +3563,7 @@ body.ps5-gamepad-active .ps5-circle-close-btn:focus {
 .ps5-settings-overlay {
   padding: 0 !important;
   background: #11131a !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
+
 }
 
 .ps5-settings-screen-authentic {
@@ -3769,7 +3799,7 @@ body.ps5-gamepad-active .settings-row-authentic:focus .settings-row-icon {
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: 20px !important;
   box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85), 0 0 1px 1px rgba(255, 255, 255, 0.1) !important;
-  backdrop-filter: blur(32px) !important;
+
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
@@ -3785,7 +3815,7 @@ body.ps5-gamepad-active .settings-row-authentic:focus .settings-row-icon {
   top: 0 !important;
   background: rgba(13, 18, 30, 0.94) !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(14px) !important;
+
   z-index: 10 !important;
   flex-shrink: 0 !important;
 }
@@ -4499,8 +4529,7 @@ body.ps5-gamepad-active .trophy-showcase-item:focus {
   max-width: 720px;
   width: 92%;
   background: rgba(14, 18, 30, 0.96);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 24px;
   padding: 28px 34px;
@@ -4761,8 +4790,7 @@ body.ps5-gamepad-active .switcher-item:focus .btn-switcher-action {
   width: 440px !important;
   max-width: 90vw !important;
   background: rgba(22, 27, 40, 0.94) !important;
-  backdrop-filter: blur(40px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(130%) !important;
+
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-radius: 16px !important;
   padding: 18px 18px 12px 18px !important;
@@ -5275,8 +5303,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   inset: 0;
   z-index: 250;
   background: rgba(6, 9, 18, 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5321,7 +5348,6 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   border-radius: 50%;
   background: radial-gradient(circle, rgba(239, 68, 68, 0.25) 0%, transparent 70%);
   pointer-events: none;
-  filter: blur(30px);
 }
 
 .ps5-media-card-content {
@@ -5503,8 +5529,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   height: 56px;
   padding: 0 20px;
   background: rgba(14, 15, 18, 0.96);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   z-index: 50;
   gap: 16px;
@@ -6902,8 +6927,8 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.82);
+
   border: none;
   color: #fff;
   font-size: 1.1rem;
@@ -7245,16 +7270,34 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   user-select: none;
   pointer-events: auto;
   opacity: 1;
-  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1), 
-              transform 0.55s cubic-bezier(0.16, 1, 0.3, 1), 
-              filter 0.55s ease;
+  transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale(1);
+  will-change: opacity, transform;
 }
 
+/* Fade into Home with a gentle push-in, so the boot zooms into the dashboard. */
 .ps5-boot-screen.fade-out {
   opacity: 0 !important;
   pointer-events: none !important;
-  transform: scale(1.06);
-  filter: blur(16px);
+  transform: scale(1.055);
+}
+
+/* Faint film grain over the whole boot frame; static data URI, no extra requests. */
+.ps5-boot-screen::after {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.ps5-boot-screen.boot-ready::after {
+  animation: ps5BootGrain 0.8s steps(2, end) infinite;
 }
 
 .ps5-boot-screen.hidden {
@@ -7282,38 +7325,281 @@ body.ps5-gamepad-active .opt-action-btn:focus {
 }
 
 .ps5-boot-logo-box {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: ps5BootLogoBloom 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  /* Origin sits on the open counter of the P in the PS emblem. */
+  transform-origin: 40.6% 30.9%;
+  will-change: transform, opacity;
+}
+
+.ps5-boot-screen.boot-ready .ps5-boot-logo-box {
+  animation: ps5BootLogoCamera 4.7s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+
+/* Soft accent halo behind the emblem; a radial gradient only (no blur filter). */
+.ps5-boot-logo-box::before {
+  content: '';
+  position: absolute;
+  left: 40.6%;
+  top: 30.9%;
+  width: 460px;
+  height: 460px;
+  margin: -230px 0 0 -230px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.6) 0%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.22) 32%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0) 70%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+}
+
+.ps5-boot-screen.boot-ready .ps5-boot-logo-box::before {
+  animation: ps5BootHaloPulse 4.7s ease-in-out both;
+}
+
+/* Soft vertical light beam behind the emblem; a gradient column, no blur filter. */
+.ps5-boot-logo-box::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 620px;
+  margin: -310px 0 0 -150px;
+  z-index: -2;
+  pointer-events: none;
+  opacity: 0;
+  background-image:
+    radial-gradient(ellipse 46% 46% at 50% 50%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.34) 0%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.12) 42%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0) 74%),
+    radial-gradient(ellipse 18% 48% at 50% 50%, rgba(255, 255, 255, 0.16) 0%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.1) 36%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0) 74%);
+  background-size: 100% 100%, 100% 100%;
+  background-position: center, center;
+  background-repeat: no-repeat;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.ps5-boot-screen.boot-ready .ps5-boot-logo-box::after {
+  animation: ps5BootBeam 4.7s ease-in-out both;
 }
 
 .ps5-boot-svg-logo {
-  width: 112px;
-  height: 90px;
-  filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.95)) 
-         drop-shadow(0 0 42px rgba(255, 215, 120, 0.65)) 
+  width: 128px;
+  height: 103px;
+  filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.95))
+         drop-shadow(0 0 42px rgba(255, 215, 120, 0.65))
          drop-shadow(0 0 85px rgba(230, 160, 40, 0.35));
 }
 
-@keyframes ps5BootLogoBloom {
+/* Cutout reveal: the emblem opens through an expanding aperture from the P counter. */
+.ps5-boot-logo-box .ps5-boot-svg-logo {
+  -webkit-clip-path: circle(150% at 40.6% 30.9%);
+  clip-path: circle(150% at 40.6% 30.9%);
+  will-change: clip-path;
+}
+
+.ps5-boot-screen.boot-ready .ps5-boot-logo-box .ps5-boot-svg-logo {
+  animation: ps5BootCutoutReveal 1.7s cubic-bezier(0.35, 0, 0.15, 1) both;
+}
+
+/* Layered emblem: outline draws first, then the filled logo lights up. */
+.boot-logo-layers {
+  position: relative;
+  display: inline-flex;
+}
+
+.boot-logo-fill {
+  display: block;
+  line-height: 0;
+}
+
+.boot-logo-outline {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.boot-logo-outline path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  will-change: stroke-dashoffset;
+}
+
+.ps5-boot-screen.boot-ready .boot-logo-outline {
+  animation: ps5BootOutlineFade 1.6s ease both;
+  animation-delay: 0.1s;
+}
+
+.ps5-boot-screen.boot-ready .boot-logo-outline path {
+  animation: ps5BootLogoDraw 1.15s cubic-bezier(0.65, 0, 0.35, 1) both;
+  animation-delay: 0.1s;
+}
+
+.ps5-boot-screen.boot-ready .boot-logo-fill {
+  animation: ps5BootLogoFill 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.8s;
+}
+
+/* Camera: opens tight on the P counter, pulls back for the reveal, then pushes
+   back into the P counter to open the Home screen. */
+@keyframes ps5BootLogoCamera {
+  0% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  38% {
+    transform: scale(1);
+  }
+  56% {
+    transform: scale(1.012);
+  }
+  80% {
+    transform: scale(1.026);
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes ps5BootCutoutReveal {
+  0% {
+    -webkit-clip-path: circle(0% at 40.6% 30.9%);
+    clip-path: circle(0% at 40.6% 30.9%);
+    opacity: 0.35;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    -webkit-clip-path: circle(150% at 40.6% 30.9%);
+    clip-path: circle(150% at 40.6% 30.9%);
+    opacity: 1;
+  }
+}
+
+@keyframes ps5BootHaloPulse {
   0% {
     opacity: 0;
-    transform: scale(0.86);
-    filter: blur(10px);
+    transform: scale(0.35);
   }
-  35% {
+  9% {
     opacity: 1;
+    transform: scale(0.78);
+  }
+  27% {
+    opacity: 0.86;
+    transform: scale(1.16);
+  }
+  52% {
+    opacity: 0.52;
     transform: scale(1);
-    filter: blur(0px);
   }
-  75% {
+  78% {
+    opacity: 0.86;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes ps5BootBeam {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.55) scaleX(0.7);
+  }
+  16% {
+    opacity: 0.9;
+    transform: scaleY(1) scaleX(1);
+  }
+  48% {
+    opacity: 0.58;
+    transform: scaleY(1.03) scaleX(0.94);
+  }
+  78% {
+    opacity: 0.8;
+    transform: scaleY(1) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.06) scaleX(1.14);
+  }
+}
+
+@keyframes ps5BootLogoDraw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ps5BootOutlineFade {
+  0% {
+    opacity: 0;
+  }
+  9% {
     opacity: 1;
-    transform: scale(1.02);
+  }
+  52% {
+    opacity: 0.92;
+  }
+  80% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ps5BootLogoFill {
+  0% {
+    opacity: 0;
   }
   100% {
     opacity: 1;
-    transform: scale(1.04);
+  }
+}
+
+@keyframes ps5BootGrain {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.052;
+  }
+  25% {
+    transform: translate3d(-9%, 7%, 0);
+    opacity: 0.038;
+  }
+  50% {
+    transform: translate3d(8%, -8%, 0);
+    opacity: 0.058;
+  }
+  75% {
+    transform: translate3d(-5%, 10%, 0);
+    opacity: 0.042;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.05;
   }
 }
 
@@ -7329,14 +7615,69 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   animation: restLogoBreath 4.5s ease-in-out infinite alternate;
 }
 
+.ps5-boot-screen.rest-mode .ps5-boot-logo-box {
+  transform-origin: center center;
+}
+
+.ps5-boot-screen.rest-mode .ps5-boot-logo-box::before {
+  animation: none !important;
+  opacity: 0.55;
+  transform: translateZ(0);
+}
+
+.ps5-boot-screen.rest-mode .ps5-boot-logo-box::after {
+  animation: none !important;
+  opacity: 0.5;
+  transform: none;
+}
+
+.ps5-boot-screen.rest-mode .ps5-boot-logo-box .ps5-boot-svg-logo {
+  animation: none !important;
+  -webkit-clip-path: none;
+  clip-path: none;
+}
+
+.ps5-boot-screen.rest-mode .boot-logo-outline {
+  display: none;
+}
+
+.ps5-boot-screen.rest-mode .boot-logo-fill {
+  animation: none !important;
+  opacity: 1;
+}
+
+.ps5-boot-screen.rest-mode::after {
+  animation: none !important;
+  opacity: 0.04;
+}
+
+.ps5-boot-screen.rest-mode .ps5-boot-subtext {
+  animation: none !important;
+  opacity: 1;
+  transform: none;
+  letter-spacing: 0.16em;
+}
+
+.ps5-boot-screen.rest-mode .ps5-boot-subtext .boot-tagline-text {
+  animation: none !important;
+  background-position: 36% 0;
+  opacity: 1;
+}
+
+.ps5-boot-screen.rest-mode .ps5-boot-subtext::after {
+  animation: none !important;
+  opacity: 0.55;
+  transform: translateX(-50%) scaleX(1);
+}
+
 @keyframes restLogoBreath {
   0% {
     transform: scale(1);
-    filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 40px rgba(255, 215, 120, 0.5));
+    opacity: 0.86;
   }
   100% {
     transform: scale(1.05);
-    filter: drop-shadow(0 0 24px rgba(255, 255, 255, 1)) drop-shadow(0 0 65px rgba(245, 158, 11, 0.8));
+    opacity: 1;
   }
 }
 
@@ -7713,6 +8054,8 @@ body.game-hub-active .ps5-bg-layer.active {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;
 }
 
 .ps5-trophy-game-thumb {
@@ -7835,15 +8178,12 @@ body.game-hub-active .ps5-bg-layer.active {
     margin-bottom: 12px;
   }
   .ps5-hero-logo {
-    max-height: 88px;
-    max-width: 380px;
+    max-height: 77px;
+    max-width: 478px;
   }
 }
 
 @media (max-height: 740px) {
-  .ps5-active-title-banner {
-    top: 193px;
-  }
   .ps5-carousel-section {
     top: 36px;
     padding-top: 34px;
@@ -7874,8 +8214,8 @@ body.game-hub-active .ps5-bg-layer.active {
     width: 218px;
   }
   .ps5-hero-logo {
-    max-height: 78px;
-    max-width: 320px;
+    max-height: 71px;
+    max-width: 437px;
   }
   .ps5-game-title {
     font-size: clamp(1.9rem, 3.6vw, 2.8rem);
@@ -8090,36 +8430,123 @@ body.game-hub-active .ps5-bg-layer.active {
    PlayStation 5 Authentic Boot Subtext
    ========================================================================== */
 .ps5-boot-subtext {
-  margin-top: 24px;
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  position: relative;
+  margin-top: 32px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  font-family: 'MYRAA Display', 'SST', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: clamp(1.05rem, 1.8vw, 1.65rem);
+  font-weight: 400;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.9);
-  text-shadow: 0 0 20px rgba(255, 255, 255, 0.6), 0 0 40px rgba(59, 130, 246, 0.4);
-  opacity: 0;
-  transform: translateY(8px);
-  animation: ps5BootSubtextFade 2.4s cubic-bezier(0.16, 1, 0.3, 1) 0.6s forwards;
+  letter-spacing: 0.16em;
+  padding-left: 0.16em;
+  white-space: nowrap;
+  line-height: 1.25;
+  color: #ffffff;
+  filter: drop-shadow(0 0 18px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.32));
 }
 
-@keyframes ps5BootSubtextFade {
+/* Tagline text: bright silver-white with an accent glint that sweeps across */
+.ps5-boot-subtext .boot-tagline-text {
+  display: inline-block;
+  background-image: linear-gradient(100deg,
+    #e9f0fb 0%,
+    #ffffff 26%,
+    rgba(var(--boot-accent-rgb, 255, 220, 140), 1) 40%,
+    #ffffff 52%,
+    #eef3fb 100%);
+  background-size: 230% 100%;
+  background-position: 36% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  will-change: opacity, transform;
+}
+
+.ps5-boot-subtext .boot-trademark {
+  display: inline-block;
+  font-size: 0.42em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  vertical-align: top;
+  margin-left: 0.16em;
+  -webkit-text-fill-color: #ffffff;
+  color: #ffffff;
+  opacity: 0.8;
+}
+
+/* Whole-line cinematic reveal: the line rises while its tracking tightens */
+.ps5-boot-screen.boot-ready .ps5-boot-subtext {
+  animation: ps5BootTagReveal 1.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 2.05s;
+}
+
+.ps5-boot-screen.boot-ready .ps5-boot-subtext .boot-tagline-text {
+  animation: ps5BootTagSheen 1.3s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation-delay: 2.7s;
+}
+
+.ps5-boot-subtext::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -16px;
+  width: min(300px, 46%);
+  height: 1px;
+  transform: translateX(-50%) scaleX(0);
+  transform-origin: center;
+  background: linear-gradient(90deg, transparent, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.9), rgba(255, 255, 255, 0.9), rgba(var(--boot-accent-rgb, 255, 220, 140), 0.9), transparent);
+  box-shadow: 0 0 14px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.55);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ps5-boot-screen.boot-ready .ps5-boot-subtext::after {
+  animation: ps5BootTaglineRule 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 2.42s;
+}
+
+@keyframes ps5BootTagReveal {
   0% {
     opacity: 0;
-    transform: translateY(8px);
-    filter: blur(6px);
+    letter-spacing: 0.5em;
+    transform: translateY(14px);
   }
-  40% {
-    opacity: 0.95;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-  80% {
-    opacity: 0.95;
+  55% {
+    opacity: 1;
   }
   100% {
     opacity: 1;
+    letter-spacing: 0.16em;
+    transform: translateY(0);
   }
 }
+
+@keyframes ps5BootTagSheen {
+  0% {
+    background-position: 75% 0;
+  }
+  100% {
+    background-position: -3% 0;
+  }
+}
+
+@keyframes ps5BootTaglineRule {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.9;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
 
 /* ==========================================================================
    PlayStation 5 Out-of-Box First-Time Console Setup (OOBE)
@@ -8138,14 +8565,12 @@ body.game-hub-active .ps5-bg-layer.active {
   user-select: none;
   overflow-y: auto;
   transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.7s cubic-bezier(0.16, 1, 0.3, 1),
-              filter 0.7s ease;
+              transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ps5-setup-screen.fade-out {
   opacity: 0 !important;
   transform: scale(1.05);
-  filter: blur(16px);
   pointer-events: none !important;
 }
 
@@ -8173,8 +8598,7 @@ body.game-hub-active .ps5-bg-layer.active {
   width: 100%;
   max-width: 660px;
   background: rgba(16, 22, 36, 0.9);
-  backdrop-filter: blur(36px);
-  -webkit-backdrop-filter: blur(36px);
+
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 28px;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.9), 0 0 50px rgba(59, 130, 246, 0.25);
@@ -8189,12 +8613,10 @@ body.game-hub-active .ps5-bg-layer.active {
   0% {
     opacity: 0;
     transform: scale(0.92) translateY(24px);
-    filter: blur(10px);
   }
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
-    filter: blur(0);
   }
 }
 
@@ -8418,8 +8840,6 @@ body.game-hub-active .ps5-bg-layer.active {
   color: #ffffff;
 }
 
-
-
 /* ==========================================================================
    PlayStation 5 Interactive Settings Submenus Design System
    ========================================================================== */
@@ -8566,6 +8986,8 @@ body.ps5-gamepad-active .ps5-subnav-item:focus {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
   padding: 18px 22px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
 }
 
 .ps5-card-header-row {
@@ -9200,32 +9622,59 @@ body.ps5-gamepad-active .ps5-wifi-item:focus {
   font-variant-numeric: tabular-nums;
 }
 
-.myraa-update-progress-track {
+.myraa-update-progress-bar {
+  appearance: none;
+  display: block;
   margin-top: 10px;
   height: 8px;
-  width: 100%;
+  inline-size: 100%;
+  border: 0 solid;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
+  overflow: clip;
+  container-type: inline-size;
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.4s;
 }
 
-.myraa-update-progress-fill {
-  height: 100%;
-  width: 0%;
+.myraa-update-progress-bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+.myraa-update-progress-bar::-webkit-progress-value {
   border-radius: 999px;
   background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 55%, #7dd3fc 100%);
   box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
-  transition: width 140ms ease-out;
+  transition: inline-size 140ms ease-out;
 }
 
-.myraa-update-progress-fill.is-complete {
+.myraa-update-progress-bar:indeterminate::-webkit-progress-value {
+  animation: myraaProgressIndeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+.myraa-update-progress-bar.is-complete::-webkit-progress-value {
   background: linear-gradient(90deg, #10b981 0%, #34d399 55%, #67e8f9 100%);
   box-shadow: 0 0 16px rgba(52, 211, 153, 0.6);
 }
 
-.myraa-update-progress-fill.is-error {
+.myraa-update-progress-bar.is-error::-webkit-progress-value {
   background: linear-gradient(90deg, #ef4444 0%, #f87171 100%);
   box-shadow: 0 0 14px rgba(239, 68, 68, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .myraa-update-progress-bar {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+
+@keyframes myraaProgressIndeterminate {
+  from, to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from { translate: -100%; }
+  to { translate: 100cqi; }
 }
 
 .myraa-update-progress-detail {
@@ -9247,12 +9696,14 @@ body.ps5-gamepad-active .ps5-wifi-item:focus {
   min-width: 120px;
 }
 
-/* Freeze renderer compositor animations while a game is actively running */
+/* Freeze renderer compositor animations and drop GPU blur passes while a game is actively running */
 body.game-boost-idle *,
 body.game-boost-idle *::before,
 body.game-boost-idle *::after {
   animation-play-state: paused !important;
   transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* ==========================================================================
@@ -10201,7 +10652,6 @@ body.welcome-slideshow-active .ps5-background-layer {
   100% { background-position: 300px 300px, -400px 400px, 500px -500px, -600px 600px; }
 }
 
-
 /* ==========================================================================
    MYRAA Two-Stage Startup Experience (Full-Screen PS5 Console Design)
    ========================================================================== */
@@ -10619,6 +11069,149 @@ body.ps5-gamepad-active .myra-ps5-user-slot:focus .myra-ps5-user-ring {
   margin-top: -8px;
 }
 
+/* ==========================================================================
+   Post-Boot Profile Selection synced with the Boot Screen
+   Same cosmos, accent glow, display font and soft entrance as the boot.
+   ========================================================================== */
+.ps5-startup-overlay.myra-account-select {
+  background: #000000;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-startup-backdrop {
+  background:
+    radial-gradient(ellipse 42% 42% at 50% 46%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.24) 0%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.09) 38%, transparent 70%),
+    radial-gradient(ellipse 18% 50% at 50% 46%, rgba(255, 255, 255, 0.09) 0%, rgba(var(--boot-accent-rgb, 255, 220, 140), 0.06) 38%, transparent 74%),
+    radial-gradient(ellipse 78% 72% at 50% 50%, #0b0b0e 0%, #030304 52%, #000000 100%);
+}
+
+/* Sparse star dust, matching the boot canvas. */
+.ps5-startup-overlay.myra-account-select .myra-startup-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1.6px 1.6px at 22% 26%, rgba(255, 255, 255, 0.55), transparent 100%),
+    radial-gradient(1.2px 1.2px at 68% 18%, rgba(255, 255, 255, 0.45), transparent 100%),
+    radial-gradient(1.8px 1.8px at 42% 72%, rgba(255, 255, 255, 0.42), transparent 100%),
+    radial-gradient(1.2px 1.2px at 84% 62%, rgba(255, 255, 255, 0.5), transparent 100%),
+    radial-gradient(1.5px 1.5px at 12% 78%, rgba(255, 255, 255, 0.38), transparent 100%),
+    radial-gradient(1px 1px at 56% 38%, rgba(255, 255, 255, 0.48), transparent 100%),
+    radial-gradient(1.4px 1.4px at 92% 32%, rgba(255, 255, 255, 0.4), transparent 100%);
+  background-repeat: repeat;
+  background-size: 420px 360px;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-fs-center {
+  animation: myraAccountRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 0.42s;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-fs-eyebrow {
+  font-family: 'MYRAA Display', 'SST', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: clamp(0.64rem, 0.9vw, 0.78rem);
+  font-weight: 400;
+  letter-spacing: 0.3em;
+  padding-left: 0.3em;
+  color: rgba(var(--boot-accent-rgb, 255, 220, 140), 0.95);
+  text-shadow: 0 0 18px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.45);
+  margin-bottom: 18px;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-fs-title {
+  font-family: 'SST', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: clamp(1.9rem, 3.4vw, 2.7rem);
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  color: #ffffff;
+  text-shadow: 0 0 34px rgba(255, 255, 255, 0.14);
+}
+
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot {
+  animation: myraAccountSlot 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:nth-child(1) { animation-delay: 0.55s; }
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:nth-child(2) { animation-delay: 0.64s; }
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:nth-child(3) { animation-delay: 0.73s; }
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:nth-child(4) { animation-delay: 0.82s; }
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:nth-child(5) { animation-delay: 0.91s; }
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:nth-child(6) { animation-delay: 1s; }
+
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-ring {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.2);
+  transition: border-color 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:hover .myra-ps5-user-ring,
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:focus-visible .myra-ps5-user-ring,
+body.ps5-gamepad-active .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:focus .myra-ps5-user-ring {
+  border-color: rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 0 0 3px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.26),
+    0 0 34px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.42);
+}
+
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-name {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-ps5-user-badge {
+  color: rgba(var(--boot-accent-rgb, 255, 220, 140), 0.92);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+}
+
+.ps5-startup-overlay.myra-account-select .myra-console-hints {
+  animation: myraAccountHints 0.7s ease both;
+  animation-delay: 0.95s;
+}
+
+@keyframes myraAccountRise {
+  0% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes myraAccountSlot {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes myraAccountHints {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps5-startup-overlay.myra-account-select .myra-fs-center,
+  .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot,
+  .ps5-startup-overlay.myra-account-select .myra-console-hints {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 /* Console Bottom-Right Button Hints */
 .myra-console-hints {
   position: fixed;
@@ -10660,8 +11253,8 @@ body.ps5-gamepad-active .myra-ps5-user-slot:focus .myra-ps5-user-ring {
   padding: 6px 13px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(15, 23, 42, 0.68);
-  backdrop-filter: blur(16px);
+  background: rgba(15, 23, 42, 0.85);
+
   color: rgba(255, 255, 255, 0.88);
   font-family: var(--ps-font-body);
   font-size: 0.78rem;

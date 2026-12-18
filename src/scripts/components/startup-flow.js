@@ -93,8 +93,8 @@ function hideStartupOverlay() {
   setTimeout(() => {
     if (overlayEl) {
       overlayEl.style.display = 'none';
-      overlayEl.classList.remove('fade-out');
-      overlayEl.innerHTML = '';
+      overlayEl.classList.remove('fade-out', 'myra-account-select');
+      overlayEl.replaceChildren();
     }
     try { ps5Audio.startAmbientDrone(); } catch (e) {}
     document.querySelector('.ps5-tile.active')?.focus({ preventScroll: true });
@@ -144,7 +144,7 @@ export function startFirstTimeSetupFlow() {
 
   ensureOverlayElement();
   overlayEl.style.display = 'flex';
-  overlayEl.classList.remove('fade-out');
+  overlayEl.classList.remove('fade-out', 'myra-account-select');
   renderWizardStep();
 }
 
@@ -313,7 +313,7 @@ function renderWizardStep() {
         <div class="myra-avatar-strip">
           ${PS5_PRESET_AVATARS.map(av => `
             <button class="myra-avatar-circle myra-setup-focusable ${wizardDraft.avatar === av.url ? 'selected' : ''}" data-avatar="${av.url}" title="${av.name}">
-              <img src="${av.url}" alt="${av.name}" />
+              <img src="${av.url}" alt="${av.name}" loading="lazy" decoding="async" />
             </button>
           `).join('')}
         </div>
@@ -368,7 +368,7 @@ function renderWizardStep() {
     screenHtml = `
       <div class="myra-fs-center">
         <div class="myra-complete-ring">
-          <img src="${safeAvatar}" alt="${displayUser}" />
+          <img src="${safeAvatar}" alt="${displayUser}" loading="lazy" decoding="async" />
         </div>
         <div class="myra-fs-eyebrow">MYRAA • SETUP COMPLETE</div>
         <h1 class="myra-fs-hero-title">YOU'RE ALL SET!</h1>
@@ -544,6 +544,13 @@ function completeInitialSetup() {
 /* ==========================================================================
    STAGE B: FULL-SCREEN ACCOUNT SELECTION & WELCOME BACK
    ========================================================================== */
+function syncStartupAccentFromBoot() {
+  if (!overlayEl) return;
+  const bootScreen = document.getElementById('ps5-boot-screen');
+  const accentRgb = bootScreen?.style.getPropertyValue('--boot-accent-rgb')?.trim();
+  if (accentRgb) overlayEl.style.setProperty('--boot-accent-rgb', accentRgb);
+}
+
 export function startNormalPostBootFlow() {
   if (!isSetupCompleted()) {
     startFirstTimeSetupFlow();
@@ -554,6 +561,11 @@ export function startNormalPostBootFlow() {
   if (prefs.fullscreenStartup) {
     window.electronAPI?.setDisplayMode?.('fullscreen');
   }
+
+  // Carry the boot screen cosmos and accent into the profile selection UI.
+  ensureOverlayElement();
+  overlayEl.classList.add('myra-account-select');
+  syncStartupAccentFromBoot();
 
   const profiles = getProfiles();
   if (prefs.autoSelectLastProfile && !prefs.alwaysShowAccountSelection && profiles.length > 0) {
@@ -593,7 +605,7 @@ function renderAccountSelection() {
           <div class="myra-avatar-strip">
             ${PS5_PRESET_AVATARS.map((av, idx) => `
               <button class="myra-avatar-circle myra-setup-focusable ${idx === 0 ? 'selected' : ''}" data-new-avatar="${av.url}" title="${av.name}">
-                <img src="${av.url}" alt="${av.name}" />
+                <img src="${av.url}" alt="${av.name}" loading="lazy" decoding="async" />
               </button>
             `).join('')}
           </div>
@@ -653,7 +665,7 @@ function renderAccountSelection() {
           ${profiles.map(p => `
             <button class="myra-ps5-user-slot myra-setup-focusable ${p.id === activeId ? 'last-used' : ''}" data-profile-id="${p.id}">
               <div class="myra-ps5-user-ring">
-                <img src="${sanitizeProfileAvatar(p.avatar)}" alt="${p.username}" />
+                <img src="${sanitizeProfileAvatar(p.avatar)}" alt="${p.username}" loading="lazy" decoding="async" />
               </div>
               <div class="myra-ps5-user-name">${p.username}</div>
               ${p.id === activeId ? '<div class="myra-ps5-user-badge">Last Used</div>' : ''}
@@ -715,7 +727,7 @@ function showWelcomeBackScreen(profile) {
     <div class="myra-fs-shell">
       <div class="myra-fs-center">
         <div class="myra-complete-ring">
-          <img src="${safeAvatar}" alt="${profile.username}" />
+          <img src="${safeAvatar}" alt="${profile.username}" loading="lazy" decoding="async" />
         </div>
         <h1 class="myra-fs-hero-title" style="font-size: 2.35rem;">WELCOME BACK, ${String(profile.username || 'Player').toUpperCase()}</h1>
         <p class="myra-fs-hero-sub">Entering MYRAA Home...</p>

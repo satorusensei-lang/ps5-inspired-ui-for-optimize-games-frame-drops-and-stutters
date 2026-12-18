@@ -86,6 +86,27 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Pause ambient UI drift animations while the MYRAA window is not focused
+  const syncWindowFocusClass = () => {
+    let focused = true;
+    try {
+      focused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+    } catch (e) {}
+    document.body.classList.toggle('window-unfocused', !focused);
+  };
+  window.addEventListener('focus', syncWindowFocusClass);
+  window.addEventListener('blur', () => {
+    document.body.classList.add('window-unfocused');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      document.body.classList.add('window-unfocused');
+    } else {
+      syncWindowFocusClass();
+    }
+  });
+  syncWindowFocusClass();
+
   // Auto-sync when user returns to PS5 from Steam or another app (throttled heavily when live watcher is active)
   let lastFocusSync = Date.now();
   const focusSyncCooldownMs = hasRealtimeWatcher ? 20000 : 8000;

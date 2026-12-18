@@ -6,10 +6,66 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import * as artworkService from '../src/scripts/services/artwork-service.js';
+import * as artworkOverrides from '../src/scripts/data/official-artwork-overrides.js';
+import * as catalogData from '../src/scripts/data/ps5-games-data.js';
+import * as storeCatalogData from '../src/scripts/data/store-catalogs-data.js';
+import { getOpticalDimensions } from '../src/scripts/components/ps5-logo-engine.js';
+
 const require = createRequire(import.meta.url);
 const root = process.cwd();
 const updateChecker = require(path.join(root, 'electron', 'update-checker.cjs'));
 const storeStatsSync = require(path.join(root, 'electron', 'store-stats-sync.cjs'));
+
+function readImageDimensions(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { type: 'png', width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  }
+  if (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') {
+    const form = buf.slice(12, 16).toString();
+    if (form === 'VP8X') {
+      return {
+        type: 'webp',
+        width: 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16)),
+        height: 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16))
+      };
+    }
+    if (form === 'VP8 ') {
+      return { type: 'webp', width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+    }
+    if (form === 'VP8L') {
+      const b = buf.readUInt32LE(21);
+      return { type: 'webp', width: (b & 0x3fff) + 1, height: ((b >> 14) & 0x3fff) + 1 };
+    }
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
+    let offset = 2;
+    while (offset < buf.length) {
+      if (buf[offset] !== 0xff) { offset++; continue; }
+      const marker = buf[offset + 1];
+      if (marker === 0xd8 || marker === 0xd9) { offset += 2; continue; }
+      const len = buf.readUInt16BE(offset + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { type: 'jpeg', width: buf.readUInt16BE(offset + 7), height: buf.readUInt16BE(offset + 5) };
+      }
+      offset += 2 + len;
+    }
+  }
+  const text = buf.slice(0, 600).toString('utf8');
+  if (/<svg/i.test(text)) {
+    const w = text.match(/width="([\d.]+)/i);
+    const h = text.match(/height="([\d.]+)/i);
+    if (w && h) return { type: 'svg', width: parseFloat(w[1]), height: parseFloat(h[1]) };
+    const vb = text.match(/viewBox="([\d.\s-]+)"/i);
+    if (vb) {
+      const parts = vb[1].trim().split(/\s+/).map(Number);
+      return { type: 'svg', width: parts[2], height: parts[3] };
+    }
+    return { type: 'svg', width: 0, height: 0 };
+  }
+  return null;
+}
 
 test('electron/preload.cjs IPC channels match electron/main.cjs handlers', () => {
   const mainSrc = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
@@ -144,4 +200,265 @@ test('store-stats-sync converts PC achievements into PS5 trophy tiers', () => {
   assert.equal(fromXbox.gold + fromXbox.silver + fromXbox.bronze, 8);
   assert.equal(storeStatsSync.formatPlayTimeLabel(125), '2.1 hrs');
   assert.equal(storeStatsSync.formatPlayTimeLabel(45), '45 mins');
+});
+
+test('win-utils exposes native timer resolution and EcoQoS/trimming helpers safely', async () => {
+  const winUtils = require('../electron/win-utils.cjs');
+  assert.equal(typeof winUtils.ensureTimerResolutionBinary, 'function');
+  assert.equal(typeof winUtils.ensureQosHelperBinary, 'function');
+  assert.equal(typeof winUtils.applyProcessIdleQosAndTrim, 'function');
+  assert.equal(await winUtils.applyProcessIdleQosAndTrim('', [], true), false);
+  assert.equal(await winUtils.applyProcessIdleQosAndTrim('C:\\temp', [0, -1, 4], true), false);
+});
+
+test('artwork validator rejects generated wordmarks, square icons and unofficial fallbacks', () => {
+  const generatedWordmark = artworkService.buildFallbackWordmarkLogo('Retro Classics');
+  assert.equal(artworkService.isGeneratedWordmarkLogo(generatedWordmark), true);
+  const wordmarkCheck = artworkService.validateArtworkUrl(generatedWordmark, 'logo');
+  assert.equal(wordmarkCheck.valid, false);
+  assert.ok(wordmarkCheck.issues.includes('generated-svg-wordmark'));
+  assert.equal(artworkService.isOfficialGameLogo(generatedWordmark), false);
+
+  const squareLogo = artworkService.validateArtworkUrl(
+    'https://store-images.s-microsoft.com/image/apps.square',
+    'logo',
+    { width: 300, height: 300 }
+  );
+  assert.equal(squareLogo.valid, false);
+  assert.ok(squareLogo.issues.includes('square-icon-logo'));
+  assert.ok(squareLogo.issues.some(issue => issue.startsWith('logo-not-horizontal')));
+
+  const nonOfficialHost = artworkService.validateArtworkUrl('https://upload.wikimedia.org/wikipedia/foo.png', 'tile');
+  assert.equal(nonOfficialHost.valid, false);
+  assert.ok(nonOfficialHost.issues.includes('non-official-host'));
+
+  const officialSteamLogo = artworkService.validateArtworkUrl(
+    'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/logo.png',
+    'logo',
+    { width: 600, height: 200 }
+  );
+  assert.equal(officialSteamLogo.valid, true);
+
+  // Roblox's verified official SVG wordmark is explicitly allowlisted; generated/other SVGs are not.
+  assert.equal(
+    artworkService.validateArtworkUrl('/assets/games/roblox/logo.svg', 'logo', { width: 1500, height: 400 }).valid,
+    true
+  );
+  assert.equal(
+    artworkService.validateArtworkUrl('/assets/games/valorant/ps5_logo.svg', 'logo').valid,
+    false
+  );
+
+  assert.equal(
+    artworkService.validateArtworkUrl('/assets/cache/games/pc_steam_Sugar/logo.png', 'logo').valid,
+    false
+  );
+  assert.equal(
+    artworkService.validateArtworkUrl('/api/pc/asset?appId=Sugar&type=logo', 'logo').valid,
+    false
+  );
+
+  assert.equal(
+    artworkService.validateArtworkUrl('/assets/games/gtav/tile.jpg', 'tile', { width: 300, height: 300 }).valid,
+    false
+  );
+  assert.equal(
+    artworkService.validateArtworkUrl('/assets/games/gtav/hero.jpg', 'hero', { width: 800, height: 300 }).valid,
+    false
+  );
+  assert.equal(
+    artworkService.validateArtworkUrl('/assets/games/gtav/tile.jpg', 'tile', { width: 600, height: 900 }).valid,
+    true
+  );
+  assert.equal(
+    artworkService.validateArtworkUrl('/assets/games/gtav/hero.jpg', 'hero', { width: 1920, height: 1080 }).valid,
+    true
+  );
+
+  // The resolver must drop generated wordmarks and non-official remote images.
+  assert.equal(artworkService.resolveAssetUrl(generatedWordmark, '', 'logo'), '');
+  assert.equal(artworkService.resolveAssetUrl('https://example.com/unofficial.jpg', '', 'hero'), '');
+  assert.equal(artworkService.isOfficialArtworkHost('https://cdn1.epicgames.com/item/art.jpg'), true);
+  assert.equal(artworkService.isOfficialArtworkHost('https://example.com/art.jpg'), false);
+});
+
+test('curated official artwork covers legacy synced records without clobbering genuine user uploads', () => {
+  assert.ok(artworkOverrides.CURATED_OFFICIAL_ARTWORK.length >= 15);
+  for (const entry of artworkOverrides.CURATED_OFFICIAL_ARTWORK) {
+    for (const [kind, rel] of Object.entries(entry.assets || {})) {
+      assert.ok(rel.startsWith(`/assets/games/${entry.slug}/`), `${entry.slug} ${kind} must use its local slug folder`);
+      const full = path.join(root, 'public', rel.replace(/^\//, ''));
+      assert.ok(fs.existsSync(full), `Missing curated ${kind} asset: ${rel}`);
+      const dims = readImageDimensions(full);
+      assert.ok(dims && dims.width > 0 && dims.height > 0, `Unreadable curated ${kind} asset: ${rel}`);
+      const check = artworkService.validateArtworkUrl(rel, kind, dims);
+      assert.equal(check.valid, true, `${entry.slug} ${kind} rejected: ${check.issues.join(', ')} (${dims.width}x${dims.height})`);
+    }
+  }
+
+  const sandrockWordmark = artworkService.buildFallbackWordmarkLogo('My Time at Sandrock Multiplayer');
+  const legacyRecords = [
+    {
+      id: 'xbox_id_1746894998',
+      title: 'Roblox',
+      logoImg: 'https://store-images.s-microsoft.com/image/apps.square',
+      tileIcon: 'https://store-images.s-microsoft.com/image/apps.tile',
+      heroBg: 'https://store-images.s-microsoft.com/image/apps.hero',
+      hasCustomArtwork: true,
+      customArtwork: true
+    },
+    {
+      id: 'xbox_id_1799950478',
+      title: 'Aniimo',
+      logoImg: 'https://store-images.s-microsoft.com/image/apps.logo',
+      tileIcon: 'https://store-images.s-microsoft.com/image/apps.tile',
+      heroBg: 'https://store-images.s-microsoft.com/image/apps.hero',
+      hasCustomArtwork: true,
+      customArtwork: true
+    },
+    {
+      id: 'epic_47cc2a272ccf40d2b2bc651a1eefa9cc',
+      title: 'My Time at Sandrock Multiplayer',
+      logoImg: sandrockWordmark,
+      tileIcon: 'https://cdn1.epicgames.com/item/sandrock-tile',
+      heroBg: 'https://cdn1.epicgames.com/item/sandrock-hero',
+      hasCustomArtwork: true,
+      customArtwork: true,
+      artworkAutoFetched: true
+    },
+    {
+      id: 'xbox_id_1874517142',
+      title: 'Retro Classics',
+      logoImg: artworkService.buildFallbackWordmarkLogo('Retro Classics'),
+      tileIcon: 'https://store-images.s-microsoft.com/image/apps.tile',
+      heroBg: 'https://store-images.s-microsoft.com/image/apps.hero',
+      hasCustomArtwork: true,
+      customArtwork: true
+    }
+  ];
+  artworkOverrides.applyCuratedArtworkOverrides(legacyRecords);
+  assert.equal(legacyRecords[0].logoImg, '/assets/games/roblox/logo.svg');
+  assert.equal(legacyRecords[0].tileIcon, '/assets/games/roblox/tile.jpg');
+  assert.equal(legacyRecords[1].logoImg, '/assets/games/aniimo/logo.webp');
+  assert.equal(legacyRecords[2].logoImg, '/assets/games/sandrockmultiplayer/logo.png');
+  assert.equal(legacyRecords[3].logoImg, '/assets/games/retroclassics/logo.png');
+  for (const record of legacyRecords) {
+    assert.equal(artworkOverrides.isUserCustomArtwork(record), false);
+    assert.equal(artworkService.validateGameArtwork(record).valid, true);
+  }
+
+  const genuineCustom = {
+    id: 'xbox_id_1746894998',
+    title: 'Roblox',
+    logoImg: '/assets/cache/games/xbox_id_1746894998/logo.png?t=1',
+    tileIcon: '/assets/cache/games/xbox_id_1746894998/tile.jpg?t=1',
+    heroBg: '/assets/cache/games/xbox_id_1746894998/hero.jpg?t=1',
+    hasCustomArtwork: true,
+    customArtwork: true,
+    artworkSource: 'User Custom'
+  };
+  const before = genuineCustom.logoImg;
+  artworkOverrides.applyCuratedArtworkOverrides([genuineCustom]);
+  assert.equal(genuineCustom.logoImg, before);
+  assert.equal(artworkOverrides.isUserCustomArtwork(genuineCustom), true);
+  assert.equal(artworkService.validateGameArtwork(genuineCustom).valid, true);
+});
+
+test('all catalog, store and sync-curated artwork resolves to verified official local assets', () => {
+  const wukong = catalogData.REAL_PC_PRELOADED_GAMES.find(g => String(g.appId) === '2358720' || g.id === 'pc_steam_2358720');
+  assert.ok(wukong, 'Expected Black Myth: Wukong in preloaded PC catalog');
+  assert.equal(wukong.tileIcon, '/assets/games/wukong/tile.jpg');
+  assert.equal(wukong.heroBg, '/assets/games/wukong/hero.jpg');
+  assert.equal(wukong.logoImg, '/assets/games/wukong/logo.png');
+
+  const valorant = catalogData.REAL_PC_PRELOADED_GAMES.find(g => g.id === 'pc_valorant' || g.appId === 'valorant');
+  assert.ok(valorant, 'Expected VALORANT in preloaded PC catalog');
+  assert.equal(valorant.logoImg, '/assets/games/valorant/ps5_logo.png');
+
+  const staleRefs = ['ps5_logo.svg', 'ps5_tile.webp', 'ps5_hero.webp'];
+  for (const rel of [
+    'src/scripts/data/ps5-games-data.js',
+    'src/scripts/components/carousel.js',
+    'src/scripts/components/settings-manager.js',
+    'src/scripts/data/pc-apps-data.js',
+    'electron/main.cjs'
+  ]) {
+    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    for (const stale of staleRefs) {
+      assert.equal(src.includes(stale), false, `${rel} still references stale asset ${stale}`);
+    }
+  }
+
+  const lists = [
+    ['INITIAL_PS5_GAMES', structuredClone(catalogData.INITIAL_PS5_GAMES)],
+    ['REAL_PC_PRELOADED_GAMES', structuredClone(catalogData.REAL_PC_PRELOADED_GAMES)],
+    ['EPIC_GAMES_CATALOG', structuredClone(storeCatalogData.EPIC_GAMES_CATALOG)],
+    ['XBOX_GAME_PASS_CATALOG', structuredClone(storeCatalogData.XBOX_GAME_PASS_CATALOG)]
+  ];
+  let checkedGames = 0;
+  for (const [listName, list] of lists) {
+    if (Array.isArray(list)) artworkOverrides.applyCuratedArtworkOverrides(list);
+    for (const game of list || []) {
+      if (!game || game.isMedia || game.isStore || game.isExplore || game.isLibrary) continue;
+      checkedGames += 1;
+      for (const [kind, field] of [['logo', 'logoImg'], ['tile', 'tileIcon'], ['hero', 'heroBg']]) {
+        const rel = game[field];
+        assert.equal(typeof rel, 'string', `${listName} ${game.title} missing ${field}`);
+        assert.ok(rel.startsWith('/assets/'), `${listName} ${game.title} ${field} must be a local official asset, got ${rel}`);
+        const full = path.join(root, 'public', rel.replace(/^\//, ''));
+        assert.ok(fs.existsSync(full), `${listName} ${game.title} ${field} missing file: ${rel}`);
+        const dims = readImageDimensions(full);
+        assert.ok(dims && dims.width > 0 && dims.height > 0, `${listName} ${game.title} ${field} unreadable: ${rel}`);
+        const check = artworkService.validateArtworkUrl(rel, kind, dims);
+        assert.equal(
+          check.valid,
+          true,
+          `${listName} ${game.title} ${kind} rejected: ${check.issues.join(', ')} (${dims.width}x${dims.height}) ${rel}`
+        );
+      }
+    }
+  }
+  assert.ok(checkedGames >= 60, `Expected full library coverage, checked ${checkedGames} games`);
+});
+
+test('PS5 optical logo sizing uses one uniform height across aspect ratios and carousel swaps settle cleanly', () => {
+  const wide = getOpticalDimensions(4.5, 1080);
+  const cinematic = getOpticalDimensions(2.5, 1080);
+  const compact = getOpticalDimensions(1.1, 1080);
+  assert.equal(wide.maxHeight, '84px');
+  assert.equal(cinematic.maxHeight, wide.maxHeight);
+  assert.equal(compact.maxHeight, wide.maxHeight);
+  assert.equal(wide.maxWidth, compact.maxWidth);
+  assert.equal(getOpticalDimensions(2.5, 800).maxHeight, '77px');
+  assert.equal(getOpticalDimensions(2.5, 700).maxHeight, '71px');
+
+  const carouselSrc = fs.readFileSync(path.join(root, 'src', 'scripts', 'components', 'carousel.js'), 'utf8');
+  assert.ok(carouselSrc.includes('keep the outgoing logo visible while gliding'), 'Carousel must keep outgoing logo stable during glide');
+  assert.ok(/runHeavyUpdates\(\);\s*\},\s*110\)/.test(carouselSrc), 'Carousel hero updates must debounce rapid navigation');
+  assert.ok(carouselSrc.includes('currentHeroRequestId === thisRequestId'), 'Stale logo swaps must be discarded');
+  assert.ok(carouselSrc.includes('if (mySeq === heroLoadSeq)'), 'Stale hero wallpaper loads must be discarded');
+});
+
+test('Xbox sync only accepts horizontal wordmark logos and rejects square icon marks', () => {
+  const xboxSync = require('../electron/xbox-sync.cjs');
+  assert.equal(typeof xboxSync.pickXboxLogoArtworkUri, 'function');
+  assert.equal(
+    xboxSync.pickXboxLogoArtworkUri([
+      { purpose: 'LOGO', uri: 'http://store-images.s-microsoft.com/image/square.png', width: 300, height: 300 }
+    ]),
+    ''
+  );
+  assert.equal(
+    xboxSync.pickXboxLogoArtworkUri([
+      { purpose: 'LOGO', uri: 'http://store-images.s-microsoft.com/image/tiny.png', width: 200, height: 80 }
+    ]),
+    ''
+  );
+  assert.equal(
+    xboxSync.pickXboxLogoArtworkUri([
+      { purpose: 'LOGO', uri: 'http://store-images.s-microsoft.com/image/square-big.png', width: 1200, height: 1200 },
+      { purpose: 'LOGO', uri: 'http://store-images.s-microsoft.com/image/wide.png', width: 600, height: 200 }
+    ]),
+    'https://store-images.s-microsoft.com/image/wide.png'
+  );
 });

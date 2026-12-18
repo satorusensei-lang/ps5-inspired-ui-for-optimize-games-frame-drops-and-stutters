@@ -4,6 +4,15 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.2] - 2026-12-18
+
+### Added & Improved
+
+- **Cinematic PS5 Boot Screen**: Rebuilt the boot opening with a slow camera pull-back on the P counter, a PS emblem outline that draws itself before the filled logo ignites, a soft vertical light beam, breathing halo and vignette, faint film grain, fewer large bokeh lights, and a slow zoom-blend into Home. Tagline uses the bundled `Michroma` display font with a silver-white gradient, theme-colored glint sweep, and accent underline.
+- **Startup Chime & Synced Profile Screen**: Added a soft 2-second theme-tuned startup chime (`playBootChime`) timed to the logo glow. Removed the wave ribbons and boot welcome text. The post-boot profile selection now carries the boot theme accent, cosmic glow, star field, and display typography.
+- **Lower GPU Cost & Faster Loading**: Compressed bundled artwork from about 81 MB to about 29 MB, added lazy loading for off-screen tiles, cut carousel/startup preload work, reduced backdrop blur rules from 32 to 4, replaced blurred focus glows with gradient opacity, and paused ambient background motion while the MYRAA window is unfocused.
+- **Content & Flow Updates**: Refreshed official artwork and catalog data, artwork validation, media app integration, and startup/profile flow polish.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added & Improved

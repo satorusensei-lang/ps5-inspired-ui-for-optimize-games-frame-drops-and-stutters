@@ -309,7 +309,7 @@ function openTrophiesModal() {
       ? games
       : games.filter((g) => getStoreTag(g) === activeStore);
 
-    const sorted = [...filtered].sort((a, b) => {
+    const sorted = filtered.toSorted((a, b) => {
       const aTotal = (a?.trophies?.platinum || 0) * 1000 + (a?.trophies?.gold || 0) * 30 + (a?.trophies?.silver || 0) * 10 + (a?.trophies?.bronze || 0);
       const bTotal = (b?.trophies?.platinum || 0) * 1000 + (b?.trophies?.gold || 0) * 30 + (b?.trophies?.silver || 0) * 10 + (b?.trophies?.bronze || 0);
       if (bTotal !== aTotal) return bTotal - aTotal;
@@ -464,7 +464,7 @@ function openMediaGalleryModal() {
           <div class="ps5-gallery-lightbox-inner">
             ${shot.mediaType === 'video'
               ? `<video src="${escapeHtml(shot.fileUrl)}" controls autoplay playsinline style="max-width:100%;max-height:76vh;border-radius:12px;background:#000;"></video>`
-              : `<img src="${escapeHtml(shot.fileUrl)}" alt="${escapeHtml(shot.name || '')}" />`}
+              : `<img src="${escapeHtml(shot.fileUrl)}" alt="${escapeHtml(shot.name || '')}" loading="lazy" decoding="async" />`}
             <div class="ps5-gallery-lightbox-bar">
               <span>${escapeHtml(shot.name || 'Media')} • ${escapeHtml(shot.source || '')}</span>
               <button type="button" class="ps5-hub-modal-close">✕</button>

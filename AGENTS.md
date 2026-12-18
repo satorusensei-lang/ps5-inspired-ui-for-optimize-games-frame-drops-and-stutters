@@ -53,3 +53,22 @@ This repository is a Windows desktop PlayStation-style game/media launcher built
 - Run `npm run verify:agent` before final responses that make claims about project structure, imports, commands, or local assets.
 - For Electron launch behavior, inspect both `electron/main.cjs` and `electron/preload.cjs`; verify IPC names match the renderer.
 - Report any commands that could not be run and why.
+
+## Modern Web Guidance & AI Agent Web Tools
+
+This repo includes Google Chrome's `modern-web-guidance` skill at `.agents/skills/modern-web-guidance/SKILL.md` to train and ground AI coding agents in modern HTML, CSS, DOM, performance, accessibility, and security patterns.
+
+- **Before writing or refactoring renderer UI (`index.html`, `src/styles/`, `src/scripts/`)**:
+  1. Search for the specific UI/platform capability using a 2–5 word generic query:
+     `npx.cmd -y modern-web-guidance@latest search "<query>"`
+  2. Retrieve the matching guide(s):
+     `npx.cmd -y modern-web-guidance@latest retrieve "<id>"`
+  3. Audit `src/` for legacy web patterns when modernizing existing UI:
+     `npm run web:scan` (or `npx.cmd -y modern-web-guidance@latest legacy-scan src --json`)
+  4. List all available guides: `npm run web:guidance`
+- **Browser Support Policy (Electron / Chromium)**: MYRAA targets Electron 44 (modern Chromium) on Windows. Baseline Widely Available and Newly Available Chromium features are supported; only add lightweight custom fallbacks (`<= 20` lines, zero external dependencies) when needed for browser preview compatibility.
+- **High-Value Guides for MYRAA**:
+  - **Modals, Overlays & Menus**: `dialog`, `popover`, `top-layer`, `light-dismiss`, `anchor-positioning`
+  - **PS5 Carousel, Transitions & Animations**: `view-transitions`, `scroll-driven-animations`, `individual-transform-properties`, `animate-to-intrinsic-sizes`, `css-layout`
+  - **60–120 FPS UI & Image Performance**: `content-visibility`, `responsive-design`, `design-token-reactivity`, `reduce-style-repetition`, `ime-safe-enter-submit`
+  - **Controller / Keyboard Accessibility & Security**: `accessibility`, `accessible-error-announcement`, `respect-os-text-scale`

@@ -11,6 +11,8 @@ const { createGameBoostManager } = require('./game-boost.cjs');
 const { reconcileSteamSnapshot } = require('./steam-download-sync.cjs');
 const storeStatsSync = require('./store-stats-sync.cjs');
 const updateChecker = require('./update-checker.cjs');
+const mediaIntegration = require('./media-integration.cjs');
+const { ensureTimerResolutionBinary, ensureQosHelperBinary, applyProcessIdleQosAndTrim } = require('./win-utils.cjs');
 
 // Read-only hardware audit CLI. Runs before any window/IPC setup and exits.
 // Usage: MYRAA.exe --hardware-audit [--no-telemetry] [--game=<path>]
@@ -37,6 +39,13 @@ if (process.argv.includes('--hardware-audit')) {
   })();
   return;
 }
+
+// Enable GPU rasterization & zero-copy for smooth 60-120fps PS5 UI compositing
+try {
+  app.commandLine.appendSwitch('enable-gpu-rasterization');
+  app.commandLine.appendSwitch('enable-zero-copy');
+  app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+} catch (e) {}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -546,6 +555,7 @@ async function createWindow() {
   mainWindow.webContents.once('did-finish-load', () => {
     setTimeout(() => {
       maybeNotifyUpdateAvailable().catch(() => {});
+      mediaIntegration.discoverInstalledMedia(false).catch(() => {});
     }, 1500);
   });
 
@@ -588,9 +598,14 @@ async function createWindow() {
   // Recover any leftover Windows power scheme from an unexpected exit and pre-cache CPU/GPU profile
   gameBoost.recoverLeftoverBoostOnStartup().catch(() => {});
   gameBoost.warmupSystemProfile?.().catch(() => {});
-  // Warm the hardware-audit cache so the first game launch resolves its plan instantly.
+  // Warm the hardware-audit cache & native Win32 helpers so the first game launch resolves instantly.
   try {
     require('./hardware-profile.cjs').collectHardwareProfile().catch(() => {});
+  } catch (e) {}
+  try {
+    const binDir = path.join(getUserDataDir(), 'bin');
+    ensureTimerResolutionBinary(binDir).catch(() => {});
+    ensureQosHelperBinary(binDir).catch(() => {});
   } catch (e) {}
 
   // Auto-sync Steam library & auto-download game card and background whenever PS5 opens
@@ -794,6 +809,19 @@ let activeGameMonitorInterval = null;
 let activeMonitoredGame = null;
 let gameplayTimerProcess = null;
 
+function getMyraaElectronPids() {
+  const pids = [process.pid];
+  try {
+    const metrics = typeof app.getAppMetrics === 'function' ? app.getAppMetrics() : [];
+    for (const m of metrics) {
+      if (m && m.pid && m.pid !== process.pid) {
+        pids.push(m.pid);
+      }
+    }
+  } catch (e) {}
+  return pids;
+}
+
 function setMyraaProcessPriorities(idle) {
   const prio = os.constants?.priority || {};
   const mainTarget = idle ? (prio.PRIORITY_BELOW_NORMAL ?? 10) : (prio.PRIORITY_NORMAL ?? 0);
@@ -808,11 +836,39 @@ function setMyraaProcessPriorities(idle) {
       try { os.setPriority(m.pid, target); } catch (e) {}
     }
   } catch (e) {}
+
+  if (process.platform === 'win32') {
+    try {
+      const binDir = path.join(getUserDataDir(), 'bin');
+      applyProcessIdleQosAndTrim(binDir, getMyraaElectronPids(), Boolean(idle)).catch(() => {});
+    } catch (e) {}
+  }
 }
 
-function startGameplayTimerResolution() {
+async function startGameplayTimerResolution() {
   if (process.platform !== 'win32' || gameplayTimerProcess) return;
+  // Avoid spawning a duplicate timer process if Game Boost already manages one.
+  if (gameBoost.isActivatingOrActive?.()) return;
   try {
+    const binDir = path.join(getUserDataDir(), 'bin');
+    const nativeExe = await ensureTimerResolutionBinary(binDir);
+    if (gameplayTimerProcess || gameBoost.isActivatingOrActive?.()) return;
+    if (nativeExe) {
+      const proc = child_process.spawn(
+        nativeExe,
+        [String(process.pid)],
+        { stdio: 'ignore', windowsHide: true }
+      );
+      proc.on('exit', () => {
+        if (gameplayTimerProcess === proc) gameplayTimerProcess = null;
+      });
+      proc.on('error', () => {
+        if (gameplayTimerProcess === proc) gameplayTimerProcess = null;
+      });
+      gameplayTimerProcess = proc;
+      return;
+    }
+
     const psCmd = [
       'Add-Type -MemberDefinition \'[DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint uPeriod); [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint uPeriod);\' -Name WinMM -Namespace MyraaTimer;',
       '[void][MyraaTimer.WinMM]::timeBeginPeriod(1);',
@@ -1828,8 +1884,9 @@ ipcMain.handle('game:launch', async (event, data) => {
     if (isMediaApp && mainWindow && !mainWindow.isDestroyed()) {
       try {
         mainWindow.setAlwaysOnTop(false);
-        const isDiscordMedia = String(title || '').toLowerCase().includes('discord');
-        if (!isDiscordMedia && !mainWindow.isMinimized()) mainWindow.minimize();
+        if (data?.minimizeOnLaunch === true && !mainWindow.isMinimized()) {
+          mainWindow.minimize();
+        }
       } catch (e) {}
     }
 
@@ -1844,6 +1901,7 @@ ipcMain.handle('game:launch', async (event, data) => {
         lastBoostOptions = {
           boostCloseBrowsers: storedSettings.boostCloseBrowsers !== false,
           boostCloseChatMedia: storedSettings.boostCloseChatMedia !== false,
+          boostProtectActiveMedia: storedSettings.boostProtectActiveMedia !== false,
           boostCloseUnusedLaunchers: storedSettings.boostCloseUnusedLaunchers !== false,
           boostCloseWindowsApps: storedSettings.boostCloseWindowsApps !== false,
           boostHighPerformancePower: storedSettings.boostHighPerformancePower !== false,
@@ -2516,11 +2574,14 @@ ipcMain.handle('updates:download', async (event, options = {}) => {
   updateDownloadController = new AbortController();
   updateDownloadState = {
     status: 'downloading',
+    phase: 'connecting',
     version,
     filePath: '',
     downloadedBytes: 0,
     totalBytes: 0,
     percent: 0,
+    bytesPerSec: 0,
+    etaSeconds: null,
     error: ''
   };
   emitUpdateDownloadProgress(updateDownloadState);
@@ -2532,6 +2593,7 @@ ipcMain.handle('updates:download', async (event, options = {}) => {
       const fetchFn = typeof net?.fetch === 'function' ? net.fetch.bind(net) : fetch;
 
       // Probe final redirect target, Content-Length & Accept-Ranges via HEAD
+      let resolvedUrl = downloadUrl;
       let supportsRanges = false;
       try {
         const headRes = await fetchFn(downloadUrl, {
@@ -2540,8 +2602,11 @@ ipcMain.handle('updates:download', async (event, options = {}) => {
           redirect: 'follow',
           headers: { 'User-Agent': userAgent }
         });
-        if (headRes?.url && !updateChecker.isSafeGitHubUrl(headRes.url)) {
-          throw new Error('Redirected to an untrusted download host.');
+        if (headRes?.url) {
+          if (!updateChecker.isSafeGitHubUrl(headRes.url)) {
+            throw new Error('Redirected to an untrusted download host.');
+          }
+          resolvedUrl = headRes.url;
         }
         const headLen = Number(headRes?.headers?.get('content-length') || 0);
         if (Number.isFinite(headLen) && headLen > 0) {
@@ -2558,355 +2623,305 @@ ipcMain.handle('updates:download', async (event, options = {}) => {
       try { fs.unlinkSync(partPath); } catch (e) {}
 
       let downloadedBytes = 0;
-      let usedCurl = false;
+      let usedChunked = false;
+      const totalSize = updateDownloadState.totalBytes;
 
-      if (process.platform === 'win32') {
-        const totalSize = updateDownloadState.totalBytes;
-        const PARALLEL_SEGMENTS = 64;
-        const useSegmented = supportsRanges && totalSize > 4 * 1024 * 1024;
+      if (supportsRanges && totalSize > 4 * 1024 * 1024) {
+        const CHUNK_SIZE = 8 * 1024 * 1024; // 8 MB dynamic chunks
+        const CONCURRENCY = 4;
+        const chunks = [];
+        for (let start = 0, idx = 0; start < totalSize; start += CHUNK_SIZE, idx++) {
+          const end = Math.min(totalSize - 1, start + CHUNK_SIZE - 1);
+          chunks.push({ index: idx, start, end, expected: end - start + 1, retries: 0 });
+        }
+
+        const queue = [...chunks];
+        const inFlightBytes = new Map();
+        let completedBytes = 0;
+        let highWaterBytes = 0;
+        let activePhase = 'downloading';
+        let lastEmitAt = Date.now();
+        let lastEmitBytes = 0;
+        let smoothedBytesPerSec = 0;
+        let settled = false;
+        let fd = null;
+
+        const emitChunkProgress = () => {
+          if (settled) return;
+          let inflightSum = 0;
+          for (const b of inFlightBytes.values()) inflightSum += b;
+          const rawSum = Math.min(totalSize, completedBytes + inflightSum);
+          // Monotonic progress: retries never cause the progress bar to jump backwards
+          highWaterBytes = Math.max(highWaterBytes, rawSum);
+          const now = Date.now();
+          const elapsedMs = now - lastEmitAt;
+          if (elapsedMs > 0) {
+            const instantBps = Math.max(0, ((highWaterBytes - lastEmitBytes) * 1000) / elapsedMs);
+            smoothedBytesPerSec = smoothedBytesPerSec > 0
+              ? Math.round(smoothedBytesPerSec * 0.6 + instantBps * 0.4)
+              : Math.round(instantBps);
+          }
+          lastEmitAt = now;
+          lastEmitBytes = highWaterBytes;
+          const remainingBytes = Math.max(0, totalSize - highWaterBytes);
+          const etaSeconds = smoothedBytesPerSec > 1024 ? Math.ceil(remainingBytes / smoothedBytesPerSec) : null;
+          const percent = Math.min(99, Math.round((highWaterBytes / totalSize) * 100));
+          updateDownloadState = {
+            ...updateDownloadState,
+            status: 'downloading',
+            phase: activePhase,
+            downloadedBytes: highWaterBytes,
+            percent,
+            bytesPerSec: Math.max(0, smoothedBytesPerSec),
+            etaSeconds
+          };
+          emitUpdateDownloadProgress(updateDownloadState);
+        };
+
+        const pollTimer = setInterval(emitChunkProgress, 140);
 
         try {
-          if (useSegmented) {
-            const segmentPaths = [];
-            const segSize = Math.ceil(totalSize / PARALLEL_SEGMENTS);
-            const segments = [];
-            for (let i = 0; i < PARALLEL_SEGMENTS; i++) {
-              const start = i * segSize;
-              if (start >= totalSize) break;
-              const end = Math.min(totalSize - 1, start + segSize - 1);
-              const segPath = `${partPath}.seg${i}`;
-              try { fs.unlinkSync(segPath); } catch (e) {}
-              segmentPaths.push(segPath);
-              segments.push({ index: i, start, end, expected: end - start + 1, segPath });
-            }
+          fd = fs.openSync(partPath, 'w');
+          fs.ftruncateSync(fd, totalSize);
 
-            let activeChild = null;
-            let lastEmitAt = Date.now();
-            let lastEmitBytes = 0;
-            let smoothedBytesPerSec = 0;
-            let settled = false;
-
-            const pollTimer = setInterval(() => {
-              if (settled) return;
-              let sum = 0;
-              for (const seg of segments) {
-                try {
-                  if (fs.existsSync(seg.segPath)) {
-                    sum += Math.min(seg.expected, fs.statSync(seg.segPath).size);
-                  }
-                } catch (e) {}
-              }
-              const now = Date.now();
-              const elapsedMs = now - lastEmitAt;
-              if (elapsedMs > 0) {
-                const instantBps = ((sum - lastEmitBytes) * 1000) / elapsedMs;
-                smoothedBytesPerSec = smoothedBytesPerSec > 0
-                  ? Math.round(smoothedBytesPerSec * 0.55 + instantBps * 0.45)
-                  : Math.round(instantBps);
-              }
-              lastEmitAt = now;
-              lastEmitBytes = sum;
-              const percent = Math.min(99, Math.round((sum / totalSize) * 100));
-              updateDownloadState = {
-                ...updateDownloadState,
-                status: 'downloading',
-                downloadedBytes: sum,
-                percent,
-                bytesPerSec: Math.max(0, smoothedBytesPerSec)
-              };
-              emitUpdateDownloadProgress(updateDownloadState);
-            }, 180);
-
-            const onAbort = () => {
-              if (activeChild) {
-                try { activeChild.kill(); } catch (e) {}
-              }
+          const downloadOneChunk = async (chunk) => {
+            const chunkAbort = new AbortController();
+            const onParentAbort = () => chunkAbort.abort();
+            updateDownloadController.signal.addEventListener('abort', onParentAbort, { once: true });
+            let stallTimer = null;
+            const resetStallTimer = () => {
+              if (stallTimer) clearTimeout(stallTimer);
+              stallTimer = setTimeout(() => chunkAbort.abort(), 9000);
             };
-            updateDownloadController?.signal?.addEventListener('abort', onAbort, { once: true });
-
-            const runParallelBatch = (pendingSegs) => new Promise((resolve, reject) => {
-              if (updateDownloadController?.signal?.aborted) {
-                const abortErr = new Error('Download cancelled.');
-                abortErr.name = 'AbortError';
-                reject(abortErr);
-                return;
-              }
-
-              const configLines = [];
-              for (const seg of pendingSegs) {
-                try { fs.unlinkSync(seg.segPath); } catch (e) {}
-                configLines.push(`url = ${JSON.stringify(downloadUrl)}`);
-                configLines.push(`range = ${JSON.stringify(`${seg.start}-${seg.end}`)}`);
-                configLines.push(`output = ${JSON.stringify(seg.segPath.replace(/\\/g, '/'))}`);
-              }
-
-              const curlArgs = [
-                '-sS', '-L', '-f', '-Z', '--http1.1',
-                '--parallel-max', String(Math.min(PARALLEL_SEGMENTS, pendingSegs.length)),
-                '--proto', '=https',
-                '--proto-redir', '=https',
-                '--connect-timeout', '15',
-                '--retry', '2',
-                '-A', userAgent,
-                '-K', '-'
-              ];
-              const child = child_process.spawn('curl.exe', curlArgs, {
-                windowsHide: true,
-                stdio: ['pipe', 'ignore', 'pipe']
-              });
-              activeChild = child;
-
-              let stderr = '';
-              child.stderr?.on('data', (chunk) => {
-                if (stderr.length < 1024) stderr += chunk.toString('utf8');
-              });
-              child.stdin.end(configLines.join('\n'));
-
-              child.on('error', (err) => {
-                activeChild = null;
-                reject(err);
-              });
-
-              child.on('close', (code) => {
-                activeChild = null;
-                if (updateDownloadController?.signal?.aborted) {
-                  const abortErr = new Error('Download cancelled.');
-                  abortErr.name = 'AbortError';
-                  reject(abortErr);
-                  return;
-                }
-                const incomplete = pendingSegs.filter((seg) => {
-                  const actual = fs.existsSync(seg.segPath) ? fs.statSync(seg.segPath).size : 0;
-                  return actual !== seg.expected;
-                });
-                if (!incomplete.length && code === 0) {
-                  resolve([]);
-                } else if (incomplete.length < pendingSegs.length) {
-                  resolve(incomplete);
-                } else {
-                  reject(new Error(stderr.trim() || `Parallel download failed (code ${code}).`));
-                }
-              });
-            });
 
             try {
-              let remaining = segments;
-              for (let attempt = 0; attempt < 3 && remaining.length > 0; attempt++) {
-                remaining = await runParallelBatch(remaining);
-              }
-              if (remaining.length > 0) {
-                throw new Error(`Incomplete download: ${remaining.length} segment(s) failed.`);
-              }
-              settled = true;
-              clearInterval(pollTimer);
-              updateDownloadController?.signal?.removeEventListener('abort', onAbort);
-
-              // Concatenate segments sequentially into partPath
-              const out = fs.createWriteStream(partPath, { highWaterMark: 4 * 1024 * 1024 });
-              for (const seg of segments) {
-                await new Promise((resolve, reject) => {
-                  const inp = fs.createReadStream(seg.segPath, { highWaterMark: 4 * 1024 * 1024 });
-                  inp.on('error', reject);
-                  inp.on('end', resolve);
-                  inp.pipe(out, { end: false });
-                });
-              }
-              await new Promise((resolve, reject) => {
-                out.end((err) => (err ? reject(err) : resolve()));
+              resetStallTimer();
+              const res = await fetchFn(resolvedUrl, {
+                signal: chunkAbort.signal,
+                redirect: 'follow',
+                headers: {
+                  'User-Agent': userAgent,
+                  Range: `bytes=${chunk.start}-${chunk.end}`
+                }
               });
-              downloadedBytes = fs.statSync(partPath).size;
-              usedCurl = true;
+              if (res?.url && !updateChecker.isSafeGitHubUrl(res.url)) {
+                throw new Error('Redirected to an untrusted download host.');
+              }
+              if (res.status !== 206) {
+                const err = new Error(`Expected HTTP 206 for range chunk, got ${res.status}.`);
+                err.noRangeSupport = true;
+                throw err;
+              }
+              if (!res.body || typeof res.body.getReader !== 'function') {
+                throw new Error('Streaming response body is unavailable.');
+              }
+
+              const reader = res.body.getReader();
+              const parts = [];
+              let received = 0;
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                resetStallTimer();
+                if (value && value.byteLength) {
+                  parts.push(Buffer.from(value));
+                  received += value.byteLength;
+                  inFlightBytes.set(chunk.index, Math.min(chunk.expected, received));
+                }
+              }
+
+              if (received !== chunk.expected) {
+                throw new Error(`Chunk ${chunk.index} size mismatch (${received} !== ${chunk.expected}).`);
+              }
+
+              const combined = Buffer.concat(parts, chunk.expected);
+              fs.writeSync(fd, combined, 0, combined.length, chunk.start);
+              inFlightBytes.delete(chunk.index);
+              completedBytes += chunk.expected;
+              activePhase = 'downloading';
             } finally {
-              settled = true;
-              clearInterval(pollTimer);
-              updateDownloadController?.signal?.removeEventListener('abort', onAbort);
-              for (const segPath of segmentPaths) {
-                try { fs.unlinkSync(segPath); } catch (e) {}
-              }
+              if (stallTimer) clearTimeout(stallTimer);
+              updateDownloadController.signal.removeEventListener('abort', onParentAbort);
+              inFlightBytes.delete(chunk.index);
             }
-          } else {
-            downloadedBytes = await new Promise((resolve, reject) => {
-              const curlArgs = [
-                '-sS', '-L', '-f',
-                '--proto', '=https',
-                '--proto-redir', '=https',
-                '--connect-timeout', '15',
-                '--retry', '2',
-                '-A', userAgent,
-                '-o', partPath,
-                downloadUrl
-              ];
-              const child = child_process.spawn('curl.exe', curlArgs, {
-                windowsHide: true,
-                stdio: ['ignore', 'ignore', 'pipe']
-              });
+          };
 
-              let stderr = '';
-              child.stderr?.on('data', (chunk) => {
-                if (stderr.length < 1024) stderr += chunk.toString('utf8');
-              });
-
-              let lastEmitAt = Date.now();
-              let lastEmitBytes = 0;
-              let smoothedBytesPerSec = 0;
-              let settled = false;
-
-              const pollTimer = setInterval(() => {
-                if (settled) return;
-                fs.stat(partPath, (err, stat) => {
-                  if (err || settled) return;
-                  const size = Number(stat.size || 0);
-                  const now = Date.now();
-                  const elapsedMs = now - lastEmitAt;
-                  if (elapsedMs > 0) {
-                    const instantBps = ((size - lastEmitBytes) * 1000) / elapsedMs;
-                    smoothedBytesPerSec = smoothedBytesPerSec > 0
-                      ? Math.round(smoothedBytesPerSec * 0.55 + instantBps * 0.45)
-                      : Math.round(instantBps);
-                  }
-                  lastEmitAt = now;
-                  lastEmitBytes = size;
-                  const total = updateDownloadState.totalBytes;
-                  const percent = total > 0 ? Math.min(99, Math.round((size / total) * 100)) : 0;
-                  updateDownloadState = {
-                    ...updateDownloadState,
-                    status: 'downloading',
-                    downloadedBytes: size,
-                    percent,
-                    bytesPerSec: Math.max(0, smoothedBytesPerSec)
-                  };
-                  emitUpdateDownloadProgress(updateDownloadState);
-                });
-              }, 150);
-
-              const onAbort = () => {
-                try { child.kill(); } catch (e) {}
-              };
-              updateDownloadController?.signal?.addEventListener('abort', onAbort, { once: true });
-
-              const finish = (err, finalBytes = 0) => {
-                if (settled) return;
-                settled = true;
-                clearInterval(pollTimer);
-                updateDownloadController?.signal?.removeEventListener('abort', onAbort);
-                if (err) reject(err);
-                else resolve(finalBytes);
-              };
-
-              child.on('error', (err) => {
-                finish(err);
-              });
-
-              child.on('close', (code) => {
-                if (updateDownloadController?.signal?.aborted) {
-                  const abortErr = new Error('Download cancelled.');
-                  abortErr.name = 'AbortError';
-                  finish(abortErr);
+          let fatalErr = null;
+          const worker = async () => {
+            while (!fatalErr && queue.length > 0) {
+              if (updateDownloadController.signal.aborted) {
+                const abortErr = new Error('Download cancelled.');
+                abortErr.name = 'AbortError';
+                fatalErr = abortErr;
+                return;
+              }
+              const chunk = queue.shift();
+              if (!chunk) return;
+              try {
+                await downloadOneChunk(chunk);
+              } catch (err) {
+                if (updateDownloadController.signal.aborted || err?.noRangeSupport || /untrusted download host/i.test(String(err?.message || ''))) {
+                  fatalErr = err;
                   return;
                 }
-                if (code === 0 && fs.existsSync(partPath)) {
-                  const finalSize = fs.statSync(partPath).size;
-                  finish(null, finalSize);
+                if (chunk.retries < 3) {
+                  chunk.retries += 1;
+                  activePhase = 'retrying';
+                  queue.push(chunk);
+                  await new Promise((r) => setTimeout(r, 350 * chunk.retries));
                 } else {
-                  finish(new Error(stderr.trim() || `curl exited with code ${code}.`));
+                  fatalErr = err;
+                  return;
                 }
-              });
-            });
-            usedCurl = true;
+              }
+            }
+          };
+
+          await Promise.all(Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, () => worker()));
+          if (fatalErr) throw fatalErr;
+          fs.fsyncSync(fd);
+
+          downloadedBytes = fs.statSync(partPath).size;
+          usedChunked = downloadedBytes === totalSize;
+        } catch (chunkErr) {
+          if (updateDownloadController.signal.aborted || chunkErr?.name === 'AbortError' || /untrusted download host/i.test(String(chunkErr?.message || ''))) {
+            throw chunkErr;
           }
-        } catch (curlErr) {
-          if (curlErr?.code !== 'ENOENT') throw curlErr;
+          console.warn('[Updater] Chunked download fell back to single stream:', chunkErr?.message || chunkErr);
+          try { fs.unlinkSync(partPath); } catch (e) {}
+          usedChunked = false;
+        } finally {
+          settled = true;
+          clearInterval(pollTimer);
+          if (fd !== null) {
+            try { fs.closeSync(fd); } catch (e) {}
+            fd = null;
+          }
         }
       }
 
-      if (!usedCurl) {
-        const response = await fetchFn(downloadUrl, {
-          signal: updateDownloadController.signal,
-          redirect: 'follow',
-          headers: { 'User-Agent': userAgent }
-        });
+      if (!usedChunked) {
+        const streamAbort = new AbortController();
+        const onParentAbort = () => streamAbort.abort();
+        updateDownloadController.signal.addEventListener('abort', onParentAbort, { once: true });
+        let stallTimer = null;
+        const resetStallTimer = () => {
+          if (stallTimer) clearTimeout(stallTimer);
+          stallTimer = setTimeout(() => streamAbort.abort(), 12000);
+        };
 
-        if (!response || !response.ok) {
-          throw new Error(`Download failed with HTTP ${response?.status || 'error'}.`);
-        }
+        try {
+          resetStallTimer();
+          const response = await fetchFn(downloadUrl, {
+            signal: streamAbort.signal,
+            redirect: 'follow',
+            headers: { 'User-Agent': userAgent }
+          });
 
-        if (response.url && !updateChecker.isSafeGitHubUrl(response.url)) {
-          throw new Error('Redirected to an untrusted download host.');
-        }
+          if (!response || !response.ok) {
+            throw new Error(`Download failed with HTTP ${response?.status || 'error'}.`);
+          }
 
-        const totalBytes = Number(response.headers.get('content-length') || 0);
-        if (!updateDownloadState.totalBytes && Number.isFinite(totalBytes) && totalBytes > 0) {
-          updateDownloadState.totalBytes = totalBytes;
-        }
+          if (response.url && !updateChecker.isSafeGitHubUrl(response.url)) {
+            throw new Error('Redirected to an untrusted download host.');
+          }
 
-        if (!response.body || typeof response.body.getReader !== 'function') {
-          throw new Error('Streaming response body is unavailable.');
-        }
+          const totalBytes = Number(response.headers.get('content-length') || 0);
+          if (!updateDownloadState.totalBytes && Number.isFinite(totalBytes) && totalBytes > 0) {
+            updateDownloadState.totalBytes = totalBytes;
+          }
 
-        writeStream = fs.createWriteStream(partPath, { highWaterMark: 4 * 1024 * 1024 });
-        let streamError = null;
-        writeStream.on('error', (err) => {
-          streamError = err;
-        });
-        const reader = response.body.getReader();
+          if (!response.body || typeof response.body.getReader !== 'function') {
+            throw new Error('Streaming response body is unavailable.');
+          }
 
-        let lastEmitAt = Date.now();
-        let lastEmitBytes = 0;
-        let lastPercent = -1;
-        let smoothedBytesPerSec = 0;
+          writeStream = fs.createWriteStream(partPath, { highWaterMark: 4 * 1024 * 1024 });
+          let streamError = null;
+          writeStream.on('error', (err) => {
+            streamError = err;
+          });
+          const reader = response.body.getReader();
 
-        while (true) {
-          if (streamError) throw streamError;
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value && value.byteLength) {
-            const canContinue = writeStream.write(value);
-            if (!canContinue) {
-              await new Promise((resolve, reject) => {
-                const onDrain = () => { cleanup(); resolve(); };
-                const onErr = (err) => { cleanup(); reject(err); };
-                const cleanup = () => {
-                  writeStream?.off('drain', onDrain);
-                  writeStream?.off('error', onErr);
+          let lastEmitAt = Date.now();
+          let lastEmitBytes = 0;
+          let lastPercent = -1;
+          let smoothedBytesPerSec = 0;
+          downloadedBytes = 0;
+
+          while (true) {
+            if (streamError) throw streamError;
+            const { done, value } = await reader.read();
+            if (done) break;
+            resetStallTimer();
+            if (value && value.byteLength) {
+              const canContinue = writeStream.write(value);
+              if (!canContinue) {
+                await new Promise((resolve, reject) => {
+                  const onDrain = () => { cleanup(); resolve(); };
+                  const onErr = (err) => { cleanup(); reject(err); };
+                  const cleanup = () => {
+                    writeStream?.off('drain', onDrain);
+                    writeStream?.off('error', onErr);
+                  };
+                  writeStream.once('drain', onDrain);
+                  writeStream.once('error', onErr);
+                });
+              }
+              downloadedBytes += value.byteLength;
+              const total = updateDownloadState.totalBytes;
+              const percent = total > 0 ? Math.min(99, Math.round((downloadedBytes / total) * 100)) : 0;
+              const now = Date.now();
+              const elapsedMs = now - lastEmitAt;
+              if (elapsedMs >= 160 || (percent !== lastPercent && elapsedMs >= 80)) {
+                const instantBps = elapsedMs > 0 ? ((downloadedBytes - lastEmitBytes) * 1000) / elapsedMs : 0;
+                smoothedBytesPerSec = smoothedBytesPerSec > 0
+                  ? Math.round(smoothedBytesPerSec * 0.55 + instantBps * 0.45)
+                  : Math.round(instantBps);
+                lastPercent = percent;
+                lastEmitAt = now;
+                lastEmitBytes = downloadedBytes;
+                const remainingBytes = total > 0 ? Math.max(0, total - downloadedBytes) : 0;
+                const etaSeconds = smoothedBytesPerSec > 1024 && remainingBytes > 0
+                  ? Math.ceil(remainingBytes / smoothedBytesPerSec)
+                  : null;
+                updateDownloadState = {
+                  ...updateDownloadState,
+                  status: 'downloading',
+                  phase: 'downloading',
+                  downloadedBytes,
+                  percent,
+                  bytesPerSec: Math.max(0, smoothedBytesPerSec),
+                  etaSeconds
                 };
-                writeStream.once('drain', onDrain);
-                writeStream.once('error', onErr);
-              });
-            }
-            downloadedBytes += value.byteLength;
-            const total = updateDownloadState.totalBytes;
-            const percent = total > 0 ? Math.min(100, Math.round((downloadedBytes / total) * 100)) : 0;
-            const now = Date.now();
-            const elapsedMs = now - lastEmitAt;
-            if (elapsedMs >= 200 || (percent !== lastPercent && elapsedMs >= 80)) {
-              const instantBps = elapsedMs > 0 ? ((downloadedBytes - lastEmitBytes) * 1000) / elapsedMs : 0;
-              smoothedBytesPerSec = smoothedBytesPerSec > 0
-                ? Math.round(smoothedBytesPerSec * 0.55 + instantBps * 0.45)
-                : Math.round(instantBps);
-              lastPercent = percent;
-              lastEmitAt = now;
-              lastEmitBytes = downloadedBytes;
-              updateDownloadState = {
-                ...updateDownloadState,
-                status: 'downloading',
-                downloadedBytes,
-                percent,
-                bytesPerSec: smoothedBytesPerSec
-              };
-              emitUpdateDownloadProgress(updateDownloadState);
+                emitUpdateDownloadProgress(updateDownloadState);
+              }
             }
           }
-        }
 
-        if (streamError) throw streamError;
-        await new Promise((resolve, reject) => {
-          writeStream.end((err) => (err ? reject(err) : resolve()));
-        });
-        writeStream = null;
+          if (streamError) throw streamError;
+          await new Promise((resolve, reject) => {
+            writeStream.end((err) => (err ? reject(err) : resolve()));
+          });
+          writeStream = null;
+        } finally {
+          if (stallTimer) clearTimeout(stallTimer);
+          updateDownloadController.signal.removeEventListener('abort', onParentAbort);
+        }
       }
 
       try { fs.unlinkSync(targetPath); } catch (e) {}
       fs.renameSync(partPath, targetPath);
+
+      updateDownloadState = {
+        ...updateDownloadState,
+        status: 'downloading',
+        phase: 'verifying',
+        downloadedBytes,
+        percent: 99,
+        bytesPerSec: 0,
+        etaSeconds: null
+      };
+      emitUpdateDownloadProgress(updateDownloadState);
 
       let expectedSha256 = '';
       try {
@@ -2931,6 +2946,7 @@ ipcMain.handle('updates:download', async (event, options = {}) => {
       if (expectedSha256) {
         const shaResult = updateChecker.verifyFileSha256(targetPath, expectedSha256);
         if (!shaResult.valid) {
+          console.warn('[Updater] SHA-256 mismatch:', shaResult);
           try { fs.unlinkSync(targetPath); } catch (e) {}
           throw new Error('Downloaded installer failed SHA-256 verification.');
         }
@@ -3103,17 +3119,25 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
     const saved = {};
     const timestamp = Date.now();
 
-    const appIdMatch = gameId.match(/pc_steam_(\d+)/) || (data?.appId ? ['', String(data.appId)] : null);
-    const appId = appIdMatch ? appIdMatch[1] : null;
+    // Only numeric Steam App IDs can query Steam librarycache / Steam CDN; Epic hex appNames and Xbox ids must not be treated as Steam ids.
+    const rawAppId = data?.appId || (gameId.match(/pc_steam_(\d+)/) || [])[1] || '';
+    const appId = /^\d+$/.test(String(rawAppId).trim()) ? String(rawAppId).trim() : null;
+
+    const writeCachedImage = (buffer, filename) => {
+      if (!buffer || buffer.length < 128) return null;
+      const filePath = path.join(cacheDir, filename);
+      fs.writeFileSync(filePath, buffer);
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).size < 128) return null;
+      return `/assets/cache/games/${safeId}/${filename}?t=${timestamp}`;
+    };
 
     async function saveImage(source, filename) {
       if (source && typeof source === 'string') {
         if (source.includes('base64,')) {
           const base64Data = source.split('base64,')[1];
           const buffer = Buffer.from(base64Data, 'base64');
-          const filePath = path.join(cacheDir, filename);
-          fs.writeFileSync(filePath, buffer);
-          return `/assets/cache/games/${safeId}/${filename}?t=${timestamp}`;
+          const savedPath = writeCachedImage(buffer, filename);
+          if (savedPath) return savedPath;
         }
         if (source.startsWith('http://') || source.startsWith('https://')) {
           try {
@@ -3122,15 +3146,17 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
               const arrBuf = await resp.arrayBuffer();
               const buffer = Buffer.from(arrBuf);
               if (buffer.length < 1024) return null;
-              const filePath = path.join(cacheDir, filename);
-              fs.writeFileSync(filePath, buffer);
-              return `/assets/cache/games/${safeId}/${filename}?t=${timestamp}`;
+              const savedPath = writeCachedImage(buffer, filename);
+              if (savedPath) return savedPath;
             }
           } catch (fetchErr) {
             console.warn(`[Electron Cache] Network fetch error for ${source}:`, fetchErr.message);
           }
         }
-        if (source.startsWith('/assets/')) {
+        if (source.startsWith('/assets/') && !source.includes('/assets/cache/')) {
+          return source;
+        }
+        if (/^data:image\//i.test(source)) {
           return source;
         }
       }
@@ -3150,6 +3176,10 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
               if (fs.existsSync(localSrc)) {
                 const filePath = path.join(cacheDir, filename);
                 fs.copyFileSync(localSrc, filePath);
+                if (fs.statSync(filePath).size < 128) {
+                  try { fs.unlinkSync(filePath); } catch (e) {}
+                  continue;
+                }
                 return `/assets/cache/games/${safeId}/${filename}?t=${timestamp}`;
               }
             }
@@ -3164,11 +3194,13 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
             ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_hero.jpg`
             : `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/logo.png`;
           const resp = await fetch(cdnPath);
-          if (resp.ok) {
+          if (resp.ok && (resp.headers.get('content-type') || '').startsWith('image/')) {
             const arrBuf = await resp.arrayBuffer();
-            const filePath = path.join(cacheDir, filename);
-            fs.writeFileSync(filePath, Buffer.from(arrBuf));
-            return `/assets/cache/games/${safeId}/${filename}?t=${timestamp}`;
+            const buffer = Buffer.from(arrBuf);
+            if (buffer.length >= 1024) {
+              const savedPath = writeCachedImage(buffer, filename);
+              if (savedPath) return savedPath;
+            }
           }
         } catch (e) {}
       }
@@ -3742,7 +3774,7 @@ const KNOWN_REAL_GAMES_METADATA = {
   '2050650': { title: 'Resident Evil 4', studio: 'Capcom • Survival Horror', genre: 'Action • Survival Horror', installSize: '67 GB', tileIcon: '/assets/games/re4/tile.webp', heroBg: '/assets/games/re4/hero.webp', logoImg: '/assets/games/re4/logo.png' },
   '2215430': { title: "Ghost of Tsushima DIRECTOR'S CUT", studio: 'Sucker Punch • PlayStation PC Publishing', genre: 'Action Adventure • Samurai Epic', installSize: '75 GB', tileIcon: '/assets/games/got/tile.webp', heroBg: '/assets/games/got/hero.webp', logoImg: '/assets/games/got/logo.png' },
   '2322010': { title: 'God of War Ragnarök', studio: 'Santa Monica Studio • PlayStation PC', genre: 'Action • Mythological Epic', installSize: '190 GB', tileIcon: '/assets/games/gowragnarok/tile.webp', heroBg: '/assets/games/gowragnarok/hero.webp' },
-  '2358720': { title: 'Black Myth: Wukong', studio: 'Game Science • Action RPG', genre: 'Action RPG • Journey to the West', installSize: '130 GB', tileIcon: '/assets/games/wukong/ps5_tile.webp', heroBg: '/assets/games/wukong/ps5_hero.webp', logoImg: '/assets/games/wukong/logo.png' },
+  '2358720': { title: 'Black Myth: Wukong', studio: 'Game Science • Action RPG', genre: 'Action RPG • Journey to the West', installSize: '130 GB', tileIcon: '/assets/games/wukong/tile.jpg', heroBg: '/assets/games/wukong/hero.jpg', logoImg: '/assets/games/wukong/logo.png' },
   '2440510': { title: 'Forza Motorsport', studio: 'Turn 10 Studios • Xbox Game Studios', genre: 'Track Racing • Motorsport Simulation', installSize: '130 GB', tileIcon: '/assets/games/forzamotorsport/tile.jpg', heroBg: '/assets/games/forzamotorsport/hero.jpg', logoImg: '/assets/games/forzamotorsport/logo.png' },
   '2483190': { title: 'Forza Horizon 6', studio: 'Playground Games • Xbox Game Studios', genre: 'Open World Racing • Simulation', installSize: '167 GB', tileIcon: '/assets/games/forza6/tile.jpg', heroBg: '/assets/games/forza6/hero.jpg', logoImg: '/assets/games/forza6/logo.png' },
   '2531310': { title: 'The Last of Us™ Part II Remastered', studio: 'Naughty Dog • PlayStation PC', genre: 'Action Adventure • Post-Apocalyptic', installSize: '150 GB', tileIcon: '/assets/games/tlou2/tile.webp', heroBg: '/assets/games/tlou2/hero.webp', logoImg: '/assets/games/tlou2/logo.png' },
@@ -5283,7 +5315,7 @@ function discoverRiotClientAndGames() {
       installSize: '45.2 GB',
       launchProduct: 'valorant',
       folderName: 'VALORANT',
-      logoImg: '/assets/games/valorant/ps5_logo.svg',
+      logoImg: '/assets/games/valorant/ps5_logo.png',
       heroBg: '/assets/games/valorant/ps5_gamehub_cover.png',
       tileIcon: '/assets/games/valorant/ps5_master.png'
     },
@@ -5838,7 +5870,14 @@ function scanHostStores() {
     for (const g of games) {
       const saved = savedGames.find(s => s && (s.id === g.id || (s.appId && g.appId && String(s.appId) === String(g.appId))));
       if (saved) {
-        if (saved.hasCustomArtwork || saved.customArtwork) {
+        const savedUrls = [saved.logoImg, saved.tileIcon, saved.heroBg].filter(u => typeof u === 'string');
+        const savedIsGenuineUserCustom = Boolean(
+          (saved.hasCustomArtwork || saved.customArtwork) &&
+          !saved.artworkAutoFetched &&
+          (saved.artworkSource === 'User Custom' ||
+            (!saved.artworkSource && savedUrls.some(u => u.startsWith('data:image/'))))
+        );
+        if (savedIsGenuineUserCustom) {
           g.hasCustomArtwork = true;
           g.customArtwork = true;
           if (saved.heroBg) g.heroBg = saved.heroBg;
@@ -6828,29 +6867,45 @@ function detectInstalledMediaApps() {
   });
   const hasPackage = (prefixes) => uwpPackages.some(pkg => prefixes.some(pref => pkg.startsWith(pref)));
 
+  const hasChromiumBrowser = anyExists([
+    path.join(programFiles, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+    path.join(programFilesX86, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+    path.join(localAppData, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+    path.join(programFilesX86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe')
+  ]);
+
   return {
-    youtube: shortcuts.has('youtube') || hasPackage(['google.youtube', 'youtube']),
-    'youtube-music': shortcuts.has('youtube music') || anyExists([
+    youtube: hasChromiumBrowser || shortcuts.has('youtube') || hasPackage(['google.youtube', 'youtube']),
+    'youtube-music': hasChromiumBrowser || shortcuts.has('youtube music') || anyExists([
       path.join(localAppData, 'youtube-music-desktop-app', 'YouTube Music Desktop App.exe'),
       path.join(localAppData, 'Programs', 'youtube-music', 'YouTube Music.exe'),
       path.join(localAppData, 'Programs', 'YouTube Music', 'YouTube Music.exe')
     ]),
-    spotify: shortcuts.has('spotify') || anyExists([
+    spotify: hasChromiumBrowser || shortcuts.has('spotify') || anyExists([
       path.join(appData, 'Spotify', 'Spotify.exe'),
       path.join(localAppData, 'Spotify', 'Spotify.exe'),
       path.join(programFiles, 'Spotify', 'Spotify.exe'),
       path.join(programFilesX86, 'Spotify', 'Spotify.exe')
     ]) || hasPackage(['spotifyab.spotifymusic']),
-    netflix: shortcuts.has('netflix') || hasPackage(['4df9e0f8.netflix']),
+    netflix: hasChromiumBrowser || shortcuts.has('netflix') || hasPackage(['4df9e0f8.netflix']),
     discord: shortcuts.has('discord') || anyExists([
+      path.join(localAppData, 'Discord', 'Discord.exe'),
       path.join(localAppData, 'Discord', 'Update.exe'),
       path.join(localAppData, 'DiscordCanary', 'Update.exe'),
       path.join(localAppData, 'DiscordPTB', 'Update.exe')
     ]) || hasPackage(['discord.', '5319275a.discord']),
-    twitch: shortcuts.has('twitch') || anyExists([
+    twitch: hasChromiumBrowser || shortcuts.has('twitch') || anyExists([
       path.join(appData, 'Twitch', 'Bin', 'Twitch.exe'),
       path.join(localAppData, 'Twitch', 'Bin', 'Twitch.exe')
-    ]) || hasPackage(['twitchinteractive.'])
+    ]) || hasPackage(['twitchinteractive.']),
+    vlc: shortcuts.has('vlc') || shortcuts.has('vlc media player') || anyExists([
+      path.join(programFiles, 'VideoLAN', 'VLC', 'vlc.exe'),
+      path.join(programFilesX86, 'VideoLAN', 'VLC', 'vlc.exe')
+    ])
   };
 }
 
@@ -7414,29 +7469,111 @@ ipcMain.handle('discord:get-friends', async (event) => {
 let discordOpenInFlight = null;
 
 async function isDiscordProcessRunning() {
-  try {
-    const { stdout } = await execFileAsync('tasklist.exe', ['/FI', 'IMAGENAME eq Discord.exe', '/NH'], {
+  const imageNames = ['Discord.exe', 'DiscordPTB.exe', 'DiscordCanary.exe'];
+  const outputs = await Promise.all(imageNames.map((imageName) =>
+    execFileAsync('tasklist.exe', ['/FI', `IMAGENAME eq ${imageName}`, '/NH'], {
       windowsHide: true,
       timeout: 2500
-    });
-    return /Discord\.exe/i.test(String(stdout || ''));
-  } catch {
-    return false;
-  }
+    }).then(({ stdout }) => String(stdout || '')).catch(() => '')
+  ));
+  return outputs.some((stdout, index) => stdout.toLowerCase().includes(imageNames[index].toLowerCase()));
 }
 
-async function tryFocusDiscordWindow(procBase = 'Discord') {
+async function tryFocusDiscordWindow(procBase = 'Discord', timeoutMs = 0) {
   if (process.platform !== 'win32') return false;
-  const focusPs = [
-    'Add-Type -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow); [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);\' -Name WinFocus -Namespace MyraaDiscord -ErrorAction SilentlyContinue;',
-    `$p = Get-Process -Name '${procBase}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1;`,
-    'if ($p) { [void][MyraaDiscord.WinFocus]::AllowSetForegroundWindow(-1); [void][MyraaDiscord.WinFocus]::ShowWindow($p.MainWindowHandle, 9); [void][MyraaDiscord.WinFocus]::SetForegroundWindow($p.MainWindowHandle); "FOCUSED" }'
-  ].join(' ');
+  const maxLoops = timeoutMs > 0 ? Math.max(1, Math.ceil(timeoutMs / 150)) : 1;
+  const safeProcBase = String(procBase || 'Discord').replace(/'/g, "''").toLowerCase();
+  const focusPs = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class MyraaDiscordFocus {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc e, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+  public static List<object[]> ListWindows() {
+    var windows = new List<object[]>();
+    EnumWindows((h, l) => {
+      var sb = new StringBuilder(512);
+      int len = GetWindowText(h, sb, 512);
+      if (len <= 0) return true;
+      uint pid = 0;
+      GetWindowThreadProcessId(h, out pid);
+      windows.Add(new object[] { h.ToInt64(), (int)pid, sb.ToString() });
+      return true;
+    }, IntPtr.Zero);
+    return windows;
+  }
+}
+'@ -ErrorAction SilentlyContinue
+$procNames = @('${safeProcBase}', 'discord', 'discordptb', 'discordcanary')
+for ($i = 0; $i -lt ${maxLoops}; $i++) {
+  $discordPids = @{}
+  foreach ($n in $procNames) {
+    foreach ($p in (Get-Process -Name $n -ErrorAction SilentlyContinue)) {
+      $discordPids[[int]$p.Id] = $true
+    }
+  }
+  $best = $null
+  foreach ($row in [MyraaDiscordFocus]::ListWindows()) {
+    $hwnd = [Int64]$row[0]
+    $winPid = [Int32]$row[1]
+    $title = [string]$row[2]
+    if (-not $discordPids.ContainsKey($winPid)) { continue }
+    if ($title -notmatch 'Discord') { continue }
+    if ($title -match 'Overlay Input Trap|Default IME|MSCTFIME|DDE Server|GDI\\+ Window') { continue }
+    $score = 0
+    if ($title -like '* - Discord*' -or $title -eq 'Discord') { $score += 100 }
+    if ([MyraaDiscordFocus]::IsWindowVisible([IntPtr]::new($hwnd))) { $score += 10 }
+    if (-not $best -or $score -gt $best.Score) {
+      $best = [PSCustomObject]@{ Hwnd = $hwnd; Id = $winPid; Title = $title; Score = $score }
+    }
+  }
+  if ($best) {
+    $h = [IntPtr]::new([Int64]$best.Hwnd)
+    [void][MyraaDiscordFocus]::AllowSetForegroundWindow(-1)
+    if (-not [MyraaDiscordFocus]::IsWindowVisible($h)) { [void][MyraaDiscordFocus]::ShowWindow($h, 5) }
+    if ([MyraaDiscordFocus]::IsIconic($h)) { [void][MyraaDiscordFocus]::ShowWindow($h, 9) }
+    if ([MyraaDiscordFocus]::GetForegroundWindow() -ne $h) {
+      $fg = [MyraaDiscordFocus]::GetForegroundWindow()
+      $fgPid = 0
+      $fgThread = 0
+      if ($fg -ne [IntPtr]::Zero) { $fgThread = [MyraaDiscordFocus]::GetWindowThreadProcessId($fg, [ref]$fgPid) }
+      $myThread = [MyraaDiscordFocus]::GetCurrentThreadId()
+      if ($fgThread -ne 0 -and $fgThread -ne $myThread) {
+        [void][MyraaDiscordFocus]::AttachThreadInput($fgThread, $myThread, $true)
+      }
+      [void][MyraaDiscordFocus]::ShowWindow($h, 5)
+      [void][MyraaDiscordFocus]::BringWindowToTop($h)
+      [void][MyraaDiscordFocus]::SetForegroundWindow($h)
+      if ($fgThread -ne 0 -and $fgThread -ne $myThread) {
+        [void][MyraaDiscordFocus]::AttachThreadInput($fgThread, $myThread, $false)
+      }
+    }
+    "FOCUSED"
+    break
+  }
+  ${maxLoops > 1 ? 'Start-Sleep -Milliseconds 150' : ''}
+}
+`;
   try {
     const { stdout } = await execFileAsync(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', focusPs],
-      { windowsHide: true, timeout: 4000 }
+      { windowsHide: true, timeout: Math.max(4000, timeoutMs + 2500) }
     );
     return /FOCUSED/.test(String(stdout || ''));
   } catch {
@@ -7448,10 +7585,206 @@ function ensureMainWindowBehindExternalApp() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
       mainWindow.setAlwaysOnTop(false);
+      if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
       if (mainWindow.isMinimized()) mainWindow.restore();
     } catch (e) {}
   }
 }
+
+let discordWindowWatch = null;
+
+function stopDiscordWindowWatch() {
+  if (!discordWindowWatch) return;
+  try { discordWindowWatch.kill(); } catch (e) {}
+  discordWindowWatch = null;
+}
+
+function getMainWindowNativeHandleValue() {
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return 0;
+    const handleBuffer = mainWindow.getNativeWindowHandle();
+    if (!handleBuffer || handleBuffer.length < 4) return 0;
+    return handleBuffer.length >= 8
+      ? Number(handleBuffer.readBigUInt64LE(0))
+      : handleBuffer.readUInt32LE(0);
+  } catch (e) {
+    return 0;
+  }
+}
+
+// Discord's close button hides its window into the system tray, but Windows can
+// leave that invisible window as the system-wide foreground window. When that
+// happens every key press goes to a hidden Discord window, so MYRAA looks focused
+// yet stops responding to input entirely. This watchdog notices that orphaned
+// state and hands the foreground back to MYRAA. It runs for as long as Discord is
+// running (or up to six hours), and restores focus every time Discord flips into
+// the hidden-foreground state, not just once.
+function startDiscordWindowWatch() {
+  if (process.platform !== 'win32') return;
+  const myraaHwnd = getMainWindowNativeHandleValue();
+  if (!myraaHwnd) return;
+  stopDiscordWindowWatch();
+
+  const graceMs = 30000;
+  const maxMs = 6 * 60 * 60 * 1000;
+  const watchPs = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+public class MyraaDiscordWatch {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int dwProcessId);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+
+  static bool IsDiscordProcess(int pid) {
+    try {
+      string name = Process.GetProcessById(pid).ProcessName.ToLowerInvariant();
+      return name == "discord" || name == "discordptb" || name == "discordcanary";
+    } catch { return false; }
+  }
+
+  static void ForceForeground(IntPtr h) {
+    IntPtr fg = GetForegroundWindow();
+    uint fgPid = 0;
+    uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out fgPid);
+    uint myThread = GetCurrentThreadId();
+    if (fgThread != 0 && fgThread != myThread) AttachThreadInput(fgThread, myThread, true);
+    if (IsIconic(h)) ShowWindow(h, 9); else ShowWindow(h, 5);
+    BringWindowToTop(h);
+    AllowSetForegroundWindow(-1);
+    SetForegroundWindow(h);
+    if (fgThread != 0 && fgThread != myThread) AttachThreadInput(fgThread, myThread, false);
+  }
+
+  public static void Run(long myraaHandle, int graceMs, int maxMs) {
+    IntPtr myraa = new IntPtr(myraaHandle);
+    int started = Environment.TickCount;
+    bool sawDiscord = false;
+    int tick = 0;
+    while (Environment.TickCount - started < maxMs) {
+      if (!IsWindow(myraa)) { Console.Out.WriteLine("EXIT"); Console.Out.Flush(); return; }
+
+      // Checking process lists is comparatively expensive, so do it every ~3s.
+      if (tick % 9 == 0) {
+        bool running = Process.GetProcessesByName("Discord").Length > 0
+          || Process.GetProcessesByName("DiscordPTB").Length > 0
+          || Process.GetProcessesByName("DiscordCanary").Length > 0;
+        if (running) sawDiscord = true;
+        else if (sawDiscord || Environment.TickCount - started > graceMs) {
+          Console.Out.WriteLine("EXIT");
+          Console.Out.Flush();
+          return;
+        }
+      }
+      tick++;
+
+      IntPtr fg = GetForegroundWindow();
+      if (fg != IntPtr.Zero && fg != myraa) {
+        uint fgPid = 0;
+        GetWindowThreadProcessId(fg, out fgPid);
+        if (fgPid > 0 && IsDiscordProcess((int)fgPid) && !IsWindowVisible(fg)) {
+          // Never pull MYRAA out of the tray/minimized state on our own.
+          if (!IsIconic(myraa)) {
+            ForceForeground(myraa);
+            if (GetForegroundWindow() == myraa) {
+              Console.Out.WriteLine("RESTORE");
+              Console.Out.Flush();
+            } else {
+              // Foreground handoff was refused; back off briefly and retry.
+              System.Threading.Thread.Sleep(1200);
+            }
+          }
+        }
+      }
+      System.Threading.Thread.Sleep(350);
+    }
+  }
+}
+'@ -ErrorAction SilentlyContinue
+[MyraaDiscordWatch]::Run([Int64]${myraaHwnd}, ${graceMs}, ${maxMs})
+`;
+
+  try {
+    const watcher = child_process.spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', watchPs],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    discordWindowWatch = watcher;
+
+    let output = '';
+    const flushOutput = () => {
+      let newlineIndex = output.indexOf('\n');
+      while (newlineIndex >= 0) {
+        const line = output.slice(0, newlineIndex).trim();
+        output = output.slice(newlineIndex + 1);
+        if (line.includes('RESTORE')) {
+          restoreMainWindowToFront();
+        } else if (line.includes('EXIT')) {
+          if (discordWindowWatch === watcher) discordWindowWatch = null;
+        }
+        newlineIndex = output.indexOf('\n');
+      }
+    };
+    watcher.stdout?.on('data', (chunk) => {
+      output += String(chunk || '');
+      if (output.length > 4096) output = output.slice(-4096);
+      flushOutput();
+    });
+
+    const clearWatcher = () => {
+      if (discordWindowWatch === watcher) discordWindowWatch = null;
+    };
+    watcher.on('exit', clearWatcher);
+    watcher.on('error', clearWatcher);
+  } catch (e) {
+    discordWindowWatch = null;
+  }
+}
+
+ipcMain.handle('media:discover', async (event, forceRefresh = false) => {
+  if (!isTrustedIpcSender(event)) return { browsers: [], apps: {} };
+  return mediaIntegration.discoverInstalledMedia(Boolean(forceRefresh));
+});
+
+ipcMain.handle('media:launch', async (event, payload = {}) => {
+  if (!isTrustedIpcSender(event)) return { success: false, error: 'Unauthorized IPC sender' };
+  const targetUrl = String(payload?.url || '').trim();
+  if (targetUrl && !isAllowedExternalUrl(targetUrl)) {
+    return { success: false, error: 'Blocked media URL protocol' };
+  }
+  return mediaIntegration.launchMediaTarget(payload, { shell, mainWindow });
+});
+
+ipcMain.handle('media:focus', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  return mediaIntegration.focusMediaWindow();
+});
+
+ipcMain.handle('media:close', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  return mediaIntegration.closeMediaWindow();
+});
+
+ipcMain.handle('media:now-playing', async (event) => {
+  if (!isTrustedIpcSender(event)) return { available: false, playing: false };
+  return mediaIntegration.getNowPlaying();
+});
+
+ipcMain.handle('media:control', async (event, action) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  return mediaIntegration.sendMediaControl(action);
+});
 
 ipcMain.handle('discord:open', async (event) => {
   if (!isTrustedIpcSender(event)) return { success: false };
@@ -7465,39 +7798,55 @@ ipcMain.handle('discord:open', async (event) => {
         const procBase = path.basename(exeName, '.exe');
         const alreadyRunning = await isDiscordProcessRunning();
 
+        // Start the foreground watchdog before touching Discord: it keeps MYRAA
+        // responsive if Discord hides to tray while still owning the foreground.
+        startDiscordWindowWatch();
+
         if (alreadyRunning) {
           ensureMainWindowBehindExternalApp();
           let focused = await tryFocusDiscordWindow(procBase);
           if (!focused) {
-            // Discord is likely minimized to the system tray (MainWindowHandle == 0).
-            // Triggering discord:// asks the running instance to un-hide its window.
-            try { await shell.openExternal('discord://-/channels/@me'); } catch (e) {}
-            for (let i = 0; i < 12; i += 1) {
-              await new Promise((r) => setTimeout(r, 220));
-              focused = await tryFocusDiscordWindow(procBase);
-              if (focused) break;
-            }
+            // A running Discord often refuses ShowWindow while in the tray; the
+            // deep link asks Discord itself to reveal the channel window again.
+            try {
+              await shell.openExternal('discord://-/channels/@me');
+            } catch (e) {}
+            focused = await tryFocusDiscordWindow(procBase, 4000);
           }
-          if (focused) await tryFocusDiscordWindow(procBase);
-          return { success: true, method: 'desktop', focused };
+          if (!focused) {
+            // Discord may be minimized to the system tray with MainWindowHandle == 0.
+            // Re-run the launcher stub, then keep polling for the real window: the
+            // top-level Discord.exe stub can open a brief black window and exit.
+            const spawnDiscord = () => {
+              const c = child_process.spawn(updateExe, ['--processStart', exeName], {
+                cwd: path.dirname(updateExe),
+                detached: true,
+                stdio: 'ignore',
+                windowsHide: false
+              });
+              c.unref();
+            };
+            try { spawnDiscord(); } catch (e) {}
+            focused = await tryFocusDiscordWindow(procBase, 5000);
+          }
+          if (focused) {
+            return { success: true, method: 'desktop', focused: true };
+          }
+          // Even if MainWindowHandle wasn't reported yet, Discord was spawned — keep MYRAA behind it
+          return { success: true, method: 'desktop', focused: false };
         }
 
         const child = child_process.spawn(updateExe, ['--processStart', exeName], {
+          cwd: path.dirname(updateExe),
           detached: true,
           stdio: 'ignore',
-          windowsHide: true
+          windowsHide: false
         });
         child.unref();
 
         // Keep MYRAA open underneath and bring Discord to the front once ready
         ensureMainWindowBehindExternalApp();
-        let focused = false;
-        for (let i = 0; i < 24; i += 1) {
-          await new Promise((r) => setTimeout(r, 300));
-          focused = await tryFocusDiscordWindow(procBase);
-          if (focused) break;
-        }
-        if (focused) await tryFocusDiscordWindow(procBase);
+        const focused = await tryFocusDiscordWindow(procBase, 7000);
         return { success: true, method: 'desktop', focused };
       }
 
@@ -8231,6 +8580,7 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   stopLaunchReadinessWatcher();
+  stopDiscordWindowWatch();
   stopGameplayTimerResolution();
   stopDiscordGateway();
   setMyraaProcessPriorities(false);

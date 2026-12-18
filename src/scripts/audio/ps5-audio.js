@@ -210,6 +210,64 @@ class PS5AudioEngine {
     });
   }
 
+  // Soft 2-second startup chime (theme-tuned bell swell). Lands when the logo ignites.
+  playBootChime(themeId = 'cosmos-gold') {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const chimeMap = {
+      'cosmos-gold': [392.0, 587.33, 783.99],        // G4 D5 G5
+      'anniversary-retro': [392.0, 523.25, 783.99],  // G4 C5 G5
+      'playstation-blue': [329.63, 493.88, 659.25],  // E4 B4 E5
+      'spiderman-symbiote': [293.66, 440.0, 587.33], // D4 A4 D5
+      'astro-bot': [440.0, 659.25, 987.77]           // A4 E5 B5
+    };
+    const notes = chimeMap[themeId] || chimeMap['cosmos-gold'];
+
+    // Warm low swell under the bell tones
+    const pad = this.ctx.createOscillator();
+    const padGain = this.ctx.createGain();
+    pad.type = 'sine';
+    pad.frequency.setValueAtTime(notes[0] / 2, now);
+    padGain.gain.setValueAtTime(0.0001, now);
+    padGain.gain.linearRampToValueAtTime(0.055, now + 0.28);
+    padGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.0);
+    pad.connect(padGain);
+    padGain.connect(this.ctx.destination);
+    pad.start(now);
+    pad.stop(now + 2.05);
+
+    // Crystal bell notes with a soft upper harmonic
+    notes.forEach((freq, idx) => {
+      const startAt = now + 0.04 + idx * 0.11;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, startAt);
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(0.075 / (idx * 0.45 + 1), startAt + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 1.75);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(startAt);
+      osc.stop(startAt + 1.8);
+
+      const harm = this.ctx.createOscillator();
+      const harmGain = this.ctx.createGain();
+      harm.type = 'sine';
+      harm.frequency.setValueAtTime(freq * 2, startAt);
+      harmGain.gain.setValueAtTime(0.0001, startAt);
+      harmGain.gain.linearRampToValueAtTime(0.022 / (idx * 0.5 + 1), startAt + 0.06);
+      harmGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 1.35);
+      harm.connect(harmGain);
+      harmGain.connect(this.ctx.destination);
+      harm.start(startAt);
+      harm.stop(startAt + 1.4);
+    });
+  }
+
   // Signature PlayStation Boot Chords (Theme-Specific Web Audio Synthesis)
   playBootChord(themeId = 'cosmos-gold') {
     if (this.muted) return;

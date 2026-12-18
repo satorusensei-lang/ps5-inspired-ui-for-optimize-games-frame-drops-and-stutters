@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="vlcGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8800"/>
+      <stop offset="100%" stop-color="#e85d00"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="44" fill="#18120e"/>
+  <path d="M128 38 L168 188 L88 188 Z" fill="url(#vlcGrad)"/>
+  <path d="M106 102 L150 102 L156 126 L100 126 Z" fill="#ffffff"/>
+  <path d="M95 148 L161 148 L166 170 L90 170 Z" fill="#ffffff"/>
+  <rect x="64" y="184" width="128" height="22" rx="8" fill="#ff7a00"/>
+</svg>

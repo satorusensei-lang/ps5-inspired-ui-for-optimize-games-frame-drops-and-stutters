@@ -32,7 +32,7 @@
       }
     }
 
-    // Failsafe Watchdog: force dissolve boot screen after 3.8s if not already dissolved
+    // Failsafe Watchdog: force dissolve boot screen after 6.5s if not already dissolved
     window.addEventListener('DOMContentLoaded', function() {
       setTimeout(function() {
         try {
@@ -43,10 +43,10 @@
             setTimeout(function() {
               boot.classList.add('hidden');
               boot.style.display = 'none';
-            }, 600);
+            }, 720);
           }
         } catch (e) {}
-      }, 3800);
+      }, 6500);
     });
   </script>
 </head>
@@ -54,15 +54,26 @@
   <!-- ====================================================================
        PlayStation 5 Authentic Boot / Opening Animation & Auto-Sync
        ==================================================================== -->
-  <div id="ps5-boot-screen" class="ps5-boot-screen">
+  <div id="ps5-boot-screen" class="ps5-boot-screen boot-ready">
     <canvas id="ps5-boot-canvas" class="ps5-boot-canvas"></canvas>
     <div class="ps5-boot-center">
       <div class="ps5-boot-logo-box">
-        <svg class="ps5-boot-svg-logo" viewBox="0 0 24 24" width="112" height="90" fill="#ffffff">
-          <path d="M15.858 11.451c-.313.395-1.079.676-1.079.676l-5.696 2.046v-1.509l4.192-1.493c.476-.17.549-.412.162-.538c-.386-.127-1.085-.09-1.56.08l-2.794.984v-1.566l.161-.054s.807-.286 1.942-.412c1.135-.125 2.525.017 3.616.43c1.23.39 1.368.962 1.056 1.356M9.625 8.883v-3.86c0-.453-.083-.87-.508-.988c-.326-.105-.528.198-.528.65v9.664l-2.606-.827V2c1.108.206 2.722.692 3.59.985c2.207.757 2.955 1.7 2.955 3.825c0 2.071-1.278 2.856-2.903 2.072Zm-8.424 3.625C-.061 12.15-.271 11.41.304 10.984c.532-.394 1.436-.69 1.436-.69l3.737-1.33v1.515l-2.69.963c-.474.17-.547.411-.161.538c.386.126 1.085.09 1.56-.08l1.29-.469v1.356l-.257.043a8.45 8.45 0 0 1-4.018-.323Z"/>
-        </svg>
+        <div class="boot-logo-layers">
+          <span class="boot-logo-outline" aria-hidden="true">
+            <svg class="ps5-boot-svg-logo" viewBox="0 0 24 24" width="112" height="90" fill="none" aria-hidden="true">
+              <path pathLength="1" d="M15.858 11.451c-.313.395-1.079.676-1.079.676l-5.696 2.046v-1.509l4.192-1.493c.476-.17.549-.412.162-.538c-.386-.127-1.085-.09-1.56.08l-2.794.984v-1.566l.161-.054s.807-.286 1.942-.412c1.135-.125 2.525.017 3.616.43c1.23.39 1.368.962 1.056 1.356M9.625 8.883v-3.86c0-.453-.083-.87-.508-.988c-.326-.105-.528.198-.528.65v9.664l-2.606-.827V2c1.108.206 2.722.692 3.59.985c2.207.757 2.955 1.7 2.955 3.825c0 2.071-1.278 2.856-2.903 2.072Zm-8.424 3.625C-.061 12.15-.271 11.41.304 10.984c.532-.394 1.436-.69 1.436-.69l3.737-1.33v1.515l-2.69.963c-.474.17-.547.411-.161.538c.386.126 1.085.09 1.56-.08l1.29-.469v1.356l-.257.043a8.45 8.45 0 0 1-4.018-.323Z" stroke="#ffffff" stroke-width="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="boot-logo-fill">
+            <svg class="ps5-boot-svg-logo" viewBox="0 0 24 24" width="112" height="90" fill="#ffffff" aria-hidden="true">
+              <path d="M15.858 11.451c-.313.395-1.079.676-1.079.676l-5.696 2.046v-1.509l4.192-1.493c.476-.17.549-.412.162-.538c-.386-.127-1.085-.09-1.56.08l-2.794.984v-1.566l.161-.054s.807-.286 1.942-.412c1.135-.125 2.525.017 3.616.43c1.23.39 1.368.962 1.056 1.356M9.625 8.883v-3.86c0-.453-.083-.87-.508-.988c-.326-.105-.528.198-.528.65v9.664l-2.606-.827V2c1.108.206 2.722.692 3.59.985c2.207.757 2.955 1.7 2.955 3.825c0 2.071-1.278 2.856-2.903 2.072Zm-8.424 3.625C-.061 12.15-.271 11.41.304 10.984c.532-.394 1.436-.69 1.436-.69l3.737-1.33v1.515l-2.69.963c-.474.17-.547.411-.161.538c.386.126 1.085.09 1.56-.08l1.29-.469v1.356l-.257.043a8.45 8.45 0 0 1-4.018-.323Z"/>
+            </svg>
+          </span>
+        </div>
       </div>
-      <div class="ps5-boot-subtext" id="ps5-boot-subtext">Play Has No Limits™</div>
+      <div class="ps5-boot-subtext" id="ps5-boot-subtext" aria-label="Play Has No Limits">
+        <span class="boot-tagline-text" aria-hidden="true">Play Has No Limits<span class="boot-trademark">™</span></span>
+      </div>
     </div>
   </div>
 
@@ -245,7 +256,7 @@
           </span>
         </div>
         <div class="ps5-hero-brand-slot">
-          <img id="ps5-hero-logo" class="ps5-hero-logo" alt="Game Logo" style="display: none;" />
+          <img id="ps5-hero-logo" class="ps5-hero-logo" alt="Game Logo" decoding="async" style="display: none;" />
           <h1 id="ps5-hero-title" class="ps5-game-title">
             Black Myth: Wukong
           </h1>
@@ -414,7 +425,7 @@
             <div class="ps5-hub-line" id="ps5-hub-plus-title">Harry Potter: Quidditch Champions</div>
             <span class="ps5-hub-tag">PS5</span><span class="ps5-hub-tag">PS4</span>
           </div>
-          <img class="ps5-hub-plus-art" id="ps5-hub-plus-art" alt="" />
+          <img class="ps5-hub-plus-art" id="ps5-hub-plus-art" alt="" loading="lazy" decoding="async" />
         </div>
       </div>
 
@@ -472,7 +483,7 @@
 
       <!-- Wishlist rail -->
       <div class="ps5-hub-card ps5-hub-wishlist" role="button" tabindex="0" data-hub-type="wishlist" data-hub-col="3" data-hub-row="1" style="grid-column:4;grid-row:1 / span 3;" aria-label="Wishlist">
-        <img class="ps5-hub-wishlist-art" id="ps5-hub-wishlist-art" alt="" />
+        <img class="ps5-hub-wishlist-art" id="ps5-hub-wishlist-art" alt="" loading="lazy" decoding="async" />
         <div class="ps5-hub-wishlist-scrim"></div>
         <div class="ps5-hub-wishlist-label">
           <span class="ps5-hub-ico">
@@ -487,7 +498,7 @@
     <!-- Bottom Right Promotional / Store Card -->
     <div id="ps5-widget-promo-card" class="ps5-widget-promo-card" title="Special Offer / Store Details">
       <div class="ps5-promo-art-wrap">
-        <img id="ps5-promo-img" class="ps5-promo-img" src="/assets/games/wukong/steam_library_hero.jpg" alt="Promotional Artwork" />
+        <img id="ps5-promo-img" class="ps5-promo-img" src="/assets/games/wukong/steam_library_hero.jpg" alt="Promotional Artwork" loading="lazy" decoding="async" />
         <div class="ps5-promo-art-overlay"></div>
       </div>
       <div class="ps5-promo-info">
@@ -589,20 +600,31 @@
           </div>
         </div>
 
-        <!-- Card 3: Spotify Media Player Card -->
+        <!-- Card 3: Live Media & SMTC Player Card -->
         <div class="cc-card cc-music-card">
           <div class="cc-card-details">
-            <div class="cc-card-tag" style="color: #10b981;">Spotify Player</div>
-            <h4 class="cc-card-title">Spider-Man 2 Original OST</h4>
-            <p id="cc-music-status-label" class="cc-card-sub">Playing • Track 4: Greater Together</p>
-            <div class="cc-music-controls">
-              <button id="cc-card-music-toggle" class="cc-btn-music-play">
-                <svg id="cc-music-play-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                  <rect x="6" y="4" width="4" height="16"/>
-                  <rect x="14" y="4" width="4" height="16"/>
+            <div id="cc-music-source-tag" class="cc-card-tag" style="color: #10b981;">Media Player</div>
+            <h4 id="cc-music-title" class="cc-card-title">Ready for Playback</h4>
+            <p id="cc-music-status-label" class="cc-card-sub" role="status">Open Spotify, YouTube, or any media app</p>
+            <div class="cc-music-controls" role="toolbar" focusgroup="toolbar wrap" aria-label="Media playback controls">
+              <button id="cc-card-music-prev" type="button" class="cc-btn-music-skip" aria-label="Previous track" title="Previous track">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                  <polygon points="19 20 9 12 19 4 19 20"/>
+                  <rect x="5" y="4" width="2.5" height="16"/>
                 </svg>
               </button>
-              <div class="cc-music-waveform">
+              <button id="cc-card-music-toggle" type="button" class="cc-btn-music-play" aria-label="Play or pause media" aria-pressed="false" title="Play / Pause">
+                <svg id="cc-music-play-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <polygon points="5 3 19 12 5 21 5 3"/>
+                </svg>
+              </button>
+              <button id="cc-card-music-next" type="button" class="cc-btn-music-skip" aria-label="Next track" title="Next track">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                  <polygon points="5 4 15 12 5 20 5 4"/>
+                  <rect x="16.5" y="4" width="2.5" height="16"/>
+                </svg>
+              </button>
+              <div id="cc-music-waveform" class="cc-music-waveform is-paused" aria-hidden="true">
                 <span></span><span></span><span></span><span></span>
               </div>
             </div>
@@ -966,7 +988,7 @@
             <!-- 8. Users and Accounts -->
             <div class="settings-row-authentic clickable" id="setting-account-name-btn" tabindex="0" role="button" aria-label="Users and Accounts">
               <div class="settings-row-icon">
-                <img class="ps5-avatar-img settings-row-avatar-img" src="/assets/avatars/avatar-1.svg" alt="User Avatar" onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='block';">
+                <img class="ps5-avatar-img settings-row-avatar-img" src="/assets/avatars/avatar-1.svg" alt="User Avatar" loading="lazy" decoding="async" onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='block';">
                 <svg style="display:none;" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10"/>
                   <circle cx="12" cy="9" r="3"/>
@@ -1106,7 +1128,7 @@
           <div class="profile-hero-banner">
             <div class="profile-hero-left">
               <div class="profile-avatar-large">
-                <img src="/assets/games/got/tile.webp" alt="Avatar" />
+                <img src="/assets/games/got/tile.webp" alt="Avatar" loading="lazy" decoding="async" />
                 <span class="profile-online-badge">
                   <span class="online-dot"></span> Online
                 </span>
@@ -1476,7 +1498,7 @@
           <div class="notify-list" role="feed">
             <!-- 1. Ready to play (Focused Item by default) -->
             <div class="notify-item active-focus" data-category="downloads" tabindex="0" role="article" aria-label="Marvel's Spider-Man 2 Ready to play">
-              <img class="notify-game-thumb" src="/assets/games/spiderman2/tile.webp" alt="Spider-Man 2" onerror="this.src='/assets/games/explore/hero.svg'">
+              <img class="notify-game-thumb" loading="lazy" decoding="async" src="/assets/games/spiderman2/tile.webp" alt="Spider-Man 2" onerror="this.src='/assets/games/explore/hero.svg'">
               <div class="notify-content">
                 <div class="notify-subtitle-line">Marvel's Spider-Man 2: New Game Plus</div>
                 <div class="notify-title-line">Ready to play.</div>
@@ -1486,7 +1508,7 @@
 
             <!-- 2. Ready to play -->
             <div class="notify-item" data-category="downloads" tabindex="0" role="article" aria-label="Ghost of Tsushima Ready to play">
-              <img class="notify-game-thumb" src="/assets/games/got/tile.webp" alt="Ghost of Tsushima" onerror="this.src='/assets/games/explore/hero.svg'">
+              <img class="notify-game-thumb" loading="lazy" decoding="async" src="/assets/games/got/tile.webp" alt="Ghost of Tsushima" onerror="this.src='/assets/games/explore/hero.svg'">
               <div class="notify-content">
                 <div class="notify-subtitle-line">Ghost of Tsushima: Legends Mode</div>
                 <div class="notify-title-line">Ready to play.</div>
@@ -1496,7 +1518,7 @@
 
             <!-- 3. Ready to play -->
             <div class="notify-item" data-category="downloads" tabindex="0" role="article" aria-label="God of War Ragnarök Ready to play">
-              <img class="notify-game-thumb" src="/assets/games/gow/tile.webp" alt="God of War" onerror="this.src='/assets/games/explore/hero.svg'">
+              <img class="notify-game-thumb" loading="lazy" decoding="async" src="/assets/games/gow/tile.webp" alt="God of War" onerror="this.src='/assets/games/explore/hero.svg'">
               <div class="notify-content">
                 <div class="notify-subtitle-line">God of War Ragnarök: Valhalla</div>
                 <div class="notify-title-line">Ready to play.</div>
@@ -1506,7 +1528,7 @@
 
             <!-- 4. Installed -->
             <div class="notify-item" data-category="downloads" tabindex="0" role="article" aria-label="Black Myth Wukong Installed">
-              <img class="notify-game-thumb" src="/assets/games/wukong/ps5_tile.webp" alt="Black Myth Wukong" onerror="this.src='/assets/games/explore/hero.svg'">
+              <img class="notify-game-thumb" loading="lazy" decoding="async" src="/assets/games/wukong/ps5_tile.webp" alt="Black Myth Wukong" onerror="this.src='/assets/games/explore/hero.svg'">
               <div class="notify-content">
                 <div class="notify-subtitle-line">Black Myth: Wukong</div>
                 <div class="notify-title-line">Installed.</div>
@@ -1516,7 +1538,7 @@
 
             <!-- 5. Installed -->
             <div class="notify-item" data-category="downloads" tabindex="0" role="article" aria-label="The Last of Us Part I Installed">
-              <img class="notify-game-thumb" src="/assets/games/tlou1/tile.webp" alt="The Last of Us Part I" onerror="this.src='/assets/games/explore/hero.svg'">
+              <img class="notify-game-thumb" loading="lazy" decoding="async" src="/assets/games/tlou1/tile.webp" alt="The Last of Us Part I" onerror="this.src='/assets/games/explore/hero.svg'">
               <div class="notify-content">
                 <div class="notify-subtitle-line">The Last of Us Part I</div>
                 <div class="notify-title-line">Installed.</div>

@@ -62,6 +62,7 @@ html, body {
 
 /* Atmospheric Ambient Top Blur Layer — Restrained to header bar */
 .ps5-ambient-blur-top {
+  /* Light top scrim: no backdrop blur (the hero vignette already darkens this area) */
   position: absolute;
   top: 0;
   left: 0;
@@ -69,12 +70,9 @@ html, body {
   height: 72px;
   z-index: 2;
   pointer-events: none;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.3) 60%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0.3) 60%, transparent 100%);
-  transform: translateZ(0);
+  background: linear-gradient(180deg, rgba(4, 5, 8, 0.35) 0%, rgba(4, 5, 8, 0.12) 55%, transparent 100%);
 }
+
 
 /* Vignette and Atmospheric Overlays (Authentic PS5 1:1 Console Depth) */
 .ps5-vignette {
@@ -210,7 +208,66 @@ body.game-boost-idle.window-hidden-vram-save .ps5-particles-overlay {
     filter: none !important;
   }
 
+  .ps5-boot-logo-box::before {
+    animation: none !important;
+    opacity: 0.5 !important;
+    transform: none !important;
+  }
+
+  .ps5-boot-logo-box .ps5-boot-svg-logo {
+    animation: none !important;
+    -webkit-clip-path: none !important;
+    clip-path: none !important;
+  }
+
+  .ps5-boot-logo-box::after {
+    animation: none !important;
+    opacity: 0.5 !important;
+    transform: none !important;
+  }
+
+  .boot-logo-outline,
+  .boot-logo-outline path {
+    animation: none !important;
+    opacity: 0 !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .boot-logo-fill {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .ps5-boot-screen::after {
+    animation: none !important;
+  }
+
+  .ps5-boot-subtext {
+    letter-spacing: 0.16em !important;
+  }
+
+  .ps5-boot-subtext .boot-tagline-text {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    background-position: 36% 0 !important;
+  }
+
+  .ps5-boot-subtext::after {
+    animation: none !important;
+    opacity: 0.55 !important;
+    transform: translateX(-50%) scaleX(1) !important;
+  }
+
   .ps5-track {
     transition: transform 120ms ease !important;
   }
+}
+
+/* Pause ambient drift and focus glow while the MYRAA window is not focused */
+body.window-unfocused .ps5-bg-layer.active,
+body.window-unfocused .ps5-particles-overlay,
+body.window-unfocused .ps5-background-layer::before,
+body.window-unfocused .ps5-tile.active::after {
+  animation-play-state: paused !important;
 }

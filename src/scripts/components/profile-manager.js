@@ -389,7 +389,7 @@ export function showSetupScreen() {
   if (avatarRow) {
     avatarRow.innerHTML = PS5_PRESET_AVATARS.map(avatar => `
       <div class="ps5-setup-avatar-item ${avatar.url === currentAvatarUrl ? 'selected' : ''}" data-avatar-url="${avatar.url}" title="${avatar.name}">
-        <img src="${avatar.url}" alt="${avatar.name}" />
+        <img src="${avatar.url}" alt="${avatar.name}" loading="lazy" decoding="async" />
       </div>
     `).join('');
 
@@ -466,6 +466,7 @@ export function showSetupScreen() {
   if (nameInput) {
     nameInput.onkeydown = (e) => {
       if (e.key === 'Enter') {
+        if (e.isComposing || e.keyCode === 229) return;
         e.preventDefault();
         doSubmit();
       }
@@ -551,7 +552,7 @@ export function initProfileManager() {
     const currentAvatar = getAccountAvatar();
     avatarGrid.innerHTML = PS5_PRESET_AVATARS.map(av => `
       <div class="profile-avatar-option ${av.url === currentAvatar ? 'selected' : ''}" data-avatar-url="${av.url}" title="${av.name}" tabindex="0" role="button">
-        <img src="${av.url}" alt="${av.name}" />
+        <img src="${av.url}" alt="${av.name}" loading="lazy" decoding="async" />
       </div>
     `).join('');
 

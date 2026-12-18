@@ -105,14 +105,14 @@ function renderArtworkModal() {
             
             <!-- Logo inside hero preview -->
             <div style="position: absolute; bottom: 12px; left: 14px; max-width: 60%; max-height: 40px; display: flex; align-items: flex-end;">
-              ${previewLogo ? `<img id="art-preview-logo" src="${escapeHtml(previewLogo)}" style="max-height: 36px; max-width: 100%; object-fit: contain; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.8));" alt="Logo" />` : `<span id="art-preview-logo-text" style="font-size: 14px; font-weight: 800; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.9);">${escapeHtml(title)}</span>`}
+              ${previewLogo ? `<img id="art-preview-logo" src="${escapeHtml(previewLogo)}" loading="lazy" decoding="async" style="max-height: 36px; max-width: 100%; object-fit: contain; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.8));" alt="Logo" />` : `<span id="art-preview-logo-text" style="font-size: 14px; font-weight: 800; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.9);">${escapeHtml(title)}</span>`}
             </div>
           </div>
           
           <!-- Mini Game Card Tile Preview -->
           <div style="display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
             <div style="width: 68px; height: 68px; border-radius: 8px; overflow: hidden; background: #111; border: 2px solid #fff; box-shadow: 0 0 12px rgba(255,255,255,0.3); flex-shrink: 0;">
-              <img id="art-preview-tile" src="${escapeHtml(previewTile)}" style="width: 100%; height: 100%; object-fit: cover;" alt="Tile" onerror="this.src='/assets/games/explore/hero.svg'" />
+              <img id="art-preview-tile" src="${escapeHtml(previewTile)}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;" alt="Tile" onerror="this.src='/assets/games/explore/hero.svg'" />
             </div>
             <div>
               <div style="font-size: 13px; font-weight: 700; color: #fff;">Carousel Card</div>

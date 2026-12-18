@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="vlcHeroGlow" cx="68%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#ff7a00" stop-opacity="0.42"/>
+      <stop offset="45%" stop-color="#4a1d05" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#07080d" stop-opacity="1"/>
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#07080d"/>
+  <rect width="1920" height="1080" fill="url(#vlcHeroGlow)"/>
+</svg>

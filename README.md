@@ -5,20 +5,17 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
-## What's New in v1.0.4
+## What's New in v1.1.2
 
-- **Two-Stage PS5 Startup & Multi-Profile System**:
-  - **First-Time Console Setup**: Full-screen PS5-inspired initial setup (Welcome, Language, Country/Region, Display Mode configuration, Live Controller detection, Local Profile & Avatar creation, Basic Preferences, and Setup Complete) with safe resume if interrupted.
-  - **Normal Startup & Account Selection**: Subsequent launches skip setup and present a full-screen horizontal PS5 profile switcher (`Add User`, saved local profiles with `Last Used` badge, and `Guest User`) followed by a smooth `WELCOME BACK` transition into the Home Screen.
-  - **Startup & System Settings**: Added toggles for startup animation, startup sound, welcome animation, auto-select last profile, always show account selection, fullscreen startup, skip animations, and **Reset First-Time Setup** (preserves all games, profiles, and integrations).
-  - **Dedicated Profile Avatars**: Separated user profile avatars (`public/assets/avatars/`) from game artwork so game covers never appear as profile pictures.
-- **Controller & Settings Navigation Fixes**:
-  - Fixed Control Center hijacking D-pad/stick input while Settings or overlays were open, added gamepad focus-ring visibility (`ps5-gamepad-active`), enabled header navigation to Search/Settings/Profile, added `NumpadEnter` activation, fixed `Delete` → `Left` navigation in Storage → Games and Apps, fixed `A`/`D` navigation in Profile Selection, and added Left/Right slider adjustment.
-- **Logo & Tile Visual Polish**:
-  - Normalized hero game logos to a uniform PS5 medium footprint (including trimmed *Forza Horizon 5* & balanced *Spider-Man* logos), enabled immediate eager logo loading on launch, and moved storefront badges exclusively to the info bar below game tiles.
-- **Real-Time Windows Hardware & Media Sync**:
-  - **Media Apps**: Automatically detects installed Windows media apps (`YouTube`, `YouTube Music`, `Spotify`, `Netflix`, `Discord`, `Twitch`) on startup and focus, with edge-to-edge tile cards, unclipped logos, and brand-matched hero backgrounds.
-  - **Live Windows Wi-Fi & Bluetooth**: Real-time sync in Settings for in-range Ready-to-Connect Wi-Fi networks (`Windows.Devices.WiFi` + `netsh`) and live Windows Bluetooth Connected/Available devices (`DEVPKEY_Device_IsConnected`).
+- **Cinematic PS5 Boot Experience**:
+  - Rebuilt the boot screen: the PS emblem outline draws itself first, then fills and lights up. A soft vertical light beam, slow-breathing halo and vignette, faint film grain, and a slower camera pull-back lead into a gentle zoom-blend into the Home screen.
+  - Added the bundled **Michroma** display font for the `PLAY HAS NO LIMITS™` tagline with a silver-white gradient, theme-colored glint sweep, and thin accent underline, plus a soft 2-second startup chime tuned to each boot theme.
+  - Removed the old wave ribbons and the boot welcome text. The background is now a clean cosmic scene with fewer, larger bokeh lights. The profile selection screen after boot now matches the boot theme with the same glow, stars, accent color, and display typography.
+- **Faster, Lighter UI**:
+  - Compressed bundled game artwork from about 81 MB to about 29 MB, added lazy loading for off-screen game tiles, and trimmed carousel/startup preloads.
+  - Cut heavy backdrop blur from 32 rules to 4 core overlays, replaced blurred tile focus glows with light gradient opacity, and paused ambient background motion when the MYRAA window is not focused to reduce GPU use and stutter.
+- **Updated Content & Flows**:
+  - New and refreshed official artwork and catalog entries, tighter artwork validation, media app integration updates, and smoother startup/profile flows.
 
 ## Features
 
@@ -29,7 +26,7 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
   - Built-in Media App Launcher (`YouTube`, `YouTube Music`, `Spotify`, `Netflix`, `Discord`, `Twitch`, `Apple TV`, `Crunchyroll`) launching in frameless app windows. Installed/uninstalled media app states persist across restarts and stay synced with Settings → Storage → Games and Apps.
 - **Strict, Verified Multi-Store Discovery**
   - **Steam**: Syncs **only your Steam Favorites** using live Steam client CDP data plus local Steam `userdata` collections (`cloudstorage`, `localconfig.vdf`, `sharedconfig.vdf`), with live download progress, pause/resume controls, and real-time watcher updates.
-  - **Xbox / Microsoft Store**: Verifies genuinely owned PC game entitlements from Windows Store `PersistentEntitlementsCache.json` enriched with Xbox App `AsyncCache.db` artwork/metadata (`electron/xbox-sync.cjs`), filtering out unowned Game Pass catalog suggestions, DLC/add-ons, trials, mobile/console-only SKUs, and `Minecraft Launcher`, and deduplicating local Xbox folders cleanly.
+  - **Xbox / Microsoft Store**: Verifies genuinely owned PC game entitlements from Windows Store `PersistentEntitlementsCache.json` enriched with Xbox App `AsyncCache.db` artwork/metadata (`electron/xbox-sync.cjs`), filtering out unowned Game Pass catalog suggestions, DLC/add-ons, trials, mobile/console-only SKUs, square/small non-wordmark `LOGO` icon marks, and `Minecraft Launcher`, and deduplicating local Xbox folders cleanly.
   - **Epic Games**: Detects the launcher independently of install order and reads both legacy `Data\Manifests\*.item` files and the modern `com.epicgames.eglv2` catalog/library caches, so owned titles sync even when no game is currently installed; owned-only titles are listed as installable.
   - **Ubisoft Connect, GOG Galaxy, EA App & Riot Games**: Discovers locally installed PC games across Windows drives using live registry/folder probes on every sync (no cached first-run detection).
 - **Launch Readiness Guard (`electron/main.cjs`)**
@@ -71,7 +68,8 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 │   ├── perf-profiles.cjs           # Hardware-class-aware safe/opt-in/blocked/guidance resolver
 │   ├── steam-download-sync.cjs     # Paused/active Steam progress reconciliation
 │   └── xbox-sync.cjs               # Store entitlement verification & Xbox record merge helpers
-├── public/assets/                  # Bundled icons, fonts, game art, and media assets
+├── public/assets/                  # Bundled icons, game art, and media assets
+├── public/fonts/                   # Bundled offline fonts (SST, Michroma display)
 ├── scripts/
 │   ├── bump-version.mjs            # Auto-bumps patch version (1.0.1 -> 1.0.2...) across local & CI
 │   ├── publish-github.mjs          # One-command build + git push + GitHub Release uploader
@@ -95,9 +93,22 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 
 ## Installation
 
-### Option 1: Windows Installer (Recommended)
-1. Download the latest `MYRAA-PS5-Setup-<version>.exe` from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
-2. Run the NSIS installer (`x64`). If Windows SmartScreen prompts because the installer uses a self-signed certificate (`CN=MYRAA Software`), verify you downloaded it directly from this repository's official Releases page before proceeding. During setup, you can optionally approve trusting the bundled public `MYRAA.cer` certificate (pinned thumbprint `51AFB60A7529C109809FC4E08C9117B606ACC8E7`) in `LocalMachine\TrustedPeople` (with automatic cleanup on uninstall).
+### Installation Notes (Current Release: v1.1.2)
+
+- **System requirements**: Windows 10 (64-bit, build 19041 or newer) or Windows 11 (64-bit), x64 processor, and about 500 MB of free disk space. Internet access is only needed for store sync and optional GitHub update checks.
+- **Fresh install**: download `MYRAA-PS5-Setup-1.1.2.exe` (about 140 MB) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5) and run it. The NSIS installer is per-user (`%LOCALAPPDATA%\Programs\MYRAA`) and needs no administrator rights by default.
+- **Updating from an older build**: close MYRAA, then run the new installer. Your game library, profiles, and settings in `%APPDATA%\MYRAA` are kept. You can also use **Download Update** inside MYRAA.
+- **Portable build**: `MYRAA-Portable.zip` (about 177 MB) is the same build without an installer. Extract the whole ZIP and keep `MYRAA.exe` inside its folder.
+- **First launch**: the new cinematic boot plays once, then the PS5-style profile screen opens. If setup is not complete, the first-time setup starts automatically.
+- **Verify the download**: compare the file hash with `SHA256SUMS.txt` on the Releases page:
+  ```powershell
+  Get-FileHash .\MYRAA-PS5-Setup-1.1.2.exe -Algorithm SHA256
+  ```
+- **SmartScreen**: builds are unsigned unless signed with a trusted certificate, so Windows may show "Unknown publisher". Choose **More info → Run anyway** only after you check the hash against the official Releases page. During setup you can optionally trust the bundled public `MYRAA.cer` certificate (`CN=MYRAA Software`, thumbprint `51AFB60A7529C109809FC4E08C9117B606ACC8E7`) in `LocalMachine\TrustedPeople` (removed on uninstall). See `WINDOWS_INSTALLATION_GUIDE.md` for details.
+
+### Option 1: Windows Installer (Quick Steps)
+1. Download `MYRAA-PS5-Setup-1.1.2.exe` (or `MYRAA-Setup.exe`) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
+2. Run the NSIS installer (`x64`) and follow the wizard.
 3. Launch **MYRAA** from your Desktop or Start Menu shortcut.
 
 ### Option 2: Run or Build from Source

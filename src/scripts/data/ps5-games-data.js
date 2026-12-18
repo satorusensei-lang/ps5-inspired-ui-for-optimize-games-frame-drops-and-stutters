@@ -3,6 +3,7 @@
    ========================================================================== */
 
 import { EPIC_GAMES_CATALOG, XBOX_GAME_PASS_CATALOG } from './store-catalogs-data.js';
+import { applyCuratedArtworkOverrides } from './official-artwork-overrides.js';
 export { EPIC_GAMES_CATALOG, XBOX_GAME_PASS_CATALOG };
 
 export const INITIAL_PS5_GAMES = [
@@ -40,7 +41,7 @@ export const INITIAL_PS5_GAMES = [
     studio: "Game Science • Action RPG",
     genre: "Action RPG • Journey to the West",
     logoImg: "/assets/games/wukong/logo.png",
-    tileIcon: "/assets/games/wukong/ps5_tile.webp",
+    tileIcon: "/assets/games/wukong/tile.jpg",
     heroBg: "/assets/games/wukong/hero.jpg",
     heroBgPos: "right center",
     heroBgSize: "cover",
@@ -326,7 +327,7 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "VALORANT",
     studio: "Riot Games • Tactical Hero Shooter",
     genre: "5v5 Character-Based Tactical Shooter",
-    logoImg: "/assets/games/valorant/ps5_logo.svg",
+    logoImg: "/assets/games/valorant/ps5_logo.png",
     tileIcon: "/assets/games/valorant/ps5_master.png",
     heroBg: "/assets/games/valorant/ps5_gamehub_cover.png",
     heroBgPos: "center 20%",
@@ -359,7 +360,7 @@ export const REAL_PC_PRELOADED_GAMES = [
     studio: "Game Science • Action RPG",
     genre: "Action RPG • Journey to the West",
     logoImg: "/assets/games/wukong/logo.png",
-    tileIcon: "/assets/games/wukong/ps5_tile.webp",
+    tileIcon: "/assets/games/wukong/tile.jpg",
     heroBg: "/assets/games/wukong/hero.jpg",
     heroBgPos: "right center",
     heroBgSize: "cover",
@@ -784,9 +785,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Grand Theft Auto IV: The Complete Edition",
     studio: "Rockstar Games • Liberty City",
     genre: "Action • Crime Open World",
-    logoImg: "/api/pc/asset?appId=12210&type=logo",
-    tileIcon: "/api/pc/asset?appId=12210&type=tile",
-    heroBg: "/api/pc/asset?appId=12210&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_12210/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_12210/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_12210/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "22 GB",
@@ -876,9 +877,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Batman™: Arkham Knight",
     studio: "Rocksteady Studios • WB Games",
     genre: "Action Adventure • Superhero Open World",
-    logoImg: "/api/pc/asset?appId=208650&type=logo",
-    tileIcon: "/api/pc/asset?appId=208650&type=tile",
-    heroBg: "/api/pc/asset?appId=208650&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_208650/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_208650/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_208650/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "45 GB",
@@ -899,9 +900,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Batman: Arkham City - Game of the Year Edition",
     studio: "Rocksteady Studios • WB Games",
     genre: "Action Adventure • Superhero Open World",
-    logoImg: "/api/pc/asset?appId=200260&type=logo",
-    tileIcon: "/api/pc/asset?appId=200260&type=tile",
-    heroBg: "/api/pc/asset?appId=200260&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_200260/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_200260/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_200260/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "17 GB",
@@ -922,9 +923,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Batman™: Arkham Origins",
     studio: "WB Games Montréal • WB Games",
     genre: "Action Adventure • Superhero",
-    logoImg: "/api/pc/asset?appId=209000&type=logo",
-    tileIcon: "/api/pc/asset?appId=209000&type=tile",
-    heroBg: "/api/pc/asset?appId=209000&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_209000/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_209000/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_209000/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "20 GB",
@@ -945,9 +946,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Batman: Arkham Asylum Game of the Year Edition",
     studio: "Rocksteady Studios • WB Games",
     genre: "Action Adventure • Superhero",
-    logoImg: "/api/pc/asset?appId=35140&type=logo",
-    tileIcon: "/api/pc/asset?appId=35140&type=tile",
-    heroBg: "/api/pc/asset?appId=35140&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_35140/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_35140/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_35140/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "8 GB",
@@ -968,9 +969,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Batman - The Telltale Series",
     studio: "Telltale Games • Interactive Story",
     genre: "Episodic Adventure • Story",
-    logoImg: "/api/pc/asset?appId=498240&type=logo",
-    tileIcon: "/api/pc/asset?appId=498240&type=tile",
-    heroBg: "/api/pc/asset?appId=498240&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_498240/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_498240/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_498240/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "12 GB",
@@ -991,9 +992,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "LEGO® Batman™ 3: Beyond Gotham",
     studio: "TT Games • Warner Bros. Games",
     genre: "Action • LEGO Family Adventure",
-    logoImg: "/api/pc/asset?appId=313690&type=logo",
-    tileIcon: "/api/pc/asset?appId=313690&type=tile",
-    heroBg: "/api/pc/asset?appId=313690&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_313690/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_313690/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_313690/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "10 GB",
@@ -1014,9 +1015,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "WWE 2K25",
     studio: "Visual Concepts • 2K Sports",
     genre: "Sports • Pro Wrestling",
-    logoImg: "/api/pc/asset?appId=2878960&type=logo",
-    tileIcon: "/api/pc/asset?appId=2878960&type=tile",
-    heroBg: "/api/pc/asset?appId=2878960&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_2878960/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_2878960/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_2878960/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "103 GB",
@@ -1060,9 +1061,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Cyberpunk 2077",
     studio: "CD PROJEKT RED • Night City",
     genre: "Action RPG • Open World Cyberpunk",
-    logoImg: "/api/pc/asset?appId=1091500&type=logo",
-    tileIcon: "/api/pc/asset?appId=1091500&type=tile",
-    heroBg: "/api/pc/asset?appId=1091500&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_1091500/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_1091500/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_1091500/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "70 GB",
@@ -1083,9 +1084,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Elden Ring",
     studio: "FromSoftware • Bandai Namco",
     genre: "Action RPG • The Lands Between",
-    logoImg: "/api/pc/asset?appId=1245620&type=logo",
-    tileIcon: "/api/pc/asset?appId=1245620&type=tile",
-    heroBg: "/api/pc/asset?appId=1245620&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_1245620/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_1245620/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_1245620/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "60 GB",
@@ -1106,9 +1107,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Desktop Mate",
     studio: "Desktop Interactive • Mascot Utility",
     genre: "Utility • Interactive Desktop",
-    logoImg: "/api/pc/asset?appId=3301060&type=logo",
-    tileIcon: "/api/pc/asset?appId=3301060&type=tile",
-    heroBg: "/api/pc/asset?appId=3301060&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_3301060/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_3301060/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_3301060/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "500 MB",
@@ -1129,9 +1130,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Resident Evil 2",
     studio: "Capcom • Survival Horror",
     genre: "Action • Survival Horror",
-    logoImg: "/api/pc/asset?appId=883710&type=logo",
-    tileIcon: "/api/pc/asset?appId=883710&type=tile",
-    heroBg: "/api/pc/asset?appId=883710&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_883710/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_883710/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_883710/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "26 GB",
@@ -1152,9 +1153,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Resident Evil 3",
     studio: "Capcom • Survival Horror",
     genre: "Action • Survival Horror",
-    logoImg: "/api/pc/asset?appId=952060&type=logo",
-    tileIcon: "/api/pc/asset?appId=952060&type=tile",
-    heroBg: "/api/pc/asset?appId=952060&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_952060/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_952060/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_952060/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "45 GB",
@@ -1198,9 +1199,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Resident Evil 5",
     studio: "Capcom • Action Co-Op",
     genre: "Action • Co-Op Shooter",
-    logoImg: "/api/pc/asset?appId=21690&type=logo",
-    tileIcon: "/api/pc/asset?appId=21690&type=tile",
-    heroBg: "/api/pc/asset?appId=21690&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_21690/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_21690/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_21690/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "15 GB",
@@ -1221,9 +1222,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Resident Evil 6",
     studio: "Capcom • Action Horror",
     genre: "Action • Dramatic Horror",
-    logoImg: "/api/pc/asset?appId=221040&type=logo",
-    tileIcon: "/api/pc/asset?appId=221040&type=tile",
-    heroBg: "/api/pc/asset?appId=221040&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_221040/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_221040/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_221040/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "16 GB",
@@ -1244,9 +1245,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Resident Evil 7 Biohazard",
     studio: "Capcom • Survival Horror",
     genre: "Survival Horror • RE Engine",
-    logoImg: "/api/pc/asset?appId=418370&type=logo",
-    tileIcon: "/api/pc/asset?appId=418370&type=tile",
-    heroBg: "/api/pc/asset?appId=418370&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_418370/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_418370/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_418370/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "24 GB",
@@ -1267,9 +1268,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Resident Evil Village",
     studio: "Capcom • RE Engine",
     genre: "Survival Horror • Ethan Winters",
-    logoImg: "/api/pc/asset?appId=1196590&type=logo",
-    tileIcon: "/api/pc/asset?appId=1196590&type=tile",
-    heroBg: "/api/pc/asset?appId=1196590&type=hero",
+    logoImg: "/assets/cache/games/pc_steam_1196590/logo.png",
+    tileIcon: "/assets/cache/games/pc_steam_1196590/tile.jpg",
+    heroBg: "/assets/cache/games/pc_steam_1196590/hero.jpg",
     badge: "Owned",
     installed: false,
     installSize: "30 GB",
@@ -1675,6 +1676,10 @@ export const REAL_PC_PRELOADED_GAMES = [
     liveStatus: "Owned on Steam • 50.0 GB Download"
   }
 ];
+
+// Normalize curated official artwork across the static catalogs as well.
+applyCuratedArtworkOverrides(INITIAL_PS5_GAMES);
+applyCuratedArtworkOverrides(REAL_PC_PRELOADED_GAMES);
 
 export function isNonGameSteamApp(title, appId) {
   const NON_GAME_IDS = new Set([
@@ -2376,7 +2381,7 @@ function getSavedSyncedPCGames() {
         g.heroBg = '/assets/games/cs2/hero.webp';
       }
       if (g.appId === '2358720' || g.id === 'pc_steam_2358720') {
-        g.tileIcon = '/assets/games/wukong/ps5_tile.webp';
+        g.tileIcon = '/assets/games/wukong/tile.jpg';
         g.heroBg = '/assets/games/wukong/hero.jpg';
         g.logoImg = '/assets/games/wukong/logo.png';
         g.heroBgPos = 'right center';
@@ -2410,7 +2415,7 @@ function getSavedSyncedPCGames() {
         g.storageType = 'Riot Games (Ready to Install)';
         g.liveStatus = 'Owned on Riot Games • Ready to Install';
         g.playTime = 'Ready to Install';
-        g.logoImg = '/assets/games/valorant/ps5_logo.svg';
+        g.logoImg = '/assets/games/valorant/ps5_logo.png';
         g.tileIcon = '/assets/games/valorant/ps5_master.png';
         g.heroBg = '/assets/games/valorant/ps5_gamehub_cover.png';
         g.execPath = '';
@@ -2602,6 +2607,9 @@ function getSavedSyncedPCGames() {
         g.customArtwork = true;
       }
     });
+    // Apply verified official local artwork last so stale remote/cached URLs and
+    // erroneous legacy custom flags cannot shadow curated official assets.
+    applyCuratedArtworkOverrides(filtered);
     return deduplicateGameList(filtered);
   } catch (e) {
     return [];
@@ -2610,7 +2618,7 @@ function getSavedSyncedPCGames() {
 
 function buildInitialGamesList() {
   // System PlayStation hubs + synced owned/favorite PC games (never inject unowned Xbox catalog titles)
-  const systemTiles = JSON.parse(JSON.stringify(INITIAL_PS5_GAMES.filter(g => g.isStore || g.isExplore)));
+  const systemTiles = structuredClone(INITIAL_PS5_GAMES.filter(g => g.isStore || g.isExplore));
   const savedGames = getSavedSyncedPCGames();
   const combined = [
     ...systemTiles,
@@ -2715,7 +2723,10 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
     // Only sync real games or active downloads
     const isDl = Boolean(scanned.isDownloading || scanned.status === 'Downloading' || scanned.status === 'Paused' || scanned.badge === 'Downloading' || scanned.badge === 'Paused');
     const isFav = Boolean(scanned.favorite || (sAppId && STEAM_FAVORITE_APPIDS.has(sAppId)) || (scanned.appId && STEAM_FAVORITE_APPIDS.has(String(scanned.appId))));
-    const cachedDir = (scanned.appId || sAppId) ? `/assets/cache/games/pc_steam_${scanned.appId || sAppId}` : '';
+    // Only numeric Steam App IDs map to Steam cache folders; Epic appNames are hex strings
+    // and Xbox ids are non-Steam, so never fabricate pc_steam_<id> paths for them.
+    const steamCacheId = /^\d+$/.test(String(scanned.appId || sAppId || '').trim()) ? String(scanned.appId || sAppId).trim() : '';
+    const cachedDir = steamCacheId ? `/assets/cache/games/pc_steam_${steamCacheId}` : '';
     const fallbackTile = cachedDir ? `${cachedDir}/tile.jpg` : '';
     const fallbackHero = cachedDir ? `${cachedDir}/hero.jpg` : '';
     const fallbackLogo = cachedDir ? `${cachedDir}/logo.png` : '';
@@ -2773,7 +2784,7 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
         existing.storageType = scanned.installed ? 'Laptop SSD (Steam Library)' : 'Steam Library (Ready to Download)';
         existing.liveStatus = scanned.installed ? 'Installed on Laptop • Ready to Launch' : 'Owned on Steam • Ready to Download';
         if (!existingHasCustom) {
-          existing.tileIcon = '/assets/games/wukong/ps5_tile.webp';
+          existing.tileIcon = '/assets/games/wukong/tile.jpg';
           existing.heroBg = '/assets/games/wukong/hero.jpg';
           existing.logoImg = '/assets/games/wukong/logo.png';
           existing.heroBgPos = 'right center';
@@ -2807,7 +2818,7 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
         existing.liveStatus = isValInstalled ? 'Installed on Laptop • Low Latency 240FPS Vanguard Active' : 'Owned on Riot Games • Ready to Install';
         existing.playTime = isValInstalled ? 'Ready to Play' : 'Ready to Install';
         if (!existingHasCustom) {
-          existing.logoImg = '/assets/games/valorant/ps5_logo.svg';
+          existing.logoImg = '/assets/games/valorant/ps5_logo.png';
           existing.tileIcon = '/assets/games/valorant/ps5_master.png';
           existing.heroBg = '/assets/games/valorant/ps5_gamehub_cover.png';
         }
@@ -2837,8 +2848,14 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
         existing.storageType = isReallyInstalled ? `Laptop SSD (${existing.storeName || 'PC'})` : (isDownloading ? 'Steam Library (Downloading)' : `${existing.storeName || 'Game Store'} (Ready to Download)`);
         existing.liveStatus = isReallyInstalled ? 'Installed on Laptop • Ready to Launch' : (isDownloading ? `Downloading on Steam • ${scanned.installSize || 'In Progress'}` : `Owned on ${existing.storeName || 'Store'} • Ready to Download`);
         const isPlaceholderArt = (val) => !val || val.includes('unsplash') || val.includes('/assets/cache/') || val.includes('/api/pc/asset');
-        if (scanned.logoImg && ((!existingHasCustom && isPlaceholderArt(existing.logoImg)) || !existing.logoImg)) existing.logoImg = scanned.logoImg;
-        else if (!existing.logoImg && fallbackLogo) existing.logoImg = fallbackLogo;
+        const isBogusSteamCache = (val) => typeof val === 'string' && /\/assets\/cache\/games\/pc_steam_(?!\d+\/)/i.test(val);
+        // Clear stale fabricated Steam cache logo paths (from older Epic/Xbox syncs) so the logo pass re-resolves them
+        if (isBogusSteamCache(existing.logoImg)) existing.logoImg = '';
+        const existingLogoIsWordmark = typeof existing.logoImg === 'string' && existing.logoImg.startsWith('data:image/svg+xml');
+        const scannedLogoIsWordmark = typeof scanned.logoImg === 'string' && scanned.logoImg.startsWith('data:image/svg+xml');
+        if (scanned.logoImg && ((!existingHasCustom && isPlaceholderArt(existing.logoImg)) || !existing.logoImg || (existingLogoIsWordmark && !scannedLogoIsWordmark))) {
+          existing.logoImg = scanned.logoImg;
+        } else if (!existing.logoImg && fallbackLogo) existing.logoImg = fallbackLogo;
         if (scanned.heroBg && ((!existingHasCustom && isPlaceholderArt(existing.heroBg)) || !existing.heroBg)) existing.heroBg = scanned.heroBg;
         else if (!existing.heroBg && fallbackHero) existing.heroBg = fallbackHero;
         if (scanned.tileIcon && ((!existingHasCustom && isPlaceholderArt(existing.tileIcon)) || !existing.tileIcon)) existing.tileIcon = scanned.tileIcon;
@@ -2922,6 +2939,9 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
       addedCount++;
     }
   });
+
+  // Normalize curated official artwork on every synced/updated record before persistence.
+  applyCuratedArtworkOverrides(PS5_GAMES);
 
   // Reconcile games in PS5_GAMES that were uninstalled or removed from disk / Steam Favorites
   PS5_GAMES.forEach(g => {

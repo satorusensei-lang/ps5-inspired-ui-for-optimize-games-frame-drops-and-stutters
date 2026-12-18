@@ -50,19 +50,16 @@ export function initGameLauncher() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       isNativeWindowIdle = false;
-      forceRepaint();
     }
     syncIdleClass(false);
   });
   window.addEventListener('focus', () => {
     isNativeWindowIdle = false;
     syncIdleClass(false);
-    forceRepaint();
   });
   window.addEventListener('pageshow', () => {
     isNativeWindowIdle = false;
     syncIdleClass(false);
-    forceRepaint();
   });
   if (window.electronAPI?.onWindowIdleState) {
     window.electronAPI.onWindowIdleState((isIdle) => {
@@ -178,8 +175,9 @@ export function initGameLauncher() {
     });
   }
 
-  // Trigger from Play Button
-  if (playBtn) {
+  // Trigger from Play Button (guard against duplicate wiring with carousel.js)
+  if (playBtn && !playBtn.dataset.wiredLaunch) {
+    playBtn.dataset.wiredLaunch = 'true';
     playBtn.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('ps5-request-launch'));
     });
@@ -219,7 +217,7 @@ export function initGameLauncher() {
         return;
       }
       // In-App PS5 Media Launch (YouTube, Spotify, YouTube Music, Netflix, Discord, etc.)
-      if (getCurrentTab() === 'media' || item.genre?.includes('Streaming') || item.genre?.includes('Music') || item.id === 'youtube' || item.id === 'youtube-music' || item.id === 'spotify' || item.id === 'netflix' || item.id === 'discord' || item.id === 'twitch' || item.id === 'appletv' || item.id === 'crunchyroll') {
+      if (getCurrentTab() === 'media' || item.genre?.includes('Streaming') || item.genre?.includes('Music') || item.id === 'youtube' || item.id === 'youtube-music' || item.id === 'spotify' || item.id === 'netflix' || item.id === 'discord' || item.id === 'twitch' || item.id === 'appletv' || item.id === 'crunchyroll' || item.id === 'vlc') {
         if (!item.installed) {
           try { ps5Audio.playSelectChime(); } catch (e) {}
           window.dispatchEvent(new CustomEvent('ps5-show-notification', {
@@ -245,7 +243,7 @@ export function initGameLauncher() {
           }, 1400);
           return;
         }
-        openMediaApp(item);
+        openMediaApp(item, e?.detail?.url || '');
         return;
       }
       const dlState = item.appId ? getSteamDownload(item.appId) : null;

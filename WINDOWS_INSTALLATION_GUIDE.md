@@ -2,6 +2,8 @@
 
 This guide explains how to install, verify, uninstall, and troubleshoot MYRAA safely on **Windows 10 (64-bit, 2004+ / build 19041+)** and **Windows 11 (64-bit)**.
 
+> **Current release: v1.1.2 (December 18, 2026).** The latest installer is `MYRAA-PS5-Setup-1.1.2.exe` (about 140 MB), with `MYRAA-Portable.zip` (about 177 MB) and `SHA256SUMS.txt` on the same GitHub Release. Close any older MYRAA window before installing; your profiles, library, and settings in `%APPDATA%\MYRAA` are kept. This release adds the new cinematic boot screen (bundled Michroma font, startup chime, synced profile screen), smaller artwork assets, and lower GPU use.
+
 ---
 
 ## 1. Which Download Should You Choose?

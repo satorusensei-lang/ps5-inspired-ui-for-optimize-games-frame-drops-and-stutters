@@ -57,7 +57,7 @@ const SETTINGS_STORAGE_KEY = 'ps5_system_settings_v3';
 // Default Demo Games for Storage
 const INITIAL_INSTALLED_GAMES = [
   { id: 'sm2', title: "Marvel's Spider-Man 2", size: '98.4 GB', sizeGb: 98.4, thumb: '/assets/games/spiderman2/tile.webp' },
-  { id: 'wukong', title: "Black Myth: Wukong", size: '118.5 GB', sizeGb: 118.5, thumb: '/assets/games/wukong/ps5_tile.webp' },
+  { id: 'wukong', title: "Black Myth: Wukong", size: '118.5 GB', sizeGb: 118.5, thumb: '/assets/games/wukong/tile.jpg' },
   { id: 'gow', title: "God of War Ragnarök", size: '84.2 GB', sizeGb: 84.2, thumb: '/assets/games/gow/tile.webp' },
   { id: 'got', title: "Ghost of Tsushima: Director's Cut", size: '62.1 GB', sizeGb: 62.1, thumb: '/assets/games/got/tile.webp' },
   { id: 'tlou1', title: "The Last of Us Part I", size: '68.0 GB', sizeGb: 68.0, thumb: '/assets/games/tlou1/tile.webp' }
@@ -122,6 +122,7 @@ const DEFAULT_SETTINGS = {
   autoGameBoost: true,
   boostCloseBrowsers: true,
   boostCloseChatMedia: true,
+  boostProtectActiveMedia: true,
   boostCloseUnusedLaunchers: true,
   boostCloseWindowsApps: true,
   boostHighPerformancePower: true,
@@ -306,6 +307,7 @@ export function getGameBoostSettings() {
     ...ALWAYS_ON_BOOST_FLAGS,
     boostCloseBrowsers: settingsData.boostCloseBrowsers !== false,
     boostCloseChatMedia: settingsData.boostCloseChatMedia !== false,
+    boostProtectActiveMedia: settingsData.boostProtectActiveMedia !== false,
     boostCloseUnusedLaunchers: settingsData.boostCloseUnusedLaunchers !== false,
     boostCloseWindowsApps: settingsData.boostCloseWindowsApps !== false,
     boostHighPerformancePower: settingsData.boostHighPerformancePower !== false,
@@ -1332,7 +1334,7 @@ function renderUsersAccountsHtml() {
       <!-- Profile Hero Card -->
       <div class="ps5-setting-card" style="margin-bottom: 12px;">
         <div class="ps5-card-header-row">
-          <img src="/assets/games/got/tile.webp" style="width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,0.7);" alt="User Avatar">
+          <img src="/assets/games/got/tile.webp" loading="lazy" decoding="async" style="width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,0.7);" alt="User Avatar">
           <div class="ps5-card-title-group">
             <div class="ps5-card-title" style="font-size: 1.15rem;">${currentName}</div>
             <div class="ps5-card-desc">PlayStation™Network • <span class="ps5-badge-pill ${isOnline ? 'is-active' : ''}">${settingsData.onlineStatus}</span></div>
@@ -2162,7 +2164,7 @@ function renderStorageGamesHtml() {
         ` : games.map(g => `
           <div class="ps5-action-row ps5-storage-game-row" tabindex="0">
             <div class="ps5-storage-game-info">
-              <img src="${g.thumb}" class="ps5-storage-thumb" alt="${g.title}" onerror="this.src='/assets/games/explore/hero.svg'">
+              <img src="${g.thumb}" class="ps5-storage-thumb" alt="${g.title}" loading="lazy" decoding="async" onerror="this.src='/assets/games/explore/hero.svg'">
               <div>
                 <div class="ps5-action-label">${g.title}</div>
                 <div class="ps5-action-sub">${g.kind || 'PlayStation 5 Full Game'}</div>
@@ -5293,7 +5295,10 @@ function promptWifiPassword(ssid) {
 
   input?.addEventListener('input', () => input.classList.remove('is-invalid'));
   input?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') attemptConnection();
+    if (e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      attemptConnection();
+    }
   });
 }
 

@@ -12,9 +12,10 @@ import { isRunning } from './game-launcher.js';
 
 let isOpen = false;
 let isMicMuted = false;
-let isPlayingMusic = true;
+let isPlayingMusic = false;
 let ccClickOutsideHandler = null;
 let ccKeydownHandler = null;
+let ccMediaPollTimer = null;
 
 export function initControlCenter() {
   const triggerBtn = document.getElementById('ps5-btn-trigger');
@@ -119,8 +120,15 @@ export function initControlCenter() {
 
   document.getElementById('cc-card-music-toggle')?.addEventListener('click', (e) => {
     e.stopPropagation();
-    ps5Audio.playSelectChime();
-    toggleMusicPlayState();
+    triggerMediaControl('playpause');
+  });
+  document.getElementById('cc-card-music-prev')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerMediaControl('previous');
+  });
+  document.getElementById('cc-card-music-next')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerMediaControl('next');
   });
 
   // Close Control Center when a full-screen overlay requests it
@@ -170,10 +178,21 @@ export function openControlCenter() {
 
   // Focus home icon by default
   document.getElementById('cc-dock-home')?.focus();
+
+  // Sync live Windows SMTC Now Playing state while Control Centre is open
+  refreshNowPlayingCard();
+  if (ccMediaPollTimer) clearInterval(ccMediaPollTimer);
+  ccMediaPollTimer = setInterval(() => {
+    if (isOpen) refreshNowPlayingCard();
+  }, 3500);
 }
 
 export function closeControlCenter() {
   if (!isOpen) return;
+  if (ccMediaPollTimer) {
+    clearInterval(ccMediaPollTimer);
+    ccMediaPollTimer = null;
+  }
   if (hasActiveOverlay()) {
     closeActiveOverlay(false);
   }
@@ -255,17 +274,40 @@ function toggleMicMute() {
   }));
 }
 
-function toggleMusicPlayState() {
-  isPlayingMusic = !isPlayingMusic;
-  ps5Audio.playSelectChime();
-
+function renderMusicCardState({ playing, title, artist, sourceApp, available }) {
+  isPlayingMusic = Boolean(playing);
+  const tagEl = document.getElementById('cc-music-source-tag');
+  const titleEl = document.getElementById('cc-music-title');
   const label = document.getElementById('cc-music-status-label');
+  const toggleBtn = document.getElementById('cc-card-music-toggle');
   const icon = document.getElementById('cc-music-play-icon');
+  const waveform = document.getElementById('cc-music-waveform');
 
-  if (label) {
-    label.textContent = isPlayingMusic ? "Playing • Marvel's Spider-Man 2 OST" : "Paused • Marvel's Spider-Man 2 OST";
+  if (tagEl) {
+    const cleanSource = String(sourceApp || '')
+      .replace(/\.exe$/i, '')
+      .replace(/![\s\S]*$/, '')
+      .split(/[\\/]/)
+      .pop();
+    tagEl.textContent = available && cleanSource ? `${cleanSource} • Live` : 'Media Player';
   }
-
+  if (titleEl) {
+    titleEl.textContent = available && title ? title : 'Ready for Playback';
+  }
+  if (label) {
+    if (available && title) {
+      const stateWord = isPlayingMusic ? 'Playing' : 'Paused';
+      label.textContent = artist ? `${stateWord} • ${artist}` : stateWord;
+    } else {
+      label.textContent = 'Open Spotify, YouTube, or any media app';
+    }
+  }
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-pressed', isPlayingMusic ? 'true' : 'false');
+  }
+  if (waveform) {
+    waveform.classList.toggle('is-paused', !isPlayingMusic);
+  }
   if (icon) {
     icon.innerHTML = isPlayingMusic
       ? `<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>`
@@ -273,8 +315,39 @@ function toggleMusicPlayState() {
   }
 }
 
+async function refreshNowPlayingCard() {
+  if (!window.electronAPI?.getNowPlaying) return;
+  try {
+    const np = await window.electronAPI.getNowPlaying();
+    if (np) renderMusicCardState(np);
+  } catch (e) {}
+}
+
+async function triggerMediaControl(action) {
+  ps5Audio.playSelectChime();
+  if (window.electronAPI?.sendMediaControl) {
+    try {
+      await window.electronAPI.sendMediaControl(action);
+      setTimeout(() => { refreshNowPlayingCard(); }, 220);
+      return;
+    } catch (e) {}
+  }
+  if (action === 'playpause') {
+    renderMusicCardState({
+      playing: !isPlayingMusic,
+      title: document.getElementById('cc-music-title')?.textContent || 'Media Player',
+      artist: '',
+      available: true
+    });
+  }
+}
+
 // Cleanup function for proper disposal
 export function destroyControlCenter() {
+  if (ccMediaPollTimer) {
+    clearInterval(ccMediaPollTimer);
+    ccMediaPollTimer = null;
+  }
   if (ccClickOutsideHandler) {
     document.removeEventListener('click', ccClickOutsideHandler);
     ccClickOutsideHandler = null;

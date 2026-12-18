@@ -25,7 +25,21 @@
 
 ---
 
-## Current Release: v1.0.3 (Maximum-Performance Boost & Steam UX Fixes)
+## Current Release: v1.1.2 (Cinematic Boot Screen & Lower GPU Cost)
+
+### Highlights
+- **Cinematic PS5 Boot Screen**:
+  - New layered boot animation: slow camera pull-back on the P counter, PS emblem outline draw then fill ignite, soft vertical light beam, breathing halo and vignette, faint film grain, fewer larger bokeh lights, and a smooth zoom-blend into Home.
+  - Tagline uses the bundled `Michroma` display font with a silver-white gradient, theme-colored glint sweep, and accent underline. Added a soft 2-second startup chime synchronized with the logo glow.
+  - Removed the wave ribbons and boot welcome line. Profile selection after boot now matches the boot theme color, glow, stars, and display font.
+- **Faster, Lighter UI**:
+  - Bundled artwork compressed from about 81 MB to about 29 MB, lazy loading for off-screen tiles, lighter startup/carousel preloads.
+  - Backdrop blur reduced from 32 rules to 4, blocked heavy blurred focus glows in favor of light gradient opacity, ambient motion paused while the window is unfocused to reduce GPU load and stutter.
+- **Content & Flow Updates**: Refreshed official artwork and catalog data, artwork validation, media app integration, and startup/profile flow polish.
+
+---
+
+## Previous Release: v1.0.3 (Maximum-Performance Boost & Steam UX Fixes)
 
 ### Highlights
 - **Hardware-Adaptive Maximum Performance Boost**:

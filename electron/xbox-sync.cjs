@@ -20,6 +20,24 @@ function pickXboxArtworkUri(artworkList, purposes = []) {
   return '';
 }
 
+function pickXboxLogoArtworkUri(artworkList) {
+  if (!Array.isArray(artworkList)) return '';
+  const candidates = artworkList.filter(a => {
+    if (!a || a.purpose !== 'LOGO' || !a.uri) return false;
+    const width = Number(a.width || 0);
+    const height = Number(a.height || 0);
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return false;
+    // Reject 1:1 square store icon marks and tiny logos. Official horizontal
+    // wordmarks are at least 280px wide and clearly wider than tall.
+    if (width < 280 || height < 60) return false;
+    const aspect = width / height;
+    return aspect >= 1.3 && Math.abs(aspect - 1) >= 0.1;
+  });
+  if (!candidates.length) return '';
+  candidates.sort((a, b) => (Number(b.width || 0) * Number(b.height || 0)) - (Number(a.width || 0) * Number(a.height || 0)));
+  return String(candidates[0].uri).replace(/^http:\/\//i, 'https://');
+}
+
 function stripXboxPlatformSuffix(title) {
   let s = String(title || '').trim();
   let prev;
@@ -289,7 +307,10 @@ function readXboxAccountGames() {
 
       const tileIcon = pickXboxArtworkUri(artworkList, ['BOXART', 'FEATUREPROMOTIONALSQUAREART', 'POSTER', 'TITLEDHEROART']) || libIconFallback;
       const heroBg = pickXboxArtworkUri(artworkList, ['SUPERHEROART', 'TITLEDHEROART', 'BOXART']) || tileIcon;
-      let logoImg = '';
+      // Xbox Store product summaries expose transparent LOGO artwork for many titles,
+      // but some entries are square icon marks. Only accept verified horizontal
+      // wordmarks; otherwise leave empty so curated official artwork resolves it.
+      let logoImg = pickXboxLogoArtworkUri(artworkList);
       if (title.toLowerCase() === 'fortnite') {
         logoImg = '/assets/games/fortnite/logo.png';
       } else if (/^minecraft(?::\s*(?:java|bedrock|windows).*|\s+for\s+windows)?$/i.test(title)) {
@@ -400,5 +421,7 @@ function mergeXboxMetadataIntoRecord(target, source) {
 module.exports = {
   readXboxAccountGames,
   stripXboxPlatformSuffix,
-  mergeXboxMetadataIntoRecord
+  mergeXboxMetadataIntoRecord,
+  pickXboxArtworkUri,
+  pickXboxLogoArtworkUri
 };

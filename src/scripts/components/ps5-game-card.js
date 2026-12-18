@@ -211,7 +211,7 @@ export const PS5GameCard = {
             ${currentTab === 'media' ? `<div class="ps5-tile-platform-badge shown">${escapeHtml(platformBadgeText)}</div>` : ''}
           `}
           ${resolvedIcon ? `
-            <img class="ps5-tile-img" src="${resolvedIcon}" alt="${escapeHtml(item.title)}" loading="eager" decoding="async" onerror="if (!this.dataset.cdnTried && '${item.appId || ''}') { this.dataset.cdnTried='1'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/library_600x900_2x.jpg'; } else if (this.dataset.cdnTried==='1' && '${item.appId || ''}') { this.dataset.cdnTried='2'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/header.jpg'; } else { this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex'; }" />
+            <img class="ps5-tile-img" src="${resolvedIcon}" alt="${escapeHtml(item.title)}" loading="${idx <= 5 ? 'eager' : 'lazy'}" decoding="async" onerror="if (!this.dataset.cdnTried && '${item.appId || ''}') { this.dataset.cdnTried='1'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/library_600x900_2x.jpg'; } else if (this.dataset.cdnTried==='1' && '${item.appId || ''}') { this.dataset.cdnTried='2'; this.src='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/header.jpg'; } else { this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex'; }" />
           ` : ''}
           <div class="ps5-tile-fallback" style="${resolvedIcon ? 'display: none;' : 'display: flex;'}">
             <svg viewBox="0 0 24 24" width="22" height="18" fill="rgba(255,255,255,0.35)" style="margin-bottom: 6px;">

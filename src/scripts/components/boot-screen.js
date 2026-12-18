@@ -6,7 +6,7 @@
      3. Cosmic Cobalt (DualSense Signature Blue LED & Sapphire Aurora)
      4. Marvel's Spider-Man 2 Limited Edition (Symbiote Crimson & Ember Sparks)
      5. Astro Bot Cosmic Showcase (Playful Neon Cyan, Gold & Sparkling Stars)
-   - 60FPS Procedural Canvas Engine with Dynamic Waves & Stardust Particles
+   - 60FPS Procedural Canvas Engine with Accent Aura, Bokeh Orbs & Stardust Particles
    - Web Audio Theme-Specific Harmonic Synthesis
    - Standby Rest Mode Continuous Rendering
    ========================================================================== */
@@ -139,6 +139,11 @@ let restModeEnterTime = 0;
 let bootStartTime = 0;
 let triggerBootAudioFn = null;
 
+// Boot timeline contract with ps5-components.css (logo camera/beam = 4.7s CSS)
+const BOOT_TIMELINE_MS = 4050;
+const BOOT_FADE_MS = 700;
+const BOOT_CHIME_DELAY_MS = 820; // Delay until the logo fill ignites, so the chime lands on the glow
+
 export function isBootScreenActive() {
   if (typeof document !== 'undefined') {
     const bootScreen = document.getElementById('ps5-boot-screen');
@@ -176,6 +181,26 @@ export function skipBootScreen() {
   return false;
 }
 
+/**
+ * Restarts the cinematic boot sequence (camera zoom, cutout reveal, tagline)
+ * by toggling the .boot-ready animation gate with a forced reflow.
+ */
+function restartBootSequence(bootScreen) {
+  if (!bootScreen) return;
+  bootScreen.classList.remove('boot-ready');
+  void bootScreen.offsetWidth;
+  bootScreen.classList.add('boot-ready');
+}
+
+function scheduleBootChime(isStillActive, themeId) {
+  setTimeout(() => {
+    if (!isStillActive()) return;
+    try {
+      ps5Audio.playBootChime(themeId);
+    } catch (e) {}
+  }, BOOT_CHIME_DELAY_MS);
+}
+
 export function getActiveBootTheme() {
   return currentThemeId;
 }
@@ -209,14 +234,16 @@ export function previewBootTheme(themeId) {
   isBootFinished = false;
   isRestMode = false;
   bootScreen.classList.remove('hidden', 'fade-out', 'rest-mode');
+  restartBootSequence(bootScreen);
 
   try {
     ps5Audio.playBootChord(targetTheme);
   } catch (e) {}
+  scheduleBootChime(() => isPreviewing, targetTheme);
 
   runPS5BootCanvas(canvas, true);
 
-  // Auto dissolve after 3.2s preview duration
+  // Auto dissolve after the full cinematic preview timeline
   setTimeout(() => {
     if (isPreviewing) {
       isPreviewing = false;
@@ -225,7 +252,7 @@ export function previewBootTheme(themeId) {
       currentThemeId = localStorage.getItem('ps5_boot_theme') || previousTheme;
       applyThemeToBootElements(currentThemeId);
     }
-  }, 3200);
+  }, BOOT_TIMELINE_MS);
 }
 
 export function initBootScreen() {
@@ -262,6 +289,7 @@ export function initBootScreen() {
       try {
         ps5Audio.playBootChord(currentThemeId);
       } catch (e) {}
+      scheduleBootChime(() => !isBootFinished && !isRestMode && !isPreviewing, currentThemeId);
     }
   };
 
@@ -271,6 +299,7 @@ export function initBootScreen() {
   triggerAudio();
 
   const isFirstBoot = !isSetupCompleted();
+
 
   // Ensure first click/key unlocks audio context immediately and allows prompt skipping
   const cleanupUserUnlock = () => {
@@ -289,7 +318,7 @@ export function initBootScreen() {
   window.addEventListener('keydown', handleUserUnlock, { passive: true });
 
   const skipNormalBoot = !isFirstBoot && (prefs.skipAnimations || prefs.enableStartupAnimation === false);
-  const AUTO_DISSOLVE_MS = skipNormalBoot ? 120 : 2200; // Fast skip or 2.2s cinematic boot feel
+  const AUTO_DISSOLVE_MS = skipNormalBoot ? 120 : BOOT_TIMELINE_MS; // Fast skip or full cinematic boot (slow zoom, logo draw/fill, tagline, push-in)
  
    // 3. Initialize Live Canvas Animation
    if (canvas) {
@@ -325,7 +354,7 @@ export function initBootScreen() {
        cancelAnimationFrame(animationFrameId);
        animationFrameId = null;
      }
-   }, 560);
+   }, BOOT_FADE_MS);
  }
 
  function completeBoot(bootScreen) {
@@ -352,7 +381,7 @@ export function initBootScreen() {
          ps5Audio.startAmbientDrone();
        } catch (e) {}
      }
-   }, 560);
+   }, BOOT_FADE_MS);
  }
 
 export function triggerFirstBootExperience() {
@@ -367,10 +396,12 @@ export function triggerFirstBootExperience() {
 
   bootScreen.classList.remove('hidden', 'fade-out', 'rest-mode');
   applyThemeToBootElements(currentThemeId);
+  restartBootSequence(bootScreen);
 
   try {
     ps5Audio.playBootChord(currentThemeId);
   } catch (e) {}
+  scheduleBootChime(() => !isBootFinished && !isRestMode, currentThemeId);
 
   runPS5BootCanvas(canvas, true);
 
@@ -378,7 +409,7 @@ export function triggerFirstBootExperience() {
     if (!isBootFinished && !isRestMode) {
       finishBootToSetup(bootScreen);
     }
-  }, 2900);
+  }, BOOT_TIMELINE_MS);
 }
 
 /* ==========================================================================
@@ -408,7 +439,7 @@ export function enterRestMode() {
   } catch (e) {}
 
   // Reveal boot screen in continuous rest mode
-  bootScreen.classList.remove('hidden', 'fade-out');
+  bootScreen.classList.remove('hidden', 'fade-out', 'boot-ready');
   bootScreen.classList.add('rest-mode');
 
   // Ensure 60FPS fluid canvas loop is running continuously
@@ -463,6 +494,13 @@ export function isRestModeActive() {
 /* ==========================================================================
    Theme Application & Custom Logo Styling
    ========================================================================== */
+function hexToRgbTriplet(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return '';
+  const n = parseInt(m[1], 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
 function applyThemeToBootElements(themeId) {
   const theme = PS5_BOOT_THEMES[themeId] || PS5_BOOT_THEMES['cosmos-gold'];
   const logoBox = document.querySelector('.ps5-boot-logo-box');
@@ -470,13 +508,15 @@ function applyThemeToBootElements(themeId) {
 
   if (bootScreen) {
     bootScreen.setAttribute('data-boot-theme', themeId);
+    const accentRgb = hexToRgbTriplet(theme.accentColor);
+    if (accentRgb) bootScreen.style.setProperty('--boot-accent-rgb', accentRgb);
   }
 
   if (logoBox) {
-    if (theme.logoSvgType === 'retro-colored') {
-      // Authentic 30th Anniversary Retro 4-Color PlayStation Emblem
-      logoBox.innerHTML = `
-        <svg class="ps5-boot-svg-logo retro" viewBox="0 0 24 24" width="112" height="90">
+    const standardLogoPath = 'M15.858 11.451c-.313.395-1.079.676-1.079.676l-5.696 2.046v-1.509l4.192-1.493c.476-.17.549-.412.162-.538c-.386-.127-1.085-.09-1.56.08l-2.794.984v-1.566l.161-.054s.807-.286 1.942-.412c1.135-.125 2.525.017 3.616.43c1.23.39 1.368.962 1.056 1.356M9.625 8.883v-3.86c0-.453-.083-.87-.508-.988c-.326-.105-.528.198-.528.65v9.664l-2.606-.827V2c1.108.206 2.722.692 3.59.985c2.207.757 2.955 1.7 2.955 3.825c0 2.071-1.278 2.856-2.903 2.072Zm-8.424 3.625C-.061 12.15-.271 11.41.304 10.984c.532-.394 1.436-.69 1.436-.69l3.737-1.33v1.515l-2.69.963c-.474.17-.547.411-.161.538c.386.126 1.085.09 1.56-.08l1.29-.469v1.356l-.257.043a8.45 8.45 0 0 1-4.018-.323Z';
+
+    const fillMarkup = theme.logoSvgType === 'retro-colored'
+      ? `<svg class="ps5-boot-svg-logo retro" viewBox="0 0 24 24" width="112" height="90" aria-hidden="true">
           <!-- P in Heritage Red -->
           <path fill="#df0024" d="M9.625 8.883v-3.86c0-.453-.083-.87-.508-.988c-.326-.105-.528.198-.528.65v9.664l-2.606-.827V2c1.108.206 2.722.692 3.59.985c2.207.757 2.955 1.7 2.955 3.825c0 2.071-1.278 2.856-2.903 2.072Z"/>
           <!-- Top S in Heritage Yellow -->
@@ -485,21 +525,26 @@ function applyThemeToBootElements(themeId) {
           <path fill="#00ac9f" d="M5.876 13.977l-2.69.963c-.474.17-.547.411-.161.538c.386.126 1.085.09 1.56-.08l1.29-.469v1.356l-.257.043a8.45 8.45 0 0 1-4.018-.323C-.061 15.35-.271 14.61.304 14.184c.532-.394 1.436-.69 1.436-.69l3.737-1.33v1.515Z"/>
           <!-- Base S in Heritage Blue -->
           <path fill="#006fcd" d="M8.3 14.4l-2.4.86v1.32l2.4-.86z"/>
-        </svg>
-      `;
-    } else {
-      // Modern Pure Vector PlayStation Emblem
-      logoBox.innerHTML = `
-        <svg class="ps5-boot-svg-logo" viewBox="0 0 24 24" width="112" height="90" fill="#ffffff">
-          <path d="M15.858 11.451c-.313.395-1.079.676-1.079.676l-5.696 2.046v-1.509l4.192-1.493c.476-.17.549-.412.162-.538c-.386-.127-1.085-.09-1.56.08l-2.794.984v-1.566l.161-.054s.807-.286 1.942-.412c1.135-.125 2.525.017 3.616.43c1.23.39 1.368.962 1.056 1.356M9.625 8.883v-3.86c0-.453-.083-.87-.508-.988c-.326-.105-.528.198-.528.65v9.664l-2.606-.827V2c1.108.206 2.722.692 3.59.985c2.207.757 2.955 1.7 2.955 3.825c0 2.071-1.278 2.856-2.903 2.072Zm-8.424 3.625C-.061 12.15-.271 11.41.304 10.984c.532-.394 1.436-.69 1.436-.69l3.737-1.33v1.515l-2.69.963c-.474.17-.547.411-.161.538c.386.126 1.085.09 1.56-.08l1.29-.469v1.356l-.257.043a8.45 8.45 0 0 1-4.018-.323Z"/>
-        </svg>
-      `;
-    }
+        </svg>`
+      : `<svg class="ps5-boot-svg-logo" viewBox="0 0 24 24" width="112" height="90" fill="#ffffff" aria-hidden="true">
+          <path d="${standardLogoPath}"/>
+        </svg>`;
 
-    const svgLogo = logoBox.querySelector('.ps5-boot-svg-logo');
-    if (svgLogo) {
-      svgLogo.style.filter = theme.logoShadow;
-    }
+    // Layered emblem: the outline draws first, then the filled logo ignites inside it.
+    logoBox.innerHTML = `
+      <div class="boot-logo-layers">
+        <span class="boot-logo-outline" aria-hidden="true">
+          <svg class="ps5-boot-svg-logo" viewBox="0 0 24 24" width="112" height="90" fill="none" aria-hidden="true">
+            <path pathLength="1" d="${standardLogoPath}" stroke="#ffffff" stroke-width="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="boot-logo-fill">${fillMarkup}</span>
+      </div>
+    `;
+
+    logoBox.querySelectorAll('.ps5-boot-svg-logo').forEach(svg => {
+      svg.style.filter = theme.logoShadow;
+    });
   }
 
   regenerateParticles(theme);
@@ -513,7 +558,7 @@ function applyThemeToBootElements(themeId) {
 
 function regenerateParticles(theme) {
   if (!canvasWidth || !canvasHeight) return;
-  const PARTICLE_COUNT = 150;
+  const PARTICLE_COUNT = 60;
   const colors = theme.particleColors || ['255, 222, 140', '255, 255, 255'];
   const symbols = theme.drawSymbols ? ['✕', '○', '□', '△', '•', '•'] : null;
 
@@ -522,7 +567,7 @@ function regenerateParticles(theme) {
     stardustParticles.push({
       x: Math.random() * canvasWidth,
       y: Math.random() * canvasHeight,
-      radius: Math.random() * 2.2 + 0.6,
+      radius: Math.random() * 1.7 + 0.9,
       vx: Math.random() * 0.9 + 0.35,
       vy: (Math.random() - 0.5) * 0.3,
       alpha: Math.random() * 0.75 + 0.25,
@@ -535,7 +580,7 @@ function regenerateParticles(theme) {
 }
 
 /* ==========================================================================
-   PS5 Dynamic Wave Ribbons & Particle Canvas Engine
+   PS5 Cosmic Aura & Particle Canvas Engine
    ========================================================================== */
 let canvasInitialized = false;
 let canvasCtx = null;
@@ -590,6 +635,7 @@ function runPS5BootCanvas(canvas, forceRestart = false) {
     const height = canvasHeight;
     const particles = stardustParticles;
     const activeTheme = PS5_BOOT_THEMES[currentThemeId] || PS5_BOOT_THEMES['cosmos-gold'];
+    const accentRgb = hexToRgbTriplet(activeTheme.accentColor) || '255, 220, 140';
 
     ctx.clearRect(0, 0, width, height);
 
@@ -608,46 +654,42 @@ function runPS5BootCanvas(canvas, forceRestart = false) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // 2. Multi-Harmonic Wave Ribbons
-    const centerY = height * 0.51;
-    const ribbonConfigs = activeTheme.ribbons || [];
+    // 2. Soft accent aura breathing behind the emblem
+    // Soft accent aura breathing behind the emblem
+    const auraPulse = 0.5 + 0.5 * Math.sin(time * 1.15);
+    const aura = ctx.createRadialGradient(
+      width * 0.5, height * 0.5, 10,
+      width * 0.5, height * 0.5, Math.min(width, height) * 0.52
+    );
+    aura.addColorStop(0, `rgba(${accentRgb}, ${0.16 + auraPulse * 0.08})`);
+    aura.addColorStop(0.4, `rgba(${accentRgb}, ${0.06 + auraPulse * 0.04})`);
+    aura.addColorStop(1, `rgba(${accentRgb}, 0)`);
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, width, height);
 
-    ribbonConfigs.forEach(cfg => {
+    // 3. Out-of-focus light orbs drifting slowly for depth
+    const orbPalette = activeTheme.particleColors || ['255, 255, 255'];
+    // Five large, soft bokeh lights (fewer and bigger reads richer than many dots)
+    for (let i = 0; i < 5; i++) {
+      const speed = 4 + (i % 3) * 2.5;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const rawX = (i * 0.237 + 0.06) * width + time * speed * dir;
+      const span = width + 460;
+      const wrappedX = ((rawX % span) + span) % span - 230;
+      const oy = height * (0.22 + ((i * 0.19) % 0.54)) + Math.sin(time * 0.5 + i * 1.7) * 24;
+      const orbR = 96 + (i % 3) * 46;
+      const orbColor = orbPalette[i % orbPalette.length];
+      const orb = ctx.createRadialGradient(wrappedX, oy, 0, wrappedX, oy, orbR);
+      orb.addColorStop(0, `rgba(${orbColor}, 0.14)`);
+      orb.addColorStop(0.5, `rgba(${orbColor}, 0.05)`);
+      orb.addColorStop(1, `rgba(${orbColor}, 0)`);
+      ctx.fillStyle = orb;
       ctx.beginPath();
-
-      const grad = ctx.createLinearGradient(0, 0, width, 0);
-      grad.addColorStop(0, cfg.colorStart);
-      grad.addColorStop(0.2, cfg.colorStart);
-      grad.addColorStop(0.48, cfg.colorMid);
-      grad.addColorStop(0.72, cfg.colorMid);
-      grad.addColorStop(1, cfg.colorEnd);
-
-      // Top edge of ribbon
-      const step = 8;
-      for (let x = 0; x <= width; x += step) {
-        const wave = 
-          Math.sin(x * cfg.freq + time * cfg.speed + cfg.phaseOffset) * cfg.baseAmp +
-          Math.cos(x * cfg.secFreq - time * (cfg.speed * 0.7) + cfg.phaseOffset) * cfg.secAmp;
-        const y = centerY + wave - cfg.ribbonWidth * 0.5;
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-
-      // Bottom edge of ribbon (reverse direction)
-      for (let x = width; x >= 0; x -= step) {
-        const wave = 
-          Math.sin(x * cfg.freq + time * cfg.speed + cfg.phaseOffset) * cfg.baseAmp +
-          Math.cos(x * cfg.secFreq - time * (cfg.speed * 0.7) + cfg.phaseOffset) * cfg.secAmp;
-        const y = centerY + wave + cfg.ribbonWidth * 0.5;
-        ctx.lineTo(x, y);
-      }
-
-      ctx.closePath();
-      ctx.fillStyle = grad;
+      ctx.arc(wrappedX, oy, orbR, 0, Math.PI * 2);
       ctx.fill();
-    });
+    }
 
-    // 3. Stardust Glitter Particles & Floating Symbols
+    // 4. Stardust particles & floating symbols (soft halo + core, no blur)
     particles.forEach(p => {
       p.x += prefersReducedMotion ? p.vx * 0.2 : p.vx;
       p.y += (prefersReducedMotion ? 0 : p.vy) + Math.sin(time * 2 + p.pulsePhase) * (prefersReducedMotion ? 0.05 : 0.25);
@@ -662,22 +704,32 @@ function runPS5BootCanvas(canvas, forceRestart = false) {
       if (p.symbol && p.symbol !== '•') {
         ctx.font = `bold ${Math.round(p.radius * 5.5 + 8)}px "Space Grotesk", sans-serif`;
         ctx.fillStyle = `rgba(${p.color}, ${currentAlpha})`;
-        ctx.shadowColor = `rgba(${p.color}, 0.8)`;
-        ctx.shadowBlur = 8;
         ctx.fillText(p.symbol, p.x, p.y);
-        ctx.shadowBlur = 0;
       } else {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${p.color}, ${currentAlpha})`;
-        ctx.shadowColor = `rgba(${p.color}, 0.8)`;
-        ctx.shadowBlur = 6;
+        ctx.arc(p.x, p.y, p.radius * 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.color}, ${currentAlpha * 0.16})`;
         ctx.fill();
-        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.color}, ${Math.min(1, currentAlpha * 1.15)})`;
+        ctx.fill();
       }
     });
 
     ctx.restore();
+
+    // 5. Slowly breathing cinematic vignette keeps the emblem and tagline in focus
+    const vigPulse = prefersReducedMotion ? 0.4 : 0.5 + 0.5 * Math.sin(time * 0.85);
+    const vigInner = Math.min(width, height) * (0.31 + vigPulse * 0.04);
+    const vignette = ctx.createRadialGradient(
+      width * 0.5, height * 0.5, vigInner,
+      width * 0.5, height * 0.5, Math.max(width, height) * 0.72
+    );
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(1, `rgba(0, 0, 0, ${0.5 + vigPulse * 0.14})`);
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
 
     animationFrameId = requestAnimationFrame(render);
   }

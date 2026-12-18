@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 const child_process = require('child_process');
 const util = require('util');
+const { ensureTimerResolutionBinary } = require('./win-utils.cjs');
 
 const execAsync = util.promisify(child_process.exec);
 const execFileAsync = util.promisify(child_process.execFile);
@@ -347,6 +348,7 @@ function createGameBoostManager(getUserDataDir) {
     const closeChatMedia = options.boostCloseChatMedia !== false;
     const closeUnusedLaunchers = options.boostCloseUnusedLaunchers !== false;
     const closeWindowsApps = options.boostCloseWindowsApps !== false;
+    const protectActiveMedia = options.boostProtectActiveMedia !== false;
     const userExcluded = new Set(
       (Array.isArray(options.boostExcludedApps) ? options.boostExcludedApps : [])
         .map(s => String(s || '').toLowerCase().replace(/\.exe$/i, ''))
@@ -354,6 +356,9 @@ function createGameBoostManager(getUserDataDir) {
 
     const { activeStore, activeGameExes } = collectActiveGameInfo(options);
     const activeStoreProtected = new Set(STORE_RUNTIME_PROCESSES[activeStore] || []);
+    const mediaProtected = new Set(
+      protectActiveMedia ? ['spotify', 'discord', 'discordptb', 'discordcanary', 'applemusic', 'vlc'] : []
+    );
     const candidates = [];
     const seenExe = new Set();
 
@@ -364,6 +369,7 @@ function createGameBoostManager(getUserDataDir) {
         if (PROTECTED_PROCESSES.has(exe)) continue;
         if (activeStoreProtected.has(exe)) continue;
         if (activeGameExes.has(exe)) continue;
+        if (mediaProtected.has(exe)) continue;
         if (userExcluded.has(exe)) continue;
         seenExe.add(exe);
         candidates.push({ ...item, exe, category: groupKey });
@@ -584,6 +590,21 @@ const BEST_PERFORMANCE_OVERLAY_GUID = 'ded574b5-45a0-4f42-8737-46345c09c238';
     if (process.platform !== 'win32' || timerResolutionProc) {
       return timerResolutionProc?.pid || 0;
     }
+    try {
+      const binDir = path.join(getUserDataDir(), 'bin');
+      const nativeExe = await ensureTimerResolutionBinary(binDir);
+      if (nativeExe) {
+        const proc = child_process.spawn(
+          nativeExe,
+          [String(process.pid)],
+          { windowsHide: true, stdio: 'ignore' }
+        );
+        proc.on('exit', () => { if (timerResolutionProc === proc) timerResolutionProc = null; });
+        proc.on('error', () => { if (timerResolutionProc === proc) timerResolutionProc = null; });
+        timerResolutionProc = proc;
+        return proc.pid || 0;
+      }
+    } catch (e) {}
     const script = `
       $ErrorActionPreference = 'SilentlyContinue'
       $src = @'

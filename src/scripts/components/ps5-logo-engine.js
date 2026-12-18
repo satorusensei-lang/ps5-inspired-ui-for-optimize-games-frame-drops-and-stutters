@@ -4,11 +4,9 @@
    - Detects real visible bounding box (alpha threshold > 14) using offscreen canvas
    - Automatically eliminates excessive transparent margins & padding (>8%)
    - Preserves 1:1 original logo aspect ratio without distortion or stretching
-   - Enforces authentic PS5 optical sizing across 4 distinct aspect tiers:
-     1. Ultra-wide banner (aspect >= 3.8): maxHeight ~72px, maxWidth ~460px
-     2. Wide cinematic (2.2 <= aspect < 3.8): maxHeight ~88px, maxWidth ~420px
-     3. Standard horizontal (1.4 <= aspect < 2.2): maxHeight ~94px, maxWidth ~360px
-     4. Compact / square (aspect < 1.4): maxHeight ~102px, maxWidth ~220px
+   - Enforces uniform PS5 optical height (~84px at 1080p, scaled by viewport)
+     with a generous max-width cap so every game wordmark reads consistently
+     regardless of aspect ratio.
    - Anchors firmly at bottom-left in the PS5 brand slot above play actions
    - In-memory bounds caching for instant 0ms switching
    - High-resolution rendering with smooth hardware-accelerated transitions
@@ -284,27 +282,13 @@ export function getCroppedLogoUrl(img, bounds) {
  */
 export function getOpticalDimensions(aspect, viewportHeight = 1080) {
   const vh = viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 1080);
-  const scale = vh < 740 ? 0.88 : vh < 900 ? 0.94 : 1.0;
+  const scale = vh < 740 ? 0.84 : vh < 900 ? 0.92 : 1.0;
 
-  let maxHeight, maxWidth;
-
-  if (aspect >= 3.5) {
-    // Wide & ultra-wide wordmarks (e.g. Forza Horizon 5, God of War, Call of Duty)
-    maxHeight = Math.round(68 * scale);
-    maxWidth = Math.round(440 * scale);
-  } else if (aspect >= 2.2) {
-    // Wide cinematic logos
-    maxHeight = Math.round(66 * scale);
-    maxWidth = Math.round(340 * scale);
-  } else if (aspect >= 1.4) {
-    // Standard stacked horizontal logos (e.g. Spider-Man: Miles Morales)
-    maxHeight = Math.round(84 * scale);
-    maxWidth = Math.round(240 * scale);
-  } else {
-    // Square or compact/stacked emblems
-    maxHeight = Math.round(66 * scale);
-    maxWidth = Math.round(145 * scale);
-  }
+  // Uniform optical height: every official wordmark sits in the same visual
+  // band above the hero details. The wide max-width cap only clamps
+  // exceptionally long wordmarks while keeping their height aligned.
+  const maxHeight = Math.round(84 * scale);
+  const maxWidth = Math.round(520 * scale);
 
   return {
     maxHeight: `${maxHeight}px`,

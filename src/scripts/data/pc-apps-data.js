@@ -52,7 +52,7 @@ export const INITIAL_PC_ITEMS = [
     genre: "5v5 Character-Based Tactical Shooter",
     tileIcon: "/assets/games/valorant/ps5_master.png",
     heroBg: "/assets/games/valorant/ps5_gamehub_cover.png",
-    logoImg: "/assets/games/valorant/ps5_logo.svg",
+    logoImg: "/assets/games/valorant/ps5_logo.png",
     badge: "Owned",
     installed: false,
     installSize: "45.2 GB",

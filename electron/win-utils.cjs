@@ -7,6 +7,8 @@
    ========================================================================== */
 
 const child_process = require('child_process');
+const fs = require('fs');
+const path = require('path');
 const util = require('util');
 
 const execFileAsync = util.promisify(child_process.execFile);
@@ -223,6 +225,200 @@ function toFiniteNumber(value) {
   return Number.isFinite(num) ? num : null;
 }
 
+// --------------------------------------------------------------------------
+// Cached Native Win32 Helper Binaries (Compiled once to userData/bin)
+// --------------------------------------------------------------------------
+// Eliminates per-launch PowerShell + csc.exe compilation spikes and ~40MB CLR
+// memory overhead while keeping 1ms timer resolution and EcoQoS/RAM trimming
+// available with <5ms spawn latency.
+const helperCompileInFlight = new Map();
+
+async function ensureCachedHelperBinary(binDir, exeName, csharpSource) {
+  if (!isWindows() || !binDir || !exeName || !csharpSource) return null;
+  const targetPath = path.join(binDir, exeName);
+  try {
+    if (fs.existsSync(targetPath) && fs.statSync(targetPath).size > 2048) {
+      return targetPath;
+    }
+  } catch (e) {}
+
+  if (helperCompileInFlight.has(targetPath)) {
+    return helperCompileInFlight.get(targetPath);
+  }
+
+  const compilePromise = (async () => {
+    try {
+      fs.mkdirSync(binDir, { recursive: true });
+      const tmpPath = `${targetPath}.${process.pid}.tmp.exe`;
+      const escapedOut = tmpPath.replace(/'/g, "''");
+      const psScript = `
+$ErrorActionPreference = 'Stop'
+$src = @'
+${csharpSource}
+'@
+Add-Type -TypeDefinition $src -OutputAssembly '${escapedOut}' -OutputType WindowsApplication
+`;
+      const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+      await execFileAsync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+        { windowsHide: true, timeout: 15000 }
+      );
+      if (fs.existsSync(tmpPath) && fs.statSync(tmpPath).size > 2048) {
+        try {
+          if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
+        } catch (e) {}
+        fs.renameSync(tmpPath, targetPath);
+        return targetPath;
+      }
+      try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (e) {}
+    } catch (e) {}
+    return null;
+  })();
+
+  helperCompileInFlight.set(targetPath, compilePromise);
+  try {
+    return await compilePromise;
+  } finally {
+    helperCompileInFlight.delete(targetPath);
+  }
+}
+
+const TIMER_RESOLUTION_CS = `
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+public static class MyraaTimerProgram {
+  [DllImport("winmm.dll")]
+  private static extern uint timeBeginPeriod(uint uPeriod);
+
+  [DllImport("winmm.dll")]
+  private static extern uint timeEndPeriod(uint uPeriod);
+
+  [DllImport("kernel32.dll")]
+  private static extern IntPtr GetCurrentProcess();
+
+  [DllImport("kernel32.dll")]
+  private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+
+  public static void Main(string[] args) {
+    int parentPid = 0;
+    if (args != null && args.Length > 0) {
+      int.TryParse(args[0], out parentPid);
+    }
+    timeBeginPeriod(1);
+    try {
+      try { SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1)); } catch {}
+      if (parentPid > 0) {
+        try {
+          using (var proc = Process.GetProcessById(parentPid)) {
+            proc.WaitForExit();
+          }
+        } catch {}
+      } else {
+        try { Console.In.ReadLine(); } catch {}
+      }
+    } finally {
+      timeEndPeriod(1);
+    }
+  }
+}
+`;
+
+const QOS_HELPER_CS = `
+using System;
+using System.Runtime.InteropServices;
+
+public static class MyraaQosProgram {
+  private const uint PROCESS_SET_INFORMATION = 0x0200;
+  private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+  private const uint PROCESS_SET_QUOTA = 0x0100;
+  private const int ProcessPowerThrottling = 4;
+  private const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
+  private const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct PROCESS_POWER_THROTTLING_STATE {
+    public uint Version;
+    public uint ControlMask;
+    public uint StateMask;
+  }
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern bool CloseHandle(IntPtr hObject);
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern bool SetProcessInformation(
+    IntPtr hProcess,
+    int ProcessInformationClass,
+    ref PROCESS_POWER_THROTTLING_STATE ProcessInformation,
+    int ProcessInformationSize
+  );
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern bool SetProcessWorkingSetSize(
+    IntPtr hProcess,
+    IntPtr dwMinimumWorkingSetSize,
+    IntPtr dwMaximumWorkingSetSize
+  );
+
+  public static void Main(string[] args) {
+    if (args == null || args.Length < 2) return;
+    bool idle = string.Equals(args[0], "idle", StringComparison.OrdinalIgnoreCase);
+    var state = new PROCESS_POWER_THROTTLING_STATE {
+      Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+      ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+      StateMask = idle ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0u
+    };
+    int size = Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE));
+    for (int i = 1; i < args.Length; i++) {
+      int pid;
+      if (!int.TryParse(args[i], out pid) || pid <= 4) continue;
+      IntPtr hProc = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, false, pid);
+      if (hProc == IntPtr.Zero) continue;
+      try {
+        try { SetProcessInformation(hProc, ProcessPowerThrottling, ref state, size); } catch {}
+        if (idle) {
+          try { SetProcessWorkingSetSize(hProc, (IntPtr)(-1), (IntPtr)(-1)); } catch {}
+        }
+      } finally {
+        CloseHandle(hProc);
+      }
+    }
+  }
+}
+`;
+
+function ensureTimerResolutionBinary(binDir) {
+  return ensureCachedHelperBinary(binDir, 'myraa-timer.exe', TIMER_RESOLUTION_CS);
+}
+
+function ensureQosHelperBinary(binDir) {
+  return ensureCachedHelperBinary(binDir, 'myraa-qos.exe', QOS_HELPER_CS);
+}
+
+async function applyProcessIdleQosAndTrim(binDir, pids = [], idle = true) {
+  if (!isWindows() || !binDir) return false;
+  const cleanPids = [...new Set((Array.isArray(pids) ? pids : []).map(Number).filter((p) => Number.isInteger(p) && p > 4))];
+  if (cleanPids.length === 0) return false;
+  const exePath = await ensureQosHelperBinary(binDir);
+  if (!exePath) return false;
+  try {
+    await execFileAsync(
+      exePath,
+      [idle ? 'idle' : 'active', ...cleanPids.map(String)],
+      { windowsHide: true, timeout: 4000 }
+    );
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 module.exports = {
   execFileAsync,
   isWindows,
@@ -234,5 +430,8 @@ module.exports = {
   getActivePowerScheme,
   getProcessorPowerCapabilities,
   parseCsvLine,
-  toFiniteNumber
+  toFiniteNumber,
+  ensureTimerResolutionBinary,
+  ensureQosHelperBinary,
+  applyProcessIdleQosAndTrim
 };
