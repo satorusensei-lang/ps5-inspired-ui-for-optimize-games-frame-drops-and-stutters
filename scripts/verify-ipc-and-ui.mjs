@@ -421,16 +421,21 @@ test('all catalog, store and sync-curated artwork resolves to verified official 
   assert.ok(checkedGames >= 60, `Expected full library coverage, checked ${checkedGames} games`);
 });
 
-test('PS5 optical logo sizing uses one uniform height across aspect ratios and carousel swaps settle cleanly', () => {
+test('PS5 optical logo sizing uses one uniform visual area across aspect ratios and carousel swaps settle cleanly', () => {
   const wide = getOpticalDimensions(4.5, 1080);
   const cinematic = getOpticalDimensions(2.5, 1080);
   const compact = getOpticalDimensions(1.1, 1080);
-  assert.equal(wide.maxHeight, '84px');
-  assert.equal(cinematic.maxHeight, wide.maxHeight);
-  assert.equal(compact.maxHeight, wide.maxHeight);
-  assert.equal(wide.maxWidth, compact.maxWidth);
-  assert.equal(getOpticalDimensions(2.5, 800).maxHeight, '77px');
-  assert.equal(getOpticalDimensions(2.5, 700).maxHeight, '71px');
+  const area = (d) => parseFloat(d.width) * parseFloat(d.height);
+  // Every logo gets an explicit pixel size and keeps a similar visual footprint.
+  for (const d of [wide, cinematic, compact]) {
+    assert.ok(parseFloat(d.width) > 0 && parseFloat(d.height) > 0, 'Logo must get explicit width and height');
+    assert.ok(parseFloat(d.width) <= parseFloat(d.maxWidth), 'Logo width must respect max width');
+    assert.ok(parseFloat(d.height) <= parseFloat(d.maxHeight), 'Logo height must respect max height');
+  }
+  assert.ok(Math.abs(area(wide) - area(cinematic)) / area(wide) < 0.05, 'Wide and cinematic logos must share the same optical area');
+  assert.ok(parseFloat(compact.height) > parseFloat(cinematic.height), 'Compact stacked logos must grow taller so they do not look tiny');
+  assert.ok(parseFloat(getOpticalDimensions(4.5, 800).width) < parseFloat(wide.width), 'Smaller viewports must scale logos down');
+  assert.ok(parseFloat(getOpticalDimensions(4.5, 700).width) < parseFloat(getOpticalDimensions(4.5, 800).width), 'Short viewports must scale logos down');
 
   const carouselSrc = fs.readFileSync(path.join(root, 'src', 'scripts', 'components', 'carousel.js'), 'utf8');
   assert.ok(carouselSrc.includes('keep the outgoing logo visible while gliding'), 'Carousel must keep outgoing logo stable during glide');

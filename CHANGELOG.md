@@ -4,6 +4,13 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.5] - 2026-12-18
+
+### Fixed
+
+- **Uniform Game Logo Sizes**: Every hero logo now gets an explicit pixel size from one optical area, so compact logos (GTA V, Dragon Ball Sparking! ZERO, Rocket League) and wide wordmarks (Elden Ring, Call of Duty) look the same visual size. Removed the per-game Call of Duty size boost.
+- **Updates From Older Versions**: The release publisher now uploads all new installers before it changes the release version, removes old files only after the new ones are live, and uploads `SHA256SUMS.txt` last. Apps on older versions never see a new version without a working installer. The update check also rechecks quickly while a release upload is in progress, the startup prompt waits for the download link, and the publisher no longer leaves a broken release during an upload.
+
 ## [1.1.4] - 2026-12-18
 
 ### Added & Improved

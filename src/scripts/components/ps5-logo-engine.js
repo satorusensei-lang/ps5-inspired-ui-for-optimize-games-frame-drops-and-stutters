@@ -4,9 +4,9 @@
    - Detects real visible bounding box (alpha threshold > 14) using offscreen canvas
    - Automatically eliminates excessive transparent margins & padding (>8%)
    - Preserves 1:1 original logo aspect ratio without distortion or stretching
-   - Enforces uniform PS5 optical height (~84px at 1080p, scaled by viewport)
-     with a generous max-width cap so every game wordmark reads consistently
-     regardless of aspect ratio.
+   - Enforces a uniform optical area (~28,000 px² at 1080p, scaled by viewport)
+     with explicit width/height so wide and compact wordmarks look the same
+     visual size, clamped by a max-width and max-height box.
    - Anchors firmly at bottom-left in the PS5 brand slot above play actions
    - In-memory bounds caching for instant 0ms switching
    - High-resolution rendering with smooth hardware-accelerated transitions
@@ -304,19 +304,35 @@ export function getCroppedLogoUrl(img, bounds) {
 
 /**
  * Calculates authentic PS5 optical dimensions for any aspect ratio.
+ * Uses a uniform optical AREA (not just height) plus explicit pixel size so a
+ * compact stacked logo (aspect ~1) and a wide wordmark (aspect ~6) read as the
+ * same visual size. Clamped into a max-width / max-height box.
  */
 export function getOpticalDimensions(aspect, viewportHeight = 1080, boost = 1) {
   const vh = viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 1080);
   const scale = vh < 740 ? 0.84 : vh < 900 ? 0.92 : 1.0;
   const safeBoost = Number.isFinite(Number(boost)) ? Math.max(0.75, Math.min(1.25, Number(boost))) : 1;
+  const safeAspect = Math.max(0.45, Math.min(16, Number(aspect) > 0 ? Number(aspect) : 3.2));
 
-  // Uniform optical height: every official wordmark sits in the same visual
-  // band above the hero details. The wide max-width cap only clamps
-  // exceptionally long wordmarks while keeping their height aligned.
-  const maxHeight = Math.round(84 * scale * safeBoost);
+  const maxHeight = Math.round(136 * scale * safeBoost);
   const maxWidth = Math.round(520 * scale * safeBoost);
+  const targetArea = 28000 * scale * scale * safeBoost * safeBoost;
+
+  // Fit the logo to the uniform optical area, then clamp into the box.
+  let height = Math.sqrt(targetArea / safeAspect);
+  let width = height * safeAspect;
+  if (height > maxHeight) {
+    height = maxHeight;
+    width = height * safeAspect;
+  }
+  if (width > maxWidth) {
+    width = maxWidth;
+    height = width / safeAspect;
+  }
 
   return {
+    width: `${Math.max(1, Math.round(width))}px`,
+    height: `${Math.max(1, Math.round(height))}px`,
     maxHeight: `${maxHeight}px`,
     maxWidth: `${maxWidth}px`,
     scale
@@ -335,8 +351,8 @@ export function normalizeGameLogo(logoEl, img, options = {}) {
     const fallbackDim = getOpticalDimensions(2.5);
     logoEl.style.maxHeight = fallbackDim.maxHeight;
     logoEl.style.maxWidth = fallbackDim.maxWidth;
-    logoEl.style.width = 'auto';
-    logoEl.style.height = 'auto';
+    logoEl.style.width = fallbackDim.width;
+    logoEl.style.height = fallbackDim.height;
     logoEl.style.objectFit = 'contain';
     logoEl.style.objectPosition = 'left bottom';
     return fallbackDim;
@@ -359,11 +375,12 @@ export function normalizeGameLogo(logoEl, img, options = {}) {
   // 3. Compute authentic optical dimensions
   const dims = getOpticalDimensions(aspect, options.viewportHeight, options.logoBoost || 1);
 
-  // 4. Apply clean styles to container & element
+  // 4. Apply clean styles to container & element (explicit size = uniform optical weight,
+  //    even when the source logo file has a small native pixel size)
   logoEl.style.maxHeight = dims.maxHeight;
   logoEl.style.maxWidth = dims.maxWidth;
-  logoEl.style.width = 'auto';
-  logoEl.style.height = 'auto';
+  logoEl.style.width = dims.width;
+  logoEl.style.height = dims.height;
   logoEl.style.objectFit = 'contain';
   logoEl.style.objectPosition = 'left bottom';
   logoEl.style.filter = 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.75))';

@@ -343,6 +343,9 @@ const gameBoost = createGameBoostManager(getUserDataDir);
 // Check GitHub Releases once per launch and push the result to the renderer
 // after the home screen is ready. Failures stay silent here; the Settings
 // update screen performs a forced check and can surface the error.
+let updateNotifyRetryTimer = null;
+let updateNotifyRetries = 0;
+
 async function maybeNotifyUpdateAvailable() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const updateStore = getUpdateStateStore();
@@ -360,10 +363,22 @@ async function maybeNotifyUpdateAvailable() {
 
   let info = null;
   try {
-    info = await updateChecker.checkForUpdates();
+    info = await updateChecker.checkForUpdates({ force: updateNotifyRetries > 0 });
   } catch (e) {
     info = null;
   }
+
+  // The release can be visible a few seconds before its installer finishes
+  // uploading. Wait for a download URL instead of showing a broken prompt.
+  if (info?.success && info.updateAvailable && info.latestVersion && !info.downloadUrl && updateNotifyRetries < 8) {
+    updateNotifyRetries += 1;
+    if (updateNotifyRetryTimer) clearTimeout(updateNotifyRetryTimer);
+    updateNotifyRetryTimer = setTimeout(() => {
+      maybeNotifyUpdateAvailable().catch(() => {});
+    }, 15000);
+    return;
+  }
+  updateNotifyRetries = 0;
 
   if (info?.success && info.updateAvailable && info.latestVersion) {
     // Only show the dialog once per released version. "Remind Me Later" keeps the

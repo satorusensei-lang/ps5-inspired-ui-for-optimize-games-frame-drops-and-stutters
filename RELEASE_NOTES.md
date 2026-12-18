@@ -25,11 +25,12 @@
 
 ---
 
-## Current Release: v1.1.4 (Redesigned Switches & Setup Buttons)
+## Current Release: v1.1.5 (Uniform Logo Sizes & Reliable Updates)
 
 ### Highlights
-- **Redesigned Switches (Setup & Settings)**: New glossy glass toggle track with an animated thumb, glowing blue active color, a small pop animation when switched on, and a clear focus ring. Setup preference rows now show the real switch thumb.
-- **Upgraded Setup Rows & Buttons**: Setup choices are rounded glass cards with a blue accent bar, lift on hover/focus, and a soft shadow. **Continue / Start Gaming** and **Back** buttons have layered gradients, a light sweep on hover, spring lift, glow, and press feedback.
+- **Uniform Game Logo Sizes**: Every hero logo is now sized from one optical area, so compact logos (GTA V, Dragon Ball Sparking! ZERO) and wide wordmarks (Elden Ring, Call of Duty) look the same visual size. Removed the Call of Duty size boost.
+- **Updates From Older Versions**: The publisher uploads all new installers before it changes the release version, removes old files only after the new ones are live, and uploads `SHA256SUMS.txt` last. The update check retries quickly during an upload, and the startup prompt waits for a working download link.
+- **Previous Release (v1.1.4)**: Redesigned glass switches with an animated thumb and glow, setup rows as rounded cards, and setup buttons with gradient, hover sweep, and press feedback.
 
 ---
 

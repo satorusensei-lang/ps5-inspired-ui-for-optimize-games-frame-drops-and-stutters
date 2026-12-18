@@ -5,16 +5,12 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
-## What's New in v1.1.4
+## What's New in v1.1.5
 
-- **Redesigned Switches (Setup & Settings)**:
-  - New glossy glass toggle track with an animated thumb, a glowing blue active state, a small pop animation when switched on, and a clear white focus ring.
-  - The setup preference rows now include the switch thumb, so every switch looks the same across setup and Settings.
-- **Upgraded Setup Rows & Buttons**:
-  - Setup choices are rounded glass cards with a blue accent bar, soft shadow, and a small lift on hover or focus. Selected items get a blue tint and a glowing check badge.
-  - **Continue / Start Gaming** and **Back** buttons have layered gradients, a light sweep on hover, spring lift, glow, and press feedback.
-- **Previous Release (v1.1.3)**: Fixed GTA V, Call of Duty, and Wuthering Waves artwork, faster Steam download sync (200 ms active / 1.2 s idle checks), and smoother carousel (hero/logo/tile prewarm and decode, paused ambient motion during movement).
-- **Earlier (v1.1.2)**: Cinematic boot screen with outline-to-fill emblem, bundled Michroma tagline, startup chime, matched profile screen, compressed artwork, and lower GPU cost.
+- **Uniform Game Logo Sizes**: Every hero logo is now sized from one optical area, so small stacked logos (GTA V, Dragon Ball Sparking! ZERO) and wide wordmarks (Elden Ring, Call of Duty) look the same visual size. Call of Duty no longer has a bigger boost.
+- **Direct Updates From Older Versions**: Release uploads now put all new installer files on the release before they change the version number, delete old files only after the new ones are live, and upload `SHA256SUMS.txt` last. The update check retries quickly during an upload, and the startup prompt waits for a working download link.
+- **Previous Release (v1.1.4)**: Redesigned glass switches with an animated thumb and glow, setup rows as rounded cards, and setup buttons with gradient, hover sweep, and press feedback.
+- **Earlier (v1.1.3)**: Fixed GTA V, Call of Duty, and Wuthering Waves artwork, faster Steam download sync, and smoother carousel.
 
 ## Features
 
@@ -92,21 +88,21 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 
 ## Installation
 
-### Installation Notes (Current Release: v1.1.4)
+### Installation Notes (Current Release: v1.1.5)
 
 - **System requirements**: Windows 10 (64-bit, build 19041 or newer) or Windows 11 (64-bit), x64 processor, and about 500 MB of free disk space. Internet access is only needed for store sync and optional GitHub update checks.
-- **Fresh install**: download `MYRAA-PS5-Setup-1.1.4.exe` (about 140 MB) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5) and run it. The NSIS installer is per-user (`%LOCALAPPDATA%\Programs\MYRAA`) and needs no administrator rights by default.
+- **Fresh install**: download `MYRAA-PS5-Setup-1.1.5.exe` (about 140 MB) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5) and run it. The NSIS installer is per-user (`%LOCALAPPDATA%\Programs\MYRAA`) and needs no administrator rights by default.
 - **Updating from an older build**: close MYRAA, then run the new installer. Your game library, profiles, and settings in `%APPDATA%\MYRAA` are kept. You can also use **Download Update** inside MYRAA.
 - **Portable build**: `MYRAA-Portable.zip` (about 177 MB) is the same build without an installer. Extract the whole ZIP and keep `MYRAA.exe` inside its folder.
 - **First launch**: the new cinematic boot plays once, then the PS5-style profile screen opens. If setup is not complete, the first-time setup starts automatically.
 - **Verify the download**: compare the file hash with `SHA256SUMS.txt` on the Releases page:
   ```powershell
-  Get-FileHash .\MYRAA-PS5-Setup-1.1.4.exe -Algorithm SHA256
+  Get-FileHash .\MYRAA-PS5-Setup-1.1.5.exe -Algorithm SHA256
   ```
 - **SmartScreen**: builds are unsigned unless signed with a trusted certificate, so Windows may show "Unknown publisher". Choose **More info → Run anyway** only after you check the hash against the official Releases page. During setup you can optionally trust the bundled public `MYRAA.cer` certificate (`CN=MYRAA Software`, thumbprint `51AFB60A7529C109809FC4E08C9117B606ACC8E7`) in `LocalMachine\TrustedPeople` (removed on uninstall). See `WINDOWS_INSTALLATION_GUIDE.md` for details.
 
 ### Option 1: Windows Installer (Quick Steps)
-1. Download `MYRAA-PS5-Setup-1.1.4.exe` (or `MYRAA-Setup.exe`) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
+1. Download `MYRAA-PS5-Setup-1.1.5.exe` (or `MYRAA-Setup.exe`) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
 2. Run the NSIS installer (`x64`) and follow the wizard.
 3. Launch **MYRAA** from your Desktop or Start Menu shortcut.
 

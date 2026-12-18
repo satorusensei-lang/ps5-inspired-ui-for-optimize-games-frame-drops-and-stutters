@@ -2,7 +2,7 @@
 
 This guide explains how to install, verify, uninstall, and troubleshoot MYRAA safely on **Windows 10 (64-bit, 2004+ / build 19041+)** and **Windows 11 (64-bit)**.
 
-> **Current release: v1.1.4 (December 18, 2026).** The latest installer is `MYRAA-PS5-Setup-1.1.4.exe` (about 140 MB), with `MYRAA-Portable.zip` (about 177 MB) and `SHA256SUMS.txt` on the same GitHub Release. Close any older MYRAA window before installing; your profiles, library, and settings in `%APPDATA%\MYRAA` are kept. This release redesigns the setup and settings switches and buttons. It also includes the v1.1.3 fixes for GTA V, Call of Duty, and Wuthering Waves artwork, faster Steam download sync, and a smoother carousel.
+> **Current release: v1.1.5 (December 18, 2026).** The latest installer is `MYRAA-PS5-Setup-1.1.5.exe` (about 140 MB), with `MYRAA-Portable.zip` (about 177 MB) and `SHA256SUMS.txt` on the same GitHub Release. Close any older MYRAA window before installing; your profiles, library, and settings in `%APPDATA%\MYRAA` are kept. This release makes all hero logos look the same visual size and makes updates from older versions reliable during and after an upload. It also includes the v1.1.4 switch and button redesign and the v1.1.3 artwork, download sync, and carousel fixes.
 
 ---
 

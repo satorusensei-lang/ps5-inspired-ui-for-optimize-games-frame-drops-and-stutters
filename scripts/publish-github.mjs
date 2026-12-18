@@ -167,6 +167,12 @@ async function uploadReleaseAsset({ uploadBase, filePath, token }) {
   }
 }
 
+const RELEASE_ASSET_RE = /\.(exe|blockmap|zip|msix|appx)$/i;
+
+async function deleteReleaseAsset(apiBase, assetId, token) {
+  await githubApi(`${apiBase}/releases/assets/${assetId}`, token, { method: 'DELETE' });
+}
+
 async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockmapPath, token, artifactPaths = [], repoRoot = process.cwd() }) {
   const apiBase = `https://api.github.com/repos/${repoSlug}`;
   const exeName = path.basename(exePath);
@@ -189,6 +195,8 @@ async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockma
     repoSlug
   });
 
+  const existingAssets = release && Array.isArray(release.assets) ? release.assets : [];
+
   if (!release) {
     release = await githubApi(`${apiBase}/releases`, token, {
       method: 'POST',
@@ -200,25 +208,6 @@ async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockma
         body: notes,
         draft: false,
         prerelease: false
-      })
-    });
-  } else {
-    // Clean up any stale installers or mismatched names before uploading the new build
-    const existingAssets = Array.isArray(release.assets) ? release.assets : [];
-    for (const asset of existingAssets) {
-      if (/\.(exe|blockmap|zip|msix|appx)$/i.test(asset.name) || asset.name === 'SHA256SUMS.txt') {
-        await githubApi(`${apiBase}/releases/assets/${asset.id}`, token, { method: 'DELETE' });
-      }
-    }
-
-    release = await githubApi(`${apiBase}/releases/${release.id}`, token, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tag_name: RELEASE_TAG,
-        target_commitish: 'main',
-        name: RELEASE_TITLE,
-        body: notes
       })
     });
   }
@@ -235,12 +224,55 @@ async function upsertReleaseAndUpload({ repoSlug, version, sha, exePath, blockma
   }
 
   const uploadBase = String(release.upload_url || '').replace(/\{.*$/, '');
-  const filesToUpload = [...new Set([exePath, blockmapPath, ...artifactPaths])]
+  const uniqueFiles = [...new Set([exePath, blockmapPath, ...artifactPaths])]
     .filter((filePath) => filePath && fs.existsSync(filePath));
+  // Upload binaries first and SHA256SUMS.txt last. The release body (which sets
+  // the advertised version) is updated only after every binary is uploaded, so
+  // apps on older versions never see a new version without a working installer.
+  const checksumFiles = uniqueFiles.filter((filePath) => path.basename(filePath) === 'SHA256SUMS.txt');
+  const binaryFiles = uniqueFiles.filter((filePath) => path.basename(filePath) !== 'SHA256SUMS.txt');
 
-  for (const filePath of filesToUpload) {
+  const uploadWithReplace = async (filePath) => {
+    const name = path.basename(filePath);
+    const clash = existingAssets.find((asset) => asset.name === name);
+    if (clash) {
+      await deleteReleaseAsset(apiBase, clash.id, token);
+    }
     const uploaded = await uploadReleaseAsset({ uploadBase, filePath, token });
     console.log(`[Release] Uploaded asset: ${uploaded.browser_download_url}`);
+  };
+
+  for (const filePath of binaryFiles) {
+    await uploadWithReplace(filePath);
+  }
+
+  if (existingAssets.length) {
+    // Flip the version only now that all binaries exist on the release.
+    release = await githubApi(`${apiBase}/releases/${release.id}`, token, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tag_name: RELEASE_TAG,
+        target_commitish: 'main',
+        name: RELEASE_TITLE,
+        body: notes
+      })
+    });
+  }
+
+  // Remove leftover assets from older builds now that the new binaries are live
+  // and the advertised version points at them, so clients never pick a stale file.
+  const newNames = new Set(uniqueFiles.map((filePath) => path.basename(filePath)));
+  for (const asset of existingAssets) {
+    if (newNames.has(asset.name)) continue;
+    if (RELEASE_ASSET_RE.test(asset.name) || asset.name === 'SHA256SUMS.txt') {
+      await deleteReleaseAsset(apiBase, asset.id, token);
+      console.log(`[Release] Removed old asset: ${asset.name}`);
+    }
+  }
+
+  for (const filePath of checksumFiles) {
+    await uploadWithReplace(filePath);
   }
 }
 

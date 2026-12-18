@@ -2249,9 +2249,8 @@ function updateHeroTitleBadgeRow(item, dlState) {
   }
 }
 
-const LOGO_OPTICAL_BOOSTS = [
-  { match: /callofduty/i, boost: 1.15 }
-];
+// Logo sizing is uniform across the library; no per-game boosts are needed.
+const LOGO_OPTICAL_BOOSTS = [];
 
 function applyLogoOpticalDimensions(logoEl, img, sourceUrl) {
   if (!logoEl) return;

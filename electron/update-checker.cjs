@@ -466,7 +466,9 @@ async function checkForUpdates(options = {}) {
       const result = normalizeRelease(release, currentVersion);
       cached = {
         at: Date.now(),
-        ttl: result.success ? SUCCESS_CACHE_TTL_MS : ERROR_CACHE_TTL_MS,
+        // While the release is still being uploaded (version visible but no
+        // installer asset yet), retry soon instead of caching for 15 minutes.
+        ttl: result.success ? (result.downloadUrl ? SUCCESS_CACHE_TTL_MS : 20000) : ERROR_CACHE_TTL_MS,
         result
       };
       return result;

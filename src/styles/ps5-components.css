@@ -699,10 +699,10 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
 }
 
 .ps5-hero-logo {
-  max-height: 84px;
+  max-height: 136px;
   max-width: 520px;
   width: auto;
-  height: auto;
+  height: 84px;
   object-fit: contain;
   object-position: left bottom;
   margin: 0;
@@ -8254,7 +8254,7 @@ body.game-hub-active .ps5-bg-layer.active {
     margin-bottom: 12px;
   }
   .ps5-hero-logo {
-    max-height: 77px;
+    max-height: 125px;
     max-width: 478px;
   }
 }
@@ -8290,7 +8290,7 @@ body.game-hub-active .ps5-bg-layer.active {
     width: 218px;
   }
   .ps5-hero-logo {
-    max-height: 71px;
+    max-height: 114px;
     max-width: 437px;
   }
   .ps5-game-title {
