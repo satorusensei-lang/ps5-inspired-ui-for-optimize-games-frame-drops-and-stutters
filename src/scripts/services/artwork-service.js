@@ -114,6 +114,13 @@ export const KNOWN_OFFICIAL_CATALOG = {
     logo: '/assets/games/gtav/logo.png',
     source: 'Rockstar Games Official Web'
   },
+  'wuthering waves': {
+    title: 'Wuthering Waves',
+    tile: '/assets/games/wutheringwaves/tile.jpg',
+    hero: '/assets/games/wutheringwaves/hero.jpg',
+    logo: '/assets/games/wutheringwaves/logo.png',
+    source: 'Kuro Games / Steam Store Official Art'
+  },
   'god of war ragnarok': {
     title: 'God of War Ragnarök',
     tile: '/assets/games/gowragnarok/tile.webp',

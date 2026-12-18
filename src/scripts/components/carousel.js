@@ -167,7 +167,7 @@ export function initCarousel() {
   window.addEventListener('resize', () => {
     refreshCarouselLayoutMetrics();
     if (heroLogo && heroLogo.style.display !== 'none' && heroLogo.naturalWidth > 0) {
-      applyLogoOpticalDimensions(heroLogo, heroLogo);
+      applyLogoOpticalDimensions(heroLogo, heroLogo, lastDisplayedLogoUrl);
     }
     updateActiveTile();
   });
@@ -440,6 +440,12 @@ export function initCarousel() {
           g.logoImg = '/assets/games/gtav/logo.png';
           g.tileIcon = '/assets/games/gtav/tile.jpg';
           g.heroBg = '/assets/games/gtav/hero.jpg';
+        }
+        if (g.appId === '3513350' || g.id === 'pc_steam_3513350' || (g.title && g.title.toLowerCase().includes('wuthering waves'))) {
+          g.title = 'Wuthering Waves';
+          g.logoImg = '/assets/games/wutheringwaves/logo.png';
+          g.tileIcon = '/assets/games/wutheringwaves/tile.jpg';
+          g.heroBg = '/assets/games/wutheringwaves/hero.jpg';
         }
         if (g.id === 'epic_rocketleague' || (g.title && g.title.toLowerCase() === 'rocket league')) {
           g.logoImg = '/assets/games/rocketleague/logo.png';
@@ -1353,6 +1359,8 @@ function loadTabItems() {
   renderCarouselTrack();
   updateActiveTile();
   updateHeroDisplay(true);
+  prewarmTileNeighborhood(activeIndex, 7);
+  prewarmHeroNeighborhood(activeIndex, 1);
 }
 
 function renderCarouselTrack() {
@@ -1590,7 +1598,7 @@ let glideTimer = null;
 
 // Keep logos for the cards around the selection decoded in memory so a fast
 // left/right burst never waits on image load/decode when it settles.
-function prewarmLogoNeighborhood(index, radius = 2) {
+function prewarmLogoNeighborhood(index, radius = 3) {
   if (!Array.isArray(homeItems) || homeItems.length === 0) return;
   const start = Math.max(0, index - radius);
   const end = Math.min(homeItems.length - 1, index + radius);
@@ -1598,6 +1606,71 @@ function prewarmLogoNeighborhood(index, radius = 2) {
     const item = homeItems[i];
     if (!item || item.isStore || item.isExplore || item.isLibrary) continue;
     prewarmLogo(resolveAssetUrl(item.logoImg, item.appId, 'logo'));
+  }
+}
+
+// Decoded hero backgrounds kept hot for the cards around the selection so the
+// next full-screen crossfade never waits on a 1920x1080 JPEG decode.
+const heroDecodeCache = new Map();
+const heroDecodingUrls = new Set();
+const MAX_PREWARMED_HEROES = 5;
+
+function cacheHeroImage(url, img) {
+  if (!url || !img || !img.naturalWidth) return;
+  heroDecodeCache.delete(url);
+  heroDecodeCache.set(url, img);
+  while (heroDecodeCache.size > MAX_PREWARMED_HEROES) {
+    heroDecodeCache.delete(heroDecodeCache.keys().next().value);
+  }
+}
+
+function prewarmHero(url) {
+  if (!url || typeof Image === 'undefined' || url.startsWith('data:')) return;
+  if (heroDecodeCache.has(url) || heroDecodingUrls.has(url)) return;
+  heroDecodingUrls.add(url);
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  const done = () => {
+    heroDecodingUrls.delete(url);
+    cacheHeroImage(url, img);
+  };
+  if (typeof img.decode === 'function') {
+    img.decode().then(done, () => heroDecodingUrls.delete(url));
+  } else {
+    img.onload = done;
+    img.onerror = () => heroDecodingUrls.delete(url);
+  }
+}
+
+function getPrewarmedHero(url) {
+  if (!url) return null;
+  const img = heroDecodeCache.get(url);
+  return img && img.naturalWidth > 0 ? img : null;
+}
+
+function prewarmHeroNeighborhood(index, radius = 1) {
+  if (!Array.isArray(homeItems) || homeItems.length === 0) return;
+  const start = Math.max(0, index - radius);
+  const end = Math.min(homeItems.length - 1, index + radius);
+  for (let i = start; i <= end; i++) {
+    const item = homeItems[i];
+    if (!item || item.isStore || item.isExplore || item.isLibrary) continue;
+    prewarmHero(resolveAssetUrl(item.heroBg, item.appId, 'hero'));
+  }
+}
+
+// Decode the tile thumbnails just ahead of the selection so sliding into them
+// does not trigger an on-screen JPEG decode mid-animation.
+function prewarmTileNeighborhood(index, radius = 7) {
+  if (!Array.isArray(tileElements) || tileElements.length === 0) return;
+  const start = Math.max(0, index - radius);
+  const end = Math.min(tileElements.length - 1, index + radius);
+  for (let i = start; i <= end; i++) {
+    const img = tileElements[i]?.querySelector?.('.ps5-tile-img');
+    if (img && img.loading === 'lazy' && !img.complete && typeof img.decode === 'function') {
+      try { img.decode().catch(() => {}); } catch (e) {}
+    }
   }
 }
 
@@ -1612,6 +1685,8 @@ function onSelectionChange(oldIdx, newIdx) {
   }
   updateActiveTile(oldIdx, newIdx);
   prewarmLogoNeighborhood(newIdx);
+  prewarmHeroNeighborhood(newIdx, 1);
+  prewarmTileNeighborhood(newIdx, 7);
   updateHeroDisplay(false);
 }
 
@@ -1959,6 +2034,7 @@ async function toggleSteamDownload(item, shouldPause) {
   const action = shouldPause ? 'pause' : 'resume';
   const statusEl = playBtn?.querySelector('.ps5-dl-pill-status');
   const prevStatusText = statusEl ? statusEl.textContent : '';
+  if (playBtn) playBtn.dataset.dlPillKey = '';
   if (statusEl) statusEl.textContent = shouldPause ? 'Pausing...' : 'Resuming...';
   if (playBtn) playBtn.setAttribute('aria-busy', 'true');
 
@@ -2031,6 +2107,10 @@ function renderDownloadPill(dlState, item) {
   const installStr = instPct !== null ? ` • Installing: ${instPct}%` : '';
   const rateStr = dlState.downloadRateMbps ? ` • ${dlState.downloadRateMbps.toFixed(1)} Mbps` : '';
 
+  const dlPillKey = `${item.id}|${dlState.status}|${dlState.syncStatus || ''}|${getDownloadPercent(dlState)}|${dlState.installPercent ?? ''}|${dlState.bytesDownloaded ?? ''}|${dlState.bytesTotal ?? ''}|${Math.round(dlState.downloadRateMbps || 0)}`;
+  if (playBtn.dataset.dlPillKey === dlPillKey) return;
+  playBtn.dataset.dlPillKey = dlPillKey;
+
   currentBtnLabelText = null;
   currentBtnIconType = null;
   playBtn.className = `ps5-play-btn ps5-btn-download-pill ${isPaused ? 'ps5-pill-paused' : ''}`;
@@ -2074,6 +2154,7 @@ function restoreStandardPlayBtn(item, labelText, iconType, tooltip, isWide = fal
   if (!playBtn) return;
   playBtn.onclick = null;
   playBtn.disabled = false;
+  playBtn.dataset.dlPillKey = '';
   playBtn.className = `ps5-play-btn ${isWide ? 'ps5-btn-wide' : ''}`;
   playBtn.style.removeProperty('--download-progress');
   playBtn.title = tooltip;
@@ -2168,9 +2249,15 @@ function updateHeroTitleBadgeRow(item, dlState) {
   }
 }
 
-function applyLogoOpticalDimensions(logoEl, img) {
+const LOGO_OPTICAL_BOOSTS = [
+  { match: /callofduty/i, boost: 1.15 }
+];
+
+function applyLogoOpticalDimensions(logoEl, img, sourceUrl) {
   if (!logoEl) return;
-  return normalizeGameLogo(logoEl, img);
+  const url = String(sourceUrl || logoEl.dataset?.logoSource || '');
+  const boostEntry = LOGO_OPTICAL_BOOSTS.find(entry => entry.match.test(url));
+  return normalizeGameLogo(logoEl, img, { logoBoost: boostEntry ? boostEntry.boost : 1 });
 }
 
 let welcomeSlideshowDelayTimer = null;
@@ -2328,18 +2415,27 @@ function applyHeroWallpaper(item) {
   // Invalidate any in-flight wallpaper load immediately, even on the cached fast path.
   const mySeq = ++heroLoadSeq;
 
-  if (loadedHeroUrls.has(targetHero) || targetHero === fallbackHero || targetHero.startsWith('data:')) {
+  const cachedHeroImg = getPrewarmedHero(targetHero);
+  if (cachedHeroImg || loadedHeroUrls.has(targetHero) || targetHero === fallbackHero || targetHero.startsWith('data:')) {
     loadedHeroUrls.add(targetHero);
     if (mySeq === heroLoadSeq) commitCrossfade(targetHero);
     return;
   }
 
-  const img = new Image();
-  img.onload = () => {
+  const commitLoadedHero = () => {
+    if (mySeq !== heroLoadSeq) return;
     loadedHeroUrls.add(targetHero);
-    if (mySeq === heroLoadSeq) {
-      commitCrossfade(targetHero);
-    }
+    commitCrossfade(targetHero);
+  };
+
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    // Register for instant reuse, then wait for the async decode before painting
+    // the full-screen layer so the crossfade never stalls on image decode.
+    cacheHeroImage(targetHero, img);
+    if (typeof img.decode === 'function') img.decode().then(commitLoadedHero, commitLoadedHero);
+    else commitLoadedHero();
   };
   img.onerror = () => {
     if (mySeq !== heroLoadSeq) return;
@@ -2402,9 +2498,12 @@ function updateHeroDisplay(immediate = false) {
       if (readyLogo && readyLogo.naturalWidth > 0 && isLogoOpticalReady(resolvedLogo)) {
         // Already decoded ahead of time: show it right away on immediate loads.
         lastDisplayedLogoUrl = resolvedLogo;
-        heroLogo.src = resolvedLogo;
+        if (heroLogo.dataset.logoSource !== resolvedLogo) {
+          heroLogo.dataset.logoSource = resolvedLogo;
+          heroLogo.src = resolvedLogo;
+        }
         heroLogo.alt = item.title;
-        applyLogoOpticalDimensions(heroLogo, readyLogo);
+        applyLogoOpticalDimensions(heroLogo, readyLogo, resolvedLogo);
         heroLogo.style.display = 'block';
         heroTitle.style.display = 'none';
       } else if (immediate) {
@@ -2502,9 +2601,12 @@ function updateHeroDisplay(immediate = false) {
     const revealLogo = (img, url) => {
       if (!isStillCurrent()) return;
       lastDisplayedLogoUrl = url;
-      heroLogo.src = url;
+      if (heroLogo.dataset.logoSource !== url) {
+        heroLogo.dataset.logoSource = url;
+        heroLogo.src = url;
+      }
       heroLogo.alt = item.title;
-      applyLogoOpticalDimensions(heroLogo, img);
+      applyLogoOpticalDimensions(heroLogo, img, url);
       heroLogo.style.display = 'block';
       heroTitle.style.display = 'none';
     };
@@ -2512,14 +2614,15 @@ function updateHeroDisplay(immediate = false) {
     const fallbackToTitle = () => {
       if (!isStillCurrent()) return;
       lastDisplayedLogoUrl = null;
+      heroLogo.dataset.logoSource = '';
       heroLogo.style.display = 'none';
       heroTitle.style.display = 'block';
     };
 
-    // Fast path: logo was decoded ahead of time (startup warm-up or a previous visit),
-    // so it can paint immediately instead of waiting on load + decode.
+    // Fast path: logo was decoded AND optically measured ahead of time, so it
+    // paints in the same frame with no synchronous canvas crop on the main thread.
     const readyLogo = getPrewarmedLogo(resolvedLogo);
-    if (readyLogo && readyLogo.naturalWidth > 0) {
+    if (readyLogo && readyLogo.naturalWidth > 0 && isLogoOpticalReady(resolvedLogo)) {
       revealLogo(readyLogo, resolvedLogo);
       return;
     }
@@ -2630,7 +2733,7 @@ function updateHeroDisplay(immediate = false) {
         const promoImgSrc = resolveAssetUrl(item.heroBg, item.appId, 'hero') || '/assets/games/wukong/steam_library_hero.jpg';
 
         if (heroPromoImg) {
-          heroPromoImg.src = promoImgSrc;
+          if (heroPromoImg.getAttribute('src') !== promoImgSrc) heroPromoImg.src = promoImgSrc;
           heroPromoImg.alt = item.title || 'Game';
         }
         if (heroPromoTitle) {
@@ -3045,6 +3148,9 @@ function updateLiveDownloadUI() {
       const cloudWrap = tile.querySelector('.ps5-tile-cloud-wrap');
       const dlIcon = tile.querySelector('.ps5-badge-dl-icon');
       const platformBadge = tile.querySelector('.ps5-tile-platform-badge');
+      const dlStateKey = dl ? `${dl.status}|${getDownloadPercent(dl)}` : '';
+      if ((tile.dataset.dlStateKey || '') === dlStateKey) continue;
+      tile.dataset.dlStateKey = dlStateKey;
 
       if (dl) {
         const dlPct = getDownloadPercent(dl);

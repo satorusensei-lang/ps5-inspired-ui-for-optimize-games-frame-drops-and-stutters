@@ -110,8 +110,14 @@ body.tab-media-active .ps5-vignette {
   animation: particleDrift 32s linear infinite;
 }
 
-body.carousel-gliding .ps5-particles-overlay {
+body.carousel-gliding .ps5-particles-overlay,
+body.carousel-gliding .ps5-tile.active::after,
+body.carousel-gliding .ps5-dl-cloud-svg.animating {
   animation-play-state: paused !important;
+}
+
+body.carousel-gliding .ps5-tile {
+  transition-duration: 200ms, 200ms, 200ms, 150ms, 150ms, 200ms;
 }
 
 /* Suspend GPU animations & heavy blur effects when Game Boost idle / minimized / in-game */

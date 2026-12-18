@@ -6415,7 +6415,7 @@ async function getLiveSteamCDPData() {
                   cleanup();
                   res({ overview, items });
                 }
-              }, 1500); // FIX: Bug #10 - increased from 700ms to 1500ms to avoid dropping slow Steam responses
+              }, 900); // Balanced timeout: fast sync without dropping normal Steam CDP replies
 
               try {
                 const downloads = window.SteamClient?.Downloads;
@@ -6468,7 +6468,7 @@ async function getLiveSteamCDPData() {
               }
               tryFinish();
             })
-          `, { awaitPromise: true, timeoutMs: 900 });
+          `, { awaitPromise: true, timeoutMs: 1100 });
   } catch (err) {
     logSteamCdpDiagnostic(`Steam snapshot request failed: ${err?.message || err}`);
     return null;
@@ -8091,10 +8091,11 @@ function startSteamDownloadPolling() {
       );
       // Schedule only after the current snapshot completes, so requests never overlap.
       // A short active cadence keeps the renderer within the sub-second sync target.
-      const nextInterval = hasActiveOrPaused ? 300 : 5000;
+      // Idle checks run faster (1.2s) so a newly started Steam download appears quickly.
+      const nextInterval = hasActiveOrPaused ? 200 : 1200;
       steamDownloadPollTimer = setTimeout(check, nextInterval);
     } catch (err) {
-      steamDownloadPollTimer = setTimeout(check, 1000);
+      steamDownloadPollTimer = setTimeout(check, 600);
     }
   };
 

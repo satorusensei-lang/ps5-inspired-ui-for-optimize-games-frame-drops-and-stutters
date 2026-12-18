@@ -4,6 +4,14 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.3] - 2026-12-18
+
+### Fixed & Improved
+
+- **Corrected Game Artwork**: GTA V now shows the Grand Theft Auto V poster and logo instead of GTA Online artwork. Call of Duty has a clean square card without the cut wordmark and a tighter, slightly larger hero logo. Added the missing Wuthering Waves transparent logo, clean square card, and hero art (Steam app `3513350`).
+- **Faster Steam Download Sync**: Active polling runs every 200 ms and idle checks every 1.2 s, with a shorter Steam CDP wait, so a new Steam download and its progress show up faster. Tile and download-pill updates are skipped when progress has not changed.
+- **Smoother Carousel (Anti-Stutter)**: Neighbor hero backgrounds are decoded before the crossfade, neighbor logos and tile thumbnails are prewarmed, logo optical cropping is prepared off the interaction path, and ambient/focus animations pause during carousel movement. The promo card image is no longer re-assigned on every selection.
+
 ## [1.1.2] - 2026-12-18
 
 ### Added & Improved

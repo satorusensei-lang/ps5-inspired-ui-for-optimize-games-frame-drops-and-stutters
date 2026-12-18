@@ -409,7 +409,7 @@ export function initSteamDownloadService() {
     const hasActiveOrPaused = Object.values(downloadsMap).some(
       d => d && (d.status === 'Downloading' || d.status === 'Updating' || d.status === 'Paused')
     );
-    const delay = immediatePollRequested ? 0 : (hasActiveOrPaused ? 250 : 5000);
+    const delay = immediatePollRequested ? 0 : (hasActiveOrPaused ? 200 : 1200);
     immediatePollRequested = false;
     pollIntervalTimer = setTimeout(runPoll, delay);
   };

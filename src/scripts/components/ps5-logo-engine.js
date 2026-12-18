@@ -77,6 +77,31 @@ export function cachePrewarmedLogo(url, img) {
 export function prewarmLogo(url, { eager = false } = {}) {
   if (!url || typeof Image === 'undefined') return;
   if (url.startsWith('data:') || url.startsWith('blob:')) return;
+  const existing = prewarmedLogos.get(url);
+  if (existing && existing.naturalWidth > 0) {
+    // Already decoded. Finish the optical bounds/crop work so the next selection
+    // can paint without running a canvas crop on the interaction path.
+    const key = existing.src || existing.currentSrc;
+    const bounds = key ? boundsCache.get(key) : null;
+    if (bounds && (bounds.isClean || croppedUrlCache.has(key))) return;
+    if (prewarmingUrls.has(url)) return;
+    prewarmingUrls.add(url);
+    const finishOptical = () => {
+      prewarmingUrls.delete(url);
+      try {
+        const b = detectVisibleBounds(existing);
+        if (b && !b.isClean) getCroppedLogoUrl(existing, b);
+      } catch (err) {}
+    };
+    if (eager) {
+      finishOptical();
+    } else if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(finishOptical, { timeout: 800 });
+    } else {
+      setTimeout(finishOptical, 60);
+    }
+    return;
+  }
   if (prewarmedLogos.has(url) || prewarmingUrls.has(url)) return;
   prewarmingUrls.add(url);
 
@@ -280,15 +305,16 @@ export function getCroppedLogoUrl(img, bounds) {
 /**
  * Calculates authentic PS5 optical dimensions for any aspect ratio.
  */
-export function getOpticalDimensions(aspect, viewportHeight = 1080) {
+export function getOpticalDimensions(aspect, viewportHeight = 1080, boost = 1) {
   const vh = viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 1080);
   const scale = vh < 740 ? 0.84 : vh < 900 ? 0.92 : 1.0;
+  const safeBoost = Number.isFinite(Number(boost)) ? Math.max(0.75, Math.min(1.25, Number(boost))) : 1;
 
   // Uniform optical height: every official wordmark sits in the same visual
   // band above the hero details. The wide max-width cap only clamps
   // exceptionally long wordmarks while keeping their height aligned.
-  const maxHeight = Math.round(84 * scale);
-  const maxWidth = Math.round(520 * scale);
+  const maxHeight = Math.round(84 * scale * safeBoost);
+  const maxWidth = Math.round(520 * scale * safeBoost);
 
   return {
     maxHeight: `${maxHeight}px`,
@@ -331,7 +357,7 @@ export function normalizeGameLogo(logoEl, img, options = {}) {
   }
 
   // 3. Compute authentic optical dimensions
-  const dims = getOpticalDimensions(aspect, options.viewportHeight);
+  const dims = getOpticalDimensions(aspect, options.viewportHeight, options.logoBoost || 1);
 
   // 4. Apply clean styles to container & element
   logoEl.style.maxHeight = dims.maxHeight;

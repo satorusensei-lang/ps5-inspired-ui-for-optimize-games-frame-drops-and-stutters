@@ -25,7 +25,19 @@
 
 ---
 
-## Current Release: v1.1.2 (Cinematic Boot Screen & Lower GPU Cost)
+## Current Release: v1.1.3 (Artwork Fixes, Faster Download Sync & Carousel Smoothness)
+
+### Highlights
+- **Corrected Game Artwork**:
+  - GTA V now uses the Grand Theft Auto V poster and logo instead of GTA Online artwork.
+  - Call of Duty has a clean square card (no cut wordmark) and a tighter, larger hero logo.
+  - Added the missing Wuthering Waves transparent logo, clean square card, and hero art (Steam app `3513350`).
+- **Faster Steam Download Sync**: Active polling runs every 200 ms and idle checks every 1.2 s with a shorter Steam CDP wait, so new downloads and progress changes appear faster. Tile and download-pill updates are skipped when progress has not changed.
+- **Smoother Carousel (Anti-Stutter)**: Neighbor hero backgrounds are decoded before the crossfade, neighbor logos and tile thumbnails are prewarmed, logo optical cropping is prepared off the interaction path, and ambient/focus animations pause while the carousel glides.
+
+---
+
+## Previous Release: v1.1.2 (Cinematic Boot Screen & Lower GPU Cost)
 
 ### Highlights
 - **Cinematic PS5 Boot Screen**:

@@ -141,6 +141,13 @@ export const CURATED_OFFICIAL_ARTWORK = [
     source: 'Rockstar Games Official Web'
   },
   {
+    slug: 'wutheringwaves',
+    ids: ['pc_steam_3513350', '3513350'],
+    match: (g, title) => title.includes('wuthering waves'),
+    assets: assetsFor('wutheringwaves'),
+    source: 'Kuro Games / Steam Store Official Art'
+  },
+  {
     slug: 'starfield',
     ids: ['xbox_starfield'],
     match: (g, title) => title === 'starfield',
