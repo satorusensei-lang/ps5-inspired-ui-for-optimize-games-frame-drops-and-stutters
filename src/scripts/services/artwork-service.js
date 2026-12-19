@@ -284,17 +284,17 @@ export const KNOWN_OFFICIAL_CATALOG = {
   },
   'red dead redemption 2': {
     title: 'Red Dead Redemption 2',
-    tile: '/assets/cache/games/pc_steam_1174180/tile.jpg',
-    hero: '/assets/cache/games/pc_steam_1174180/hero.jpg',
-    logo: '/assets/cache/games/pc_steam_1174180/logo.png',
-    source: 'Rockstar Games / Steam Official'
+    tile: '/assets/games/rdr2/tile.jpg',
+    hero: '/assets/games/rdr2/hero.jpg',
+    logo: '/assets/games/rdr2/logo.png',
+    source: 'Rockstar Games Official Art'
   },
   'red dead redemption': {
     title: 'Red Dead Redemption',
-    tile: '/assets/cache/games/pc_steam_2668510/tile.jpg',
-    hero: '/assets/cache/games/pc_steam_2668510/hero.jpg',
-    logo: '/assets/cache/games/pc_steam_2668510/logo.png',
-    source: 'Rockstar Games / Steam Official'
+    tile: '/assets/games/rdr1/tile.jpg',
+    hero: '/assets/games/rdr1/hero.jpg',
+    logo: '/assets/games/rdr1/logo.png',
+    source: 'Rockstar Games Official Art'
   },
   'sekiro': {
     title: 'Sekiro™: Shadows Die Twice - GOTY Edition',
@@ -1611,9 +1611,14 @@ export async function ensureGameLogos(gamesList = null, { concurrency = 3 } = {}
 
 export const OFFICIAL_LOCAL_ASSETS = {
   '2358720': { tile: '/assets/games/wukong/tile.jpg', hero: '/assets/games/wukong/hero.jpg', logo: '/assets/games/wukong/logo.png' },
+  '1593500': { tile: '/assets/games/gow/tile.jpg', hero: '/assets/games/gow/hero.jpg', logo: '/assets/games/gow/logo.png' },
+  '2322010': { tile: '/assets/games/gowragnarok/tile.jpg', hero: '/assets/games/gowragnarok/hero.jpg', logo: '/assets/games/gowragnarok/logo.png' },
+  '3513350': { tile: '/assets/games/wutheringwaves/tile.jpg', hero: '/assets/games/wutheringwaves/hero.jpg', logo: '/assets/games/wutheringwaves/logo.png' },
   '3764200': { tile: '/assets/games/rerequiem/tile.jpg', hero: '/assets/games/rerequiem/hero.jpg', logo: '/assets/games/rerequiem/logo.png' },
   '4080220': { tile: '/assets/games/eafc27/tile.png', hero: '/assets/games/eafc27/hero.jpg', logo: '/assets/games/eafc27/logo.png' },
-  '3357650': { tile: '/assets/games/pragmata/tile.png', hero: '/assets/games/pragmata/hero.jpg', logo: '/assets/games/pragmata/logo.png' },
+  '3357650': { tile: '/assets/games/pragmata/tile.jpg', hero: '/assets/games/pragmata/hero.jpg', logo: '/assets/games/pragmata/logo.png' },
+  '2668510': { tile: '/assets/games/rdr1/tile.jpg', hero: '/assets/games/rdr1/hero.jpg', logo: '/assets/games/rdr1/logo.png' },
+  '1174180': { tile: '/assets/games/rdr2/tile.jpg', hero: '/assets/games/rdr2/hero.jpg', logo: '/assets/games/rdr2/logo.png' },
   '1551360': { tile: '/assets/games/forzahorizon5/tile.jpg', hero: '/assets/games/forzahorizon5/hero.jpg', logo: '/assets/games/forzahorizon5/logo.png' },
   '2440510': { tile: '/assets/games/forzamotorsport/tile.jpg', hero: '/assets/games/forzamotorsport/hero.jpg', logo: '/assets/games/forzamotorsport/logo.png' },
   '431960': { tile: '/assets/games/wallpaper/tile.jpg', hero: '/assets/games/wallpaper/hero.jpg', logo: '/assets/games/wallpaper/logo.png' }
@@ -1680,8 +1685,14 @@ export function resolveAssetUrl(url, appId, type = 'tile') {
     return url;
   }
 
-  // 2. Cached persistent assets
+  // 2. Cached persistent assets: verified curated local art wins for known titles,
+  //    but versioned cache uploads (?t=...) stay untouched because they are user custom art.
   if (url.includes('/assets/cache/') || url.startsWith('/assets/cache/')) {
+    const isVersionedUpload = /[?&]t=/.test(url);
+    if (!isVersionedUpload && numericAid && OFFICIAL_LOCAL_ASSETS[numericAid]?.[aType] && url.includes(`pc_steam_${numericAid}/`)) {
+      const local = OFFICIAL_LOCAL_ASSETS[numericAid][aType];
+      return isFileProto ? '.' + local : local;
+    }
     return isFileProto && !url.startsWith('.') ? '.' + url : url;
   }
 

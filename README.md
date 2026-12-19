@@ -9,6 +9,8 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 
 - **PS5-Style Game Cards**: All top-row game cards are clean 600x600 square cards with full key art and logo in view. Fixed cropped cards for Black Myth: Wukong, Counter-Strike 2, EA SPORTS FC 27, Fortnite, Ghost of Tsushima, GTA V, Halo Infinite, Sea of Thieves, Skull and Bones, My Time at Sandrock, The Last of Us Part II, Starfield and more.
 - **Card Row Alignment**: The selected card grows around its center, so it stays aligned with the other cards in the row.
+- **Selected Game Info Row**: The store badge and game name sit on their own line below the selected card, so they never cover the next card.
+- **Clean Curated Game Cards**: New 600x600 hero and logo cards for God of War, God of War Ragnarök, PRAGMATA, Red Dead Redemption 2, Red Dead Redemption, Vampir, My Time at Sandrock Multiplayer and Wuthering Waves. Curated cards win over unversioned Steam cache art, and user custom artwork is kept.
 - **Automatic Card & Logo Guard**: New card art is cropped to a square 600x600 card at save time and non-square cards are rejected and re-fetched. Every added game is checked for a real horizontal wordmark logo, and a missing or square icon logo is downloaded automatically from official store art.
 - **Previous Release (v1.1.5)**: Uniform hero logo sizes and reliable updates from older versions.
 

@@ -412,7 +412,7 @@ export function initCarousel() {
           g.logoImg = '/assets/games/re4/logo.png';
         }
         if (g.appId === '3357650' || g.id === 'pc_steam_3357650') {
-          g.tileIcon = '/assets/games/pragmata/tile.png';
+          g.tileIcon = '/assets/games/pragmata/tile.jpg';
           g.heroBg = '/assets/games/pragmata/hero.jpg';
           g.logoImg = '/assets/games/pragmata/logo.png';
         }
@@ -499,9 +499,9 @@ export function initCarousel() {
         }
         if (g.appId === '2668510' || g.id === 'pc_steam_2668510' || (g.title && g.title.toLowerCase().includes('red dead redemption') && !g.title.toLowerCase().includes('2'))) {
           g.title = 'Red Dead Redemption';
-          g.logoImg = '/assets/cache/games/pc_steam_2668510/logo.png';
-          g.tileIcon = '/assets/cache/games/pc_steam_2668510/tile.jpg';
-          g.heroBg = '/assets/cache/games/pc_steam_2668510/hero.jpg';
+          g.logoImg = '/assets/games/rdr1/logo.png';
+          g.tileIcon = '/assets/games/rdr1/tile.jpg';
+          g.heroBg = '/assets/games/rdr1/hero.jpg';
           g.heroBgPos = 'center center';
           g.heroBgSize = 'cover';
           g.heroBgZoom = 1.0;
@@ -509,9 +509,9 @@ export function initCarousel() {
         }
         if (g.appId === '1174180' || g.id === 'pc_steam_1174180' || (g.title && g.title.toLowerCase().includes('red dead redemption 2'))) {
           g.title = 'Red Dead Redemption 2';
-          g.logoImg = '/assets/cache/games/pc_steam_1174180/logo.png';
-          g.tileIcon = '/assets/cache/games/pc_steam_1174180/tile.jpg';
-          g.heroBg = '/assets/cache/games/pc_steam_1174180/hero.jpg';
+          g.logoImg = '/assets/games/rdr2/logo.png';
+          g.tileIcon = '/assets/games/rdr2/tile.jpg';
+          g.heroBg = '/assets/games/rdr2/hero.jpg';
           g.heroBgPos = 'center center';
           g.heroBgSize = 'cover';
           g.heroBgZoom = 1.0;
@@ -817,6 +817,7 @@ const OFFICIAL_LOCAL_ASSETS = {
   '1817070': { tile: '/assets/games/spidermanremastered/tile.webp', hero: '/assets/games/spidermanremastered/hero.webp', logo: '/assets/games/spidermanremastered/logo.png' },
   '2651280': { tile: '/assets/games/spiderman2/tile.webp', hero: '/assets/games/spiderman2/hero.webp', logo: '/assets/games/spiderman2/logo.png' },
   '1593500': { tile: '/assets/games/gow/tile.webp', hero: '/assets/games/gow/hero.webp', logo: '/assets/games/gow/logo.png' },
+  '3513350': { tile: '/assets/games/wutheringwaves/tile.jpg', hero: '/assets/games/wutheringwaves/hero.jpg', logo: '/assets/games/wutheringwaves/logo.png' },
   '2322010': { tile: '/assets/games/gowragnarok/tile.webp', hero: '/assets/games/gowragnarok/hero.webp', logo: '/assets/games/gowragnarok/logo.png' },
   '1888930': { tile: '/assets/games/tlou1/tile.webp', hero: '/assets/games/tlou1/hero.webp', logo: '/assets/games/tlou1/logo.png' },
   '2531310': { tile: '/assets/games/tlou2/tile.webp', hero: '/assets/games/tlou2/hero.webp', logo: '/assets/games/tlou2/logo.png' },
@@ -831,7 +832,9 @@ const OFFICIAL_LOCAL_ASSETS = {
   '2358720': { tile: '/assets/games/wukong/tile.jpg', hero: '/assets/games/wukong/hero.jpg', logo: '/assets/games/wukong/logo.png' },
   '3764200': { tile: '/assets/games/rerequiem/tile.jpg', hero: '/assets/games/rerequiem/hero.jpg', logo: '/assets/games/rerequiem/logo.png' },
   '4080220': { tile: '/assets/games/eafc27/tile.png', hero: '/assets/games/eafc27/hero.jpg', logo: '/assets/games/eafc27/logo.png' },
-  '3357650': { tile: '/assets/games/pragmata/tile.png', hero: '/assets/games/pragmata/hero.jpg', logo: '/assets/games/pragmata/logo.png' },
+  '3357650': { tile: '/assets/games/pragmata/tile.jpg', hero: '/assets/games/pragmata/hero.jpg', logo: '/assets/games/pragmata/logo.png' },
+  '2668510': { tile: '/assets/games/rdr1/tile.jpg', hero: '/assets/games/rdr1/hero.jpg', logo: '/assets/games/rdr1/logo.png' },
+  '1174180': { tile: '/assets/games/rdr2/tile.jpg', hero: '/assets/games/rdr2/hero.jpg', logo: '/assets/games/rdr2/logo.png' },
   '1551360': { tile: '/assets/games/forzahorizon5/tile.jpg', hero: '/assets/games/forzahorizon5/hero.jpg', logo: '/assets/games/forzahorizon5/logo.png' },
   '2440510': { tile: '/assets/games/forzamotorsport/tile.jpg', hero: '/assets/games/forzamotorsport/hero.jpg', logo: '/assets/games/forzamotorsport/logo.png' }
 };
@@ -885,8 +888,14 @@ export function resolveAssetUrl(url, appId, type = 'tile') {
     return url;
   }
 
-  // 2. Cached persistent assets (e.g. /assets/cache/games/...) always take priority over defaults
+  // 2. Cached persistent assets: verified curated local art wins for known titles,
+  //    but versioned cache uploads (?t=...) stay untouched because they are user custom art.
   if (url.includes('/assets/cache/') || url.startsWith('/assets/cache/')) {
+    const isVersionedUpload = /[?&]t=/.test(url);
+    if (!isVersionedUpload && numericAid && OFFICIAL_LOCAL_ASSETS[numericAid]?.[aType] && url.includes(`pc_steam_${numericAid}/`)) {
+      const local = OFFICIAL_LOCAL_ASSETS[numericAid][aType];
+      return isFileProto ? '.' + local : local;
+    }
     return isFileProto && !url.startsWith('.') ? '.' + url : url;
   }
 
@@ -1752,9 +1761,7 @@ function applyInfoRowPosition(cachedHostRect = null) {
   const activeTile = tileElements[activeIndex];
   if (!activeBanner || !activeTile || !activeTile.getBoundingClientRect) return;
 
-  const SETTLED_ACTIVE_H = 154;   // matches .ps5-tile.active (border-box)
-  const HORIZONTAL_GAP = 14;
-  const VERTICAL_ALIGN = 0.80;    // lower portion of the selected card (reference)
+  const BELOW_GAP = 12;
   const MIN_INFO_WIDTH = 200;
 
   const hostRect = cachedHostRect || (activeBanner.offsetParent || activeBanner.parentElement || document.body).getBoundingClientRect();
@@ -1763,21 +1770,18 @@ function applyInfoRowPosition(cachedHostRect = null) {
   // Use the card's own box, not index math (the track also contains dividers, so
   // index*stride does NOT equal the real offset and previously caused overlap).
   const cardLeft = tileRect.left - hostRect.left;
-  const cardRight = tileRect.right - hostRect.left;
-  const cardTop = tileRect.top - hostRect.top;
+  const cardBottom = tileRect.bottom - hostRect.top;
 
   const paddingLeft = carouselLayoutMetrics.paddingLeft || 0;
   const screenRightLimit = (typeof window !== 'undefined' ? window.innerWidth : carouselLayoutMetrics.screenWidth) - 24;
 
-  // Keep the row vertically in the card's lower band (constant settled height),
-  // which is below the 106px neighbours' bottom edge — so it clears them too.
-  let infoLeft = Math.round(cardRight + HORIZONTAL_GAP);
-  let infoTop = Math.round(cardTop + SETTLED_ACTIVE_H * VERTICAL_ALIGN);
-
-  // Collision handling: no room to the right → tuck just beneath the selected card.
-  if (infoLeft + MIN_INFO_WIDTH > screenRightLimit) {
-    infoLeft = Math.round(Math.max(paddingLeft, cardLeft));
-    infoTop = Math.round(cardTop + tileRect.height + 8);
+  // The store badge + game name sits on its own line BELOW the selected card,
+  // left-aligned with it, so it never covers the next card.
+  const bannerWidth = Math.max(MIN_INFO_WIDTH, activeBanner.offsetWidth || 0);
+  let infoLeft = Math.round(cardLeft);
+  const infoTop = Math.round(cardBottom + BELOW_GAP);
+  if (infoLeft + bannerWidth > screenRightLimit) {
+    infoLeft = Math.max(Math.round(paddingLeft), Math.round(screenRightLimit - bannerWidth));
   }
 
   activeBanner.style.transform = `translate3d(${infoLeft}px, ${infoTop}px, 0)`;

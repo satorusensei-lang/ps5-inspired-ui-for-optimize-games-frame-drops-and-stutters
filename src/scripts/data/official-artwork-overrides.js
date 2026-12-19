@@ -193,6 +193,41 @@ export const CURATED_OFFICIAL_ARTWORK = [
       hero: '/assets/games/re4/hero.webp'
     },
     source: 'Capcom Official Web'
+  },
+  {
+    slug: 'gow',
+    ids: ['pc_steam_1593500', '1593500'],
+    match: (g, title) => title === 'god of war',
+    assets: assetsFor('gow'),
+    source: 'Santa Monica Studio / PlayStation PC Official Art'
+  },
+  {
+    slug: 'gowragnarok',
+    ids: ['pc_steam_2322010', '2322010'],
+    match: (g, title) => title.startsWith('god of war') && title !== 'god of war',
+    assets: assetsFor('gowragnarok'),
+    source: 'Santa Monica Studio / PlayStation PC Official Art'
+  },
+  {
+    slug: 'pragmata',
+    ids: ['pc_steam_3357650', '3357650'],
+    match: (g, title) => title === 'pragmata',
+    assets: assetsFor('pragmata'),
+    source: 'Capcom Official Art'
+  },
+  {
+    slug: 'rdr2',
+    ids: ['pc_steam_1174180', '1174180'],
+    match: (g, title) => title.includes('red dead redemption 2') || title.includes('red dead redemption ii'),
+    assets: assetsFor('rdr2'),
+    source: 'Rockstar Games Official Art'
+  },
+  {
+    slug: 'rdr1',
+    ids: ['pc_steam_2668510', '2668510'],
+    match: (g, title) => title === 'red dead redemption',
+    assets: assetsFor('rdr1'),
+    source: 'Rockstar Games Official Art'
   }
 ];
 

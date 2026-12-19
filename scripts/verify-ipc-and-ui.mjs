@@ -278,6 +278,20 @@ test('artwork validator rejects generated wordmarks, square icons and unofficial
     true
   );
 
+  // Verified curated cards win over unversioned Steam cache paths; user uploads (?t=) stay.
+  assert.equal(
+    artworkService.resolveAssetUrl('/assets/cache/games/pc_steam_1593500/tile.jpg', '1593500', 'tile'),
+    '/assets/games/gow/tile.jpg'
+  );
+  assert.equal(
+    artworkService.resolveAssetUrl('/assets/cache/games/pc_steam_1174180/tile.jpg', '1174180', 'tile'),
+    '/assets/games/rdr2/tile.jpg'
+  );
+  assert.equal(
+    artworkService.resolveAssetUrl('/assets/cache/games/pc_steam_1593500/tile.jpg?t=99', '1593500', 'tile'),
+    '/assets/cache/games/pc_steam_1593500/tile.jpg?t=99'
+  );
+
   // The resolver must drop generated wordmarks and non-official remote images.
   assert.equal(artworkService.resolveAssetUrl(generatedWordmark, '', 'logo'), '');
   assert.equal(artworkService.resolveAssetUrl('https://example.com/unofficial.jpg', '', 'hero'), '');

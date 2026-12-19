@@ -1663,7 +1663,7 @@ function pcLauncherPlugin() {
           // Special local assets for PRAGMATA
           if (appId === '3357650') {
             if (type === 'tile') {
-              res.writeHead(302, { Location: '/assets/games/pragmata/tile.png' });
+              res.writeHead(302, { Location: '/assets/games/pragmata/tile.jpg' });
               res.end();
               return;
             } else if (type === 'hero') {

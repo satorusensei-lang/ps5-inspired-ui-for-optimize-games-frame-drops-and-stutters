@@ -1316,7 +1316,7 @@ export const REAL_PC_PRELOADED_GAMES = [
     studio: "Capcom • Sci-Fi Adventure",
     genre: "Action Adventure • Lunar Dystopia",
     logoImg: "/assets/games/pragmata/logo.png",
-    tileIcon: "/assets/games/pragmata/tile.png",
+    tileIcon: "/assets/games/pragmata/tile.jpg",
     heroBg: "/assets/games/pragmata/hero.jpg",
     badge: "Owned",
     installed: false,
@@ -1362,9 +1362,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Red Dead Redemption",
     studio: "Rockstar Games • Double Eleven",
     genre: "Action Adventure • Western Classic",
-    logoImg: "/assets/cache/games/pc_steam_2668510/logo.png",
-    tileIcon: "/assets/cache/games/pc_steam_2668510/tile.jpg",
-    heroBg: "/assets/cache/games/pc_steam_2668510/hero.jpg",
+    logoImg: "/assets/games/rdr1/logo.png",
+    tileIcon: "/assets/games/rdr1/tile.jpg",
+    heroBg: "/assets/games/rdr1/hero.jpg",
     heroBgPos: "center center",
     heroBgSize: "cover",
     heroBgZoom: 1.0,
@@ -1389,9 +1389,9 @@ export const REAL_PC_PRELOADED_GAMES = [
     title: "Red Dead Redemption 2",
     studio: "Rockstar Games • Van der Linde Gang",
     genre: "Action Adventure • Epic Western",
-    logoImg: "/assets/cache/games/pc_steam_1174180/logo.png",
-    tileIcon: "/assets/cache/games/pc_steam_1174180/tile.jpg",
-    heroBg: "/assets/cache/games/pc_steam_1174180/hero.jpg",
+    logoImg: "/assets/games/rdr2/logo.png",
+    tileIcon: "/assets/games/rdr2/tile.jpg",
+    heroBg: "/assets/games/rdr2/hero.jpg",
     heroBgPos: "center center",
     heroBgSize: "cover",
     heroBgZoom: 1.0,
@@ -2476,9 +2476,9 @@ function getSavedSyncedPCGames() {
       }
       if (g.appId === '2668510' || g.id === 'pc_steam_2668510' || (g.title && g.title.toLowerCase().includes('red dead redemption') && !g.title.toLowerCase().includes('2'))) {
         g.title = 'Red Dead Redemption';
-        g.logoImg = '/assets/cache/games/pc_steam_2668510/logo.png';
-        g.tileIcon = '/assets/cache/games/pc_steam_2668510/tile.jpg';
-        g.heroBg = '/assets/cache/games/pc_steam_2668510/hero.jpg';
+        g.logoImg = '/assets/games/rdr1/logo.png';
+        g.tileIcon = '/assets/games/rdr1/tile.jpg';
+        g.heroBg = '/assets/games/rdr1/hero.jpg';
         g.heroBgPos = 'center center';
         g.heroBgSize = 'cover';
         g.heroBgZoom = 1.0;
@@ -2486,9 +2486,9 @@ function getSavedSyncedPCGames() {
       }
       if (g.appId === '1174180' || g.id === 'pc_steam_1174180' || (g.title && g.title.toLowerCase().includes('red dead redemption 2'))) {
         g.title = 'Red Dead Redemption 2';
-        g.logoImg = '/assets/cache/games/pc_steam_1174180/logo.png';
-        g.tileIcon = '/assets/cache/games/pc_steam_1174180/tile.jpg';
-        g.heroBg = '/assets/cache/games/pc_steam_1174180/hero.jpg';
+        g.logoImg = '/assets/games/rdr2/logo.png';
+        g.tileIcon = '/assets/games/rdr2/tile.jpg';
+        g.heroBg = '/assets/games/rdr2/hero.jpg';
         g.heroBgPos = 'center center';
         g.heroBgSize = 'cover';
         g.heroBgZoom = 1.0;

@@ -58,7 +58,7 @@ const SETTINGS_STORAGE_KEY = 'ps5_system_settings_v3';
 const INITIAL_INSTALLED_GAMES = [
   { id: 'sm2', title: "Marvel's Spider-Man 2", size: '98.4 GB', sizeGb: 98.4, thumb: '/assets/games/spiderman2/tile.webp' },
   { id: 'wukong', title: "Black Myth: Wukong", size: '118.5 GB', sizeGb: 118.5, thumb: '/assets/games/wukong/tile.jpg' },
-  { id: 'gow', title: "God of War Ragnarök", size: '84.2 GB', sizeGb: 84.2, thumb: '/assets/games/gow/tile.webp' },
+  { id: 'gow', title: "God of War Ragnarök", size: '84.2 GB', sizeGb: 84.2, thumb: '/assets/games/gowragnarok/tile.webp' },
   { id: 'got', title: "Ghost of Tsushima: Director's Cut", size: '62.1 GB', sizeGb: 62.1, thumb: '/assets/games/got/tile.webp' },
   { id: 'tlou1', title: "The Last of Us Part I", size: '68.0 GB', sizeGb: 68.0, thumb: '/assets/games/tlou1/tile.webp' }
 ];

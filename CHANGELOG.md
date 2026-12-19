@@ -4,6 +4,13 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.9] - 2026-12-19
+
+### Fixed
+
+- **Selected Game Info Row**: The store badge and game name now sit on their own line below the selected card, left-aligned with it. They no longer cover the next card.
+- **Clean Game Cards**: New 600x600 hero and logo cards for God of War, God of War Ragnarök, PRAGMATA, Red Dead Redemption 2, Red Dead Redemption, Vampir, My Time at Sandrock Multiplayer and Wuthering Waves. Old banner text, cropped logos and vertical Steam cover art are gone. Verified cards now win over unversioned Steam cache art, while user custom artwork is kept.
+
 ## [1.1.6] - 2026-12-18
 
 ### Fixed
