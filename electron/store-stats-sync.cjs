@@ -19,11 +19,49 @@ function formatPlayTimeLabel(minutes) {
   return `${Math.round(mins)} mins`;
 }
 
+function formatAchievementApiName(apiname) {
+  const clean = String(apiname || '').trim();
+  if (!clean) return '';
+  return clean
+    .replace(/^(ach|achievement|trophy|stat)[_-]+/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+}
+
+function decodeXmlTag(block, tagName) {
+  const re = new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'i');
+  const match = String(block || '').match(re);
+  if (!match) return '';
+  let val = String(match[1] || '').trim();
+  const cdata = val.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
+  if (cdata) val = cdata[1].trim();
+  return val
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+function normalizeRarestAchievement(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const pct = Number(raw.percent);
+  const name = String(raw.name || formatAchievementApiName(raw.apiname) || '').trim();
+  if (!name || !Number.isFinite(pct) || pct < 0 || pct > 100) return null;
+  return {
+    name,
+    percent: Math.round(pct * 10) / 10,
+    ...(raw.apiname ? { apiname: String(raw.apiname) } : {})
+  };
+}
+
 /**
  * Convert PC store achievement counts (and optional global rarity percentages)
  * into PS5-style Trophy tiers: Platinum, Gold, Silver, Bronze.
  */
-function convertAchievementsToPs5Trophies({ unlocked = 0, total = 0, unlockedRarities = [], source = 'store' } = {}) {
+function convertAchievementsToPs5Trophies({ unlocked = 0, total = 0, unlockedRarities = [], source = 'store', rarestAchievement = null } = {}) {
   const unlockedCount = Math.max(0, Math.round(Number(unlocked) || 0));
   const totalCount = Math.max(unlockedCount, Math.round(Number(total) || 0));
   const platinum = totalCount > 0 && unlockedCount >= totalCount ? 1 : 0;
@@ -53,6 +91,7 @@ function convertAchievementsToPs5Trophies({ unlocked = 0, total = 0, unlockedRar
   }
 
   const progressPercent = totalCount > 0 ? Math.min(100, Math.round((unlockedCount / totalCount) * 100)) : 0;
+  const rarest = normalizeRarestAchievement(rarestAchievement);
 
   return {
     platinum,
@@ -62,26 +101,47 @@ function convertAchievementsToPs5Trophies({ unlocked = 0, total = 0, unlockedRar
     unlocked: unlockedCount,
     total: totalCount,
     progressPercent,
-    source
+    source,
+    ...(rarest ? { rarestAchievement: rarest } : {})
   };
 }
 
-function parseSteamCommunityStatsXml(xmlText) {
+function parseSteamCommunityStatsXml(xmlText, rarityMap = null) {
   const text = String(xmlText || '');
   if (!text || /<error>/i.test(text) || /<privacyState>\s*private\s*<\/privacyState>/i.test(text)) {
     return null;
   }
-  const allMatches = [...text.matchAll(/<achievement\b([^>]*)>/gi)];
+  const allMatches = [...text.matchAll(/<achievement\b([^>]*?)(?:\/>|>([\s\S]*?)<\/achievement>)/gi)];
   if (!allMatches.length) return null;
 
+  const hasRarities = rarityMap instanceof Map && rarityMap.size > 0;
+  const unlockedRarities = [];
   let unlocked = 0;
+  let rarest = null;
+
   for (const m of allMatches) {
-    if (/closed\s*=\s*["']1["']/i.test(m[1] || '')) unlocked += 1;
+    if (!/closed\s*=\s*["']1["']/i.test(m[1] || '')) continue;
+    unlocked += 1;
+    if (!hasRarities) continue;
+    const body = m[2] || '';
+    const apiname = decodeXmlTag(body, 'apiname');
+    const name = decodeXmlTag(body, 'name') || formatAchievementApiName(apiname);
+    if (apiname && rarityMap.has(apiname)) {
+      const pct = Number(rarityMap.get(apiname));
+      unlockedRarities.push(Number.isFinite(pct) ? pct : 50);
+      if (Number.isFinite(pct) && name && (!rarest || pct < rarest.percent)) {
+        rarest = { name, percent: pct, apiname };
+      }
+    } else {
+      unlockedRarities.push(50);
+    }
   }
   return convertAchievementsToPs5Trophies({
     unlocked,
     total: allMatches.length,
-    source: 'steam-xml'
+    unlockedRarities: hasRarities ? unlockedRarities : [],
+    source: 'steam-xml',
+    rarestAchievement: rarest
   });
 }
 
@@ -113,6 +173,21 @@ async function fetchTextSafe(url, fetcher, timeoutMs = 4000) {
   }
 }
 
+async function fetchSteamGlobalRarities(appId, fetcher) {
+  const globalData = await fetchJsonSafe(
+    `https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=${encodeURIComponent(appId)}`,
+    fetcher
+  );
+  const rarityMap = new Map();
+  for (const g of globalData?.achievementpercentages?.achievements || []) {
+    if (g?.name) {
+      const pct = Number(g.percent);
+      if (Number.isFinite(pct)) rarityMap.set(String(g.name), pct);
+    }
+  }
+  return rarityMap;
+}
+
 async function fetchSteamAchievementsForApp({
   appId,
   steamId64,
@@ -131,37 +206,42 @@ async function fetchSteamAchievementsForApp({
   }
 
   let trophies = null;
+  let rarityMap = null;
   if (steamWebApiKey) {
-    const [playerData, globalData] = await Promise.all([
+    const [playerData, fetchedRarities] = await Promise.all([
       fetchJsonSafe(
-        `https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?appid=${encodeURIComponent(aid)}&key=${encodeURIComponent(steamWebApiKey)}&steamid=${encodeURIComponent(sid)}`,
+        `https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?appid=${encodeURIComponent(aid)}&key=${encodeURIComponent(steamWebApiKey)}&steamid=${encodeURIComponent(sid)}&l=english`,
         fetcher
       ),
-      fetchJsonSafe(
-        `https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=${encodeURIComponent(aid)}`,
-        fetcher
-      )
+      fetchSteamGlobalRarities(aid, fetcher)
     ]);
+    rarityMap = fetchedRarities;
 
     const achievements = playerData?.playerstats?.achievements;
     if (playerData?.playerstats?.success && Array.isArray(achievements) && achievements.length > 0) {
-      const rarityMap = new Map();
-      for (const g of globalData?.achievementpercentages?.achievements || []) {
-        if (g?.name) rarityMap.set(String(g.name), Number(g.percent));
-      }
       const unlockedRarities = [];
       let unlocked = 0;
+      let rarest = null;
       for (const a of achievements) {
         if (Number(a?.achieved) === 1) {
           unlocked += 1;
-          unlockedRarities.push(rarityMap.has(a.apiname) ? rarityMap.get(a.apiname) : 50);
+          const hasPct = rarityMap.has(a.apiname);
+          const pct = hasPct ? rarityMap.get(a.apiname) : 50;
+          unlockedRarities.push(pct);
+          if (hasPct) {
+            const name = String(a.name || formatAchievementApiName(a.apiname) || '').trim();
+            if (name && (!rarest || pct < rarest.percent)) {
+              rarest = { name, percent: pct, apiname: a.apiname };
+            }
+          }
         }
       }
       trophies = convertAchievementsToPs5Trophies({
         unlocked,
         total: achievements.length,
         unlockedRarities,
-        source: 'steam-api'
+        source: 'steam-api',
+        rarestAchievement: rarest
       });
     }
   }
@@ -171,7 +251,11 @@ async function fetchSteamAchievementsForApp({
       `https://steamcommunity.com/profiles/${encodeURIComponent(sid)}/stats/appid/${encodeURIComponent(aid)}/?xml=1`,
       fetcher
     );
-    trophies = parseSteamCommunityStatsXml(xml);
+    const hasUnlockedApiName = /closed\s*=\s*["']1["'][\s\S]*?<apiname>/i.test(xml);
+    if (hasUnlockedApiName && !rarityMap) {
+      rarityMap = await fetchSteamGlobalRarities(aid, fetcher);
+    }
+    trophies = parseSteamCommunityStatsXml(xml, rarityMap);
   }
 
   statsCache.set(cacheKey, { at: Date.now(), trophies });

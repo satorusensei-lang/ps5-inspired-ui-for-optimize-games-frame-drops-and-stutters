@@ -13,6 +13,7 @@ import {
   getActiveProfile,
   getActiveProfileId,
   createProfile,
+  deleteProfile,
   selectProfile,
   enterGuestProfile,
   getStartupPrefs,
@@ -40,6 +41,19 @@ let wizardDraft = null;
 let controllerPollTimer = null;
 let welcomeTimer = null;
 let addUserMode = false;
+let pendingDeleteProfile = null;
+let pendingExitConfirm = false;
+let lastFocusedProfileId = null;
+let accountIntroPending = false;
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const LANGUAGES = [
   { id: 'English (United States)', label: 'English (United States)', sub: 'Default System Language' },
@@ -68,6 +82,11 @@ export function isStartupOverlayActive() {
 
 function ensureOverlayElement() {
   if (overlayEl && document.body.contains(overlayEl)) return overlayEl;
+  const existing = document.getElementById('ps5-startup-overlay');
+  if (existing) {
+    overlayEl = existing;
+    return overlayEl;
+  }
   overlayEl = document.createElement('div');
   overlayEl.id = 'ps5-startup-overlay';
   overlayEl.className = 'ps5-startup-overlay';
@@ -89,11 +108,18 @@ function hideStartupOverlay() {
     window.dispatchEvent(new CustomEvent('ps5-home-ready'));
   }
   if (!overlayEl) return;
+  // Cinematic handoff: the home layers rise in while the overlay dissolves.
+  if (document.body.classList.contains('cinematics-on')) {
+    document.body.classList.remove('home-enter');
+    void document.body.offsetWidth;
+    document.body.classList.add('home-enter');
+    setTimeout(() => document.body.classList.remove('home-enter'), 1400);
+  }
   overlayEl.classList.add('fade-out');
   setTimeout(() => {
     if (overlayEl) {
       overlayEl.style.display = 'none';
-      overlayEl.classList.remove('fade-out', 'myra-account-select');
+      overlayEl.classList.remove('fade-out', 'myra-account-select', 'myra-account-intro');
       overlayEl.replaceChildren();
     }
     try { ps5Audio.startAmbientDrone(); } catch (e) {}
@@ -101,13 +127,58 @@ function hideStartupOverlay() {
   }, 420);
 }
 
-function renderBottomHints({ showBack = true, selectLabel = 'Select' } = {}) {
+const PS5_GLYPH_SVGS = {
+  cross: '<span class="ps5-glyph ps5-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span>',
+  square: '<span class="ps5-glyph ps5-glyph-svg glyph-square" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.2" y="3.2" width="11.6" height="11.6" rx="1.6"/></svg></span>',
+  circle: '<span class="ps5-glyph ps5-glyph-svg glyph-circle" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.2"/></svg></span>',
+  triangle: '<span class="ps5-glyph ps5-glyph-svg glyph-triangle" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 3.2L15.4 14.4H2.6Z"/></svg></span>'
+};
+
+function renderBottomHints({ showBack = true, selectLabel = 'Select', backLabel = 'Back', showSquare = false, squareLabel = 'Remove Profile', squareActive = true } = {}) {
   return `
     <div class="myra-console-hints">
-      <span><span class="ps5-glyph glyph-cross">✕</span> ${selectLabel}</span>
-      ${showBack ? `<span><span class="ps5-glyph glyph-circle">○</span> Back</span>` : ''}
+      <button type="button" class="myra-hint-item myra-hint-btn" id="myra-hint-cross" tabindex="-1">${PS5_GLYPH_SVGS.cross} <span>${selectLabel}</span></button>
+      ${showSquare ? `<button type="button" class="myra-hint-item myra-hint-btn myra-hint-square${squareActive ? '' : ' is-dim'}" id="myra-hint-remove-profile" tabindex="-1">${PS5_GLYPH_SVGS.square} <span>${squareLabel}</span></button>` : ''}
+      ${showBack ? `<button type="button" class="myra-hint-item myra-hint-btn" id="myra-hint-circle" tabindex="-1">${PS5_GLYPH_SVGS.circle} <span>${backLabel}</span></button>` : ''}
     </div>
   `;
+}
+
+function wireBottomHintButtons({ isConfirmScreen = false } = {}) {
+  if (!overlayEl) return;
+  const preventBlur = (e) => e.preventDefault();
+
+  const crossBtn = overlayEl.querySelector('#myra-hint-cross');
+  if (crossBtn) {
+    crossBtn.addEventListener('mousedown', preventBlur);
+    crossBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isConfirmScreen) {
+        const confirmBtn = overlayEl.querySelector('#myra-delete-confirm, #myra-exit-confirm');
+        confirmBtn?.click();
+      } else {
+        activateStartupOverlay();
+      }
+    });
+  }
+
+  const removeHintBtn = overlayEl.querySelector('#myra-hint-remove-profile');
+  if (removeHintBtn) {
+    removeHintBtn.addEventListener('mousedown', preventBlur);
+    removeHintBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      squareStartupOverlay({ allowFallback: true });
+    });
+  }
+
+  const circleBtn = overlayEl.querySelector('#myra-hint-circle');
+  if (circleBtn) {
+    circleBtn.addEventListener('mousedown', preventBlur);
+    circleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      backStartupOverlay();
+    });
+  }
 }
 
 /* ==========================================================================
@@ -581,16 +652,153 @@ export function startNormalPostBootFlow() {
 function showAccountSelectionScreen() {
   currentState = STARTUP_STATES.ACCOUNT_SELECTION;
   addUserMode = false;
+  pendingDeleteProfile = null;
+  pendingExitConfirm = false;
+  accountIntroPending = true;
   ensureOverlayElement();
   overlayEl.style.display = 'flex';
   overlayEl.classList.remove('fade-out');
   renderAccountSelection();
 }
 
+function getFocusedAccountProfile(profiles = getProfiles(), { allowFallback = false } = {}) {
+  if (!overlayEl) return null;
+  const active = document.activeElement;
+  if (active && overlayEl.contains(active) && active !== overlayEl) {
+    const slot = active.closest('[data-profile-id]');
+    if (slot) {
+      const id = slot.getAttribute('data-profile-id');
+      return profiles.find(p => p.id === id) || null;
+    }
+    // User explicitly focused a non-profile slot (Add User / Guest User)
+    if (active.matches('#myra-btn-add-user, #myra-btn-guest-user')) {
+      return null;
+    }
+  }
+  if (!allowFallback) return null;
+  if (lastFocusedProfileId) {
+    const hit = profiles.find(p => p.id === lastFocusedProfileId);
+    if (hit) return hit;
+  }
+  const activeId = getActiveProfileId();
+  return profiles.find(p => p.id === activeId) || profiles[0] || null;
+}
+
+function updateAccountSquareHint() {
+  if (!overlayEl) return;
+  const hint = overlayEl.querySelector('.myra-hint-square');
+  if (!hint) return;
+  const hasProfileTarget = Boolean(getFocusedAccountProfile(getProfiles(), { allowFallback: true }));
+  hint.classList.toggle('is-dim', !hasProfileTarget);
+}
+
+function applyAccountIntroFlag() {
+  if (!overlayEl) return;
+  if (accountIntroPending) {
+    overlayEl.classList.add('myra-account-intro');
+    accountIntroPending = false;
+  } else {
+    overlayEl.classList.remove('myra-account-intro');
+  }
+}
+
 function renderAccountSelection() {
   if (!overlayEl) return;
+  applyAccountIntroFlag();
   const profiles = getProfiles();
   const activeId = getActiveProfileId();
+  const canDelete = profiles.length > 1;
+
+  if (pendingExitConfirm) {
+    overlayEl.innerHTML = `
+      <div class="myra-startup-backdrop"></div>
+      <div class="myra-fs-shell">
+        <div class="myra-fs-center">
+          <div class="myra-fs-eyebrow">EXIT MYRAA</div>
+          <h1 class="myra-fs-hero-title" style="font-size: 2.2rem; margin-top: 8px;">Exit MYRAA?</h1>
+          <p class="myra-fs-hero-sub" style="margin-bottom: 32px;">Close MYRAA on this PC?</p>
+          <div class="myra-fs-footer-actions" style="justify-content: center;">
+            <button type="button" class="myra-pill-secondary myra-setup-focusable" id="myra-exit-cancel">Cancel</button>
+            <button type="button" class="myra-pill-danger myra-setup-focusable" id="myra-exit-confirm">Exit MYRAA</button>
+          </div>
+        </div>
+        ${renderBottomHints({ showBack: true, selectLabel: 'Confirm', backLabel: 'Cancel' })}
+      </div>
+    `;
+
+    overlayEl.querySelector('#myra-exit-cancel')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pendingExitConfirm = false;
+      try { ps5Audio.playBackCancel(); } catch (err) {}
+      renderAccountSelection();
+    });
+
+    overlayEl.querySelector('#myra-exit-confirm')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      try { ps5Audio.playBackCancel(); } catch (err) {}
+      if (typeof window !== 'undefined' && typeof window.electronAPI?.closeWindow === 'function') {
+        window.electronAPI.closeWindow();
+      } else {
+        try { window.close(); } catch (err) {}
+        const sub = overlayEl?.querySelector('.myra-fs-hero-sub');
+        if (sub) sub.textContent = 'Close this browser tab to exit MYRAA.';
+      }
+    });
+
+    wireBottomHintButtons({ isConfirmScreen: true });
+    setTimeout(() => overlayEl?.querySelector('#myra-exit-cancel')?.focus({ preventScroll: true }), 20);
+    return;
+  }
+
+  if (pendingDeleteProfile) {
+    const target = profiles.find(p => p.id === pendingDeleteProfile.id);
+    if (!target || !canDelete) {
+      pendingDeleteProfile = null;
+    } else {
+      const safeName = escapeHtml(target.username || 'Player');
+      const safeAvatar = escapeHtml(sanitizeProfileAvatar(target.avatar));
+      overlayEl.innerHTML = `
+        <div class="myra-startup-backdrop"></div>
+        <div class="myra-fs-shell">
+          <div class="myra-fs-center">
+            <div class="myra-fs-eyebrow">REMOVE PROFILE</div>
+            <div class="myra-complete-ring myra-delete-ring">
+              <img src="${safeAvatar}" alt="${safeName}" loading="lazy" decoding="async" />
+            </div>
+            <h1 class="myra-fs-hero-title" style="font-size: 2.1rem; margin-top: 10px;">Remove ${safeName}?</h1>
+            <p class="myra-fs-hero-sub" style="margin-bottom: 32px;">This removes this profile from MYRAA on this PC. Your games and saves stay safe.</p>
+            <div class="myra-fs-footer-actions" style="justify-content: center;">
+              <button type="button" class="myra-pill-secondary myra-setup-focusable" id="myra-delete-cancel">Cancel</button>
+              <button type="button" class="myra-pill-danger myra-setup-focusable" id="myra-delete-confirm">Remove Profile</button>
+            </div>
+          </div>
+          ${renderBottomHints({ showBack: true, selectLabel: 'Confirm', backLabel: 'Cancel' })}
+        </div>
+      `;
+
+      overlayEl.querySelector('#myra-delete-cancel')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        pendingDeleteProfile = null;
+        try { ps5Audio.playBackCancel(); } catch (err) {}
+        renderAccountSelection();
+      });
+
+      overlayEl.querySelector('#myra-delete-confirm')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const result = deleteProfile(target.id);
+        pendingDeleteProfile = null;
+        lastFocusedProfileId = result?.nextActive?.id || null;
+        if (result.deleted) {
+          try { ps5Audio.playBackCancel(); } catch (err) {}
+        }
+        renderAccountSelection();
+      });
+
+      wireBottomHintButtons({ isConfirmScreen: true });
+      setTimeout(() => overlayEl?.querySelector('#myra-delete-cancel')?.focus({ preventScroll: true }), 20);
+      return;
+    }
+  }
 
   if (addUserMode) {
     let selectedAvatar = PS5_PRESET_AVATARS[0].url;
@@ -647,6 +855,7 @@ function renderAccountSelection() {
       showWelcomeBackScreen(created);
     });
 
+    wireBottomHintButtons();
     setTimeout(() => overlayEl.querySelector('#myra-new-username')?.focus(), 40);
     return;
   }
@@ -662,22 +871,27 @@ function renderAccountSelection() {
             <div class="myra-ps5-user-ring utility">+</div>
             <div class="myra-ps5-user-name">Add User</div>
           </button>
-          ${profiles.map(p => `
-            <button class="myra-ps5-user-slot myra-setup-focusable ${p.id === activeId ? 'last-used' : ''}" data-profile-id="${p.id}">
+          ${profiles.map(p => {
+            const safeId = escapeHtml(p.id);
+            const safeName = escapeHtml(p.username || 'Player');
+            const safeAvatar = escapeHtml(sanitizeProfileAvatar(p.avatar));
+            return `
+            <button type="button" class="myra-ps5-user-slot myra-setup-focusable ${p.id === activeId ? 'last-used' : ''}" data-profile-id="${safeId}">
               <div class="myra-ps5-user-ring">
-                <img src="${sanitizeProfileAvatar(p.avatar)}" alt="${p.username}" loading="lazy" decoding="async" />
+                <img src="${safeAvatar}" alt="${safeName}" loading="lazy" decoding="async" />
               </div>
-              <div class="myra-ps5-user-name">${p.username}</div>
+              <div class="myra-ps5-user-name">${safeName}</div>
               ${p.id === activeId ? '<div class="myra-ps5-user-badge">Last Used</div>' : ''}
             </button>
-          `).join('')}
+          `;
+          }).join('')}
           <button class="myra-ps5-user-slot myra-setup-focusable" id="myra-btn-guest-user">
             <div class="myra-ps5-user-ring utility">👤</div>
             <div class="myra-ps5-user-name">Guest User</div>
           </button>
         </div>
       </div>
-      ${renderBottomHints({ showBack: false, selectLabel: 'Select Profile' })}
+      ${renderBottomHints({ showBack: true, selectLabel: 'Select Profile', backLabel: 'Exit', showSquare: canDelete, squareLabel: 'Remove Profile', squareActive: true })}
     </div>
   `;
 
@@ -688,6 +902,32 @@ function renderAccountSelection() {
       const profile = selectProfile(id);
       try { ps5Audio.playSelectChime(); } catch (err) {}
       if (profile) showWelcomeBackScreen(profile);
+    });
+  });
+
+  // Keep active profile focused when clicking empty background space
+  overlayEl.querySelector('.myra-fs-shell')?.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button, input, textarea, [data-profile-id]')) return;
+    e.preventDefault();
+  });
+
+  wireBottomHintButtons();
+
+  // Sync focus when hovering profile slots so Square / Remove Profile targets the hovered profile
+  overlayEl.querySelectorAll('.myra-ps5-user-slot').forEach(slot => {
+    slot.addEventListener('pointerenter', () => {
+      slot.focus({ preventScroll: true });
+      const id = slot.getAttribute('data-profile-id');
+      if (id) lastFocusedProfileId = id;
+      updateAccountSquareHint();
+    });
+  });
+
+  overlayEl.querySelectorAll('.myra-setup-focusable').forEach(el => {
+    el.addEventListener('focus', () => {
+      const focusedProfile = getFocusedAccountProfile(profiles);
+      if (focusedProfile) lastFocusedProfileId = focusedProfile.id;
+      updateAccountSquareHint();
     });
   });
 
@@ -706,8 +946,15 @@ function renderAccountSelection() {
   });
 
   setTimeout(() => {
-    const target = overlayEl?.querySelector('.myra-ps5-user-slot.last-used, [data-profile-id], .myra-ps5-user-slot');
+    const restore = lastFocusedProfileId
+      ? Array.from(overlayEl?.querySelectorAll('[data-profile-id]') || []).find(el => el.getAttribute('data-profile-id') === lastFocusedProfileId)
+      : null;
+    const target = restore
+      || overlayEl?.querySelector('.myra-ps5-user-slot.last-used')
+      || overlayEl?.querySelector('[data-profile-id]')
+      || overlayEl?.querySelector('.myra-ps5-user-slot');
     target?.focus({ preventScroll: true });
+    updateAccountSquareHint();
   }, 40);
 }
 
@@ -792,6 +1039,7 @@ export function navigateStartupOverlay(dir) {
   }
 
   focusables[bestIdx]?.focus({ preventScroll: true });
+  updateAccountSquareHint();
   const reduceMotion = document.body.classList.contains('ps5-accessibility-reduced-motion') ||
     window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   focusables[bestIdx]?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
@@ -805,9 +1053,43 @@ export function activateStartupOverlay() {
     return;
   }
   const active = document.activeElement;
-  if (active && overlayEl.contains(active) && typeof active.click === 'function') {
+  if (active && overlayEl.contains(active) && active !== overlayEl && typeof active.click === 'function') {
     active.click();
+    return;
   }
+  if (currentState === STARTUP_STATES.ACCOUNT_SELECTION) {
+    if (pendingExitConfirm) {
+      overlayEl.querySelector('#myra-exit-cancel')?.click();
+      return;
+    }
+    if (pendingDeleteProfile) {
+      overlayEl.querySelector('#myra-delete-cancel')?.click();
+      return;
+    }
+    const target = getFocusedAccountProfile(getProfiles(), { allowFallback: true });
+    if (target) {
+      const slot = Array.from(overlayEl.querySelectorAll('[data-profile-id]')).find(el => el.getAttribute('data-profile-id') === target.id);
+      slot?.click();
+      return;
+    }
+    overlayEl.querySelector('.myra-ps5-user-slot.last-used, [data-profile-id]')?.click();
+  }
+}
+
+export function squareStartupOverlay({ allowFallback = false } = {}) {
+  if (!isStartupOverlayActive() || !overlayEl) return false;
+  if (currentState !== STARTUP_STATES.ACCOUNT_SELECTION || addUserMode || pendingDeleteProfile || pendingExitConfirm) {
+    return false;
+  }
+  const profiles = getProfiles();
+  if (profiles.length <= 1) return false;
+  const target = getFocusedAccountProfile(profiles, { allowFallback });
+  if (!target) return false;
+  lastFocusedProfileId = target.id;
+  pendingDeleteProfile = target;
+  try { ps5Audio.playNavTick(); } catch (err) {}
+  renderAccountSelection();
+  return true;
 }
 
 export function backStartupOverlay() {
@@ -816,8 +1098,26 @@ export function backStartupOverlay() {
     hideStartupOverlay();
     return;
   }
+  if (currentState === STARTUP_STATES.ACCOUNT_SELECTION && pendingExitConfirm) {
+    pendingExitConfirm = false;
+    try { ps5Audio.playBackCancel(); } catch (err) {}
+    renderAccountSelection();
+    return;
+  }
+  if (currentState === STARTUP_STATES.ACCOUNT_SELECTION && pendingDeleteProfile) {
+    pendingDeleteProfile = null;
+    try { ps5Audio.playBackCancel(); } catch (err) {}
+    renderAccountSelection();
+    return;
+  }
   if (currentState === STARTUP_STATES.ACCOUNT_SELECTION && addUserMode) {
     addUserMode = false;
+    renderAccountSelection();
+    return;
+  }
+  if (currentState === STARTUP_STATES.ACCOUNT_SELECTION) {
+    pendingExitConfirm = true;
+    try { ps5Audio.playNavTick(); } catch (err) {}
     renderAccountSelection();
     return;
   }

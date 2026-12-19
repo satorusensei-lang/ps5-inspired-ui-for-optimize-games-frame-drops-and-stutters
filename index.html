@@ -204,7 +204,7 @@
             </div>
             <span class="ps5-avatar-online-dot" title="Online"></span>
           </div>
-          <span class="ps5-profile-name" id="ps5-header-profile-name" style="display: none !important;">PlayStation Master</span>
+          <span class="ps5-profile-name" id="ps5-header-profile-name" style="display: none !important;">MYRAA Player</span>
           <div class="ps5-trophy-ring-badge" style="display: none !important;"></div>
         </div>
 
@@ -996,7 +996,7 @@
                 </svg>
               </div>
               <span class="settings-row-title">Users and Accounts</span>
-              <span id="current-account-name-tag" style="display: none;">PlayStation Master</span>
+              <span id="current-account-name-tag" style="display: none;">MYRAA Player</span>
             </div>
 
             <!-- 9. Family and Parental Controls -->
@@ -1107,222 +1107,122 @@
       </div>
     </div>
 
-    <!-- 2. Profile Card Modal -->
+    <!-- 2. MYRAA Profile Modal (Trophy Wall) -->
     <div id="ps5-profile-modal" class="ps5-modal-overlay">
       <div class="ps5-modal-box profile-box">
-        <div class="ps5-modal-header profile-modal-header">
-          <div class="profile-header-title-wrap">
-            <svg class="ps-header-icon" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/>
-            </svg>
-            <div>
-              <h2 class="profile-modal-title">PlayStation Profile</h2>
-              <div class="profile-modal-subtitle">PlayStation™Network Account & Trophy Records</div>
-            </div>
-          </div>
-          <button class="modal-close-btn" data-close-overlay title="Close (○ Circle / Esc)">✕</button>
-        </div>
+        <svg class="profile-svg-defs" aria-hidden="true" focusable="false">
+          <defs>
+            <symbol id="profile-i-trophy" viewBox="0 0 24 24">
+              <path fill="currentColor" d="M18 3h3a1 1 0 0 1 1 1v2a5 5 0 0 1-4.4 4.98A7 7 0 0 1 13 14.92V18h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.08A7 7 0 0 1 6.4 10.98 5 5 0 0 1 2 6V4a1 1 0 0 1 1-1h3V2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v1Zm0 2v4.9a3 3 0 0 0 2-2.83V5h-2ZM4 5v2.07a3 3 0 0 0 2 2.83V5H4Z"/>
+            </symbol>
+          </defs>
+        </svg>
 
         <div class="profile-scroll-body">
-          <!-- Hero Identity Banner Card -->
-          <div class="profile-hero-banner">
-            <div class="profile-hero-left">
-              <div class="profile-avatar-large">
-                <img src="/assets/games/got/tile.webp" alt="Avatar" loading="lazy" decoding="async" />
-                <span class="profile-online-badge">
-                  <span class="online-dot"></span> Online
-                </span>
-              </div>
-            </div>
+          <!-- Hero Identity -->
+          <section class="profile-hero">
+            <div id="profile-hero-bg" class="profile-hero-bg" aria-hidden="true"></div>
+            <div class="profile-hero-shade" aria-hidden="true"></div>
 
-            <div class="profile-hero-right">
-              <div id="profile-name-display-row" class="profile-name-display-row">
-                <h3 id="ps5-modal-profile-name">PlayStation Master</h3>
-                <div class="profile-identity-actions">
-                  <button id="btn-edit-profile-name" class="profile-action-pill-btn" title="Edit Online ID / Player Name">
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                    </svg>
-                    <span>Edit Online ID</span>
-                  </button>
-
-                  <button id="btn-toggle-avatar-picker" class="profile-action-pill-btn" title="Choose from Official Avatars">
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="10"/>
-                      <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
-                      <line x1="9" y1="9" x2="9.01" y2="9"/>
-                      <line x1="15" y1="9" x2="15.01" y2="9"/>
-                    </svg>
-                    <span>Change Avatar</span>
-                  </button>
-
-                  <button id="btn-sync-trophies-profile" class="profile-action-pill-btn" title="Sync Trophies with PlayStation Network">
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-                    </svg>
-                    <span>Sync Trophies</span>
-                  </button>
+            <div class="profile-topbar">
+              <div class="profile-crumb">
+                <span class="m" aria-hidden="true">M</span>
+                <div>
+                  <h2 class="profile-crumb-title">MYRAA Profile</h2>
+                  <div class="profile-crumb-sub">Player Account &amp; Trophy Records</div>
                 </div>
               </div>
-
-              <form id="profile-name-edit-form" class="profile-name-edit-form" style="display: none;">
-                <input type="text" id="profile-name-input" class="profile-name-input" maxlength="24" placeholder="Enter Online ID..." autocomplete="off" spellcheck="false" />
-                <button type="submit" class="profile-name-save-btn">Save</button>
-                <button type="button" id="btn-cancel-profile-name" class="profile-name-cancel-btn">Cancel</button>
-              </form>
-
-              <div class="profile-bio-line">Mastering games across PC & PlayStation • Trophy Hunter</div>
-
-              <div class="profile-badges-row">
-                <span class="ps-plus-badge">
-                  <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-                  PlayStation®Plus Premium
-                </span>
-                <span class="ps-level-badge">Level 420 ★</span>
-                <span class="ps-status-tag">PlayStation 5 Console Master</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Avatar Picker Tray (collapsible) -->
-          <div id="profile-avatar-picker-tray" class="profile-avatar-picker-tray" style="display: none;">
-            <div class="avatar-picker-header">
-              <span>Select Profile Avatar</span>
-              <span class="avatar-picker-sub">Official PlayStation Character Presets</span>
-            </div>
-            <div class="avatar-picker-grid" id="profile-avatar-grid">
-              <!-- Populated by profile-manager.js -->
-            </div>
-          </div>
-
-          <!-- Level Progress Card -->
-          <div class="profile-level-progress-card">
-            <div class="level-progress-top">
-              <div class="level-badge-large">
-                <span class="level-star">★</span>
-                <span class="level-num">Level 420</span>
-              </div>
-              <div class="level-progress-stats">
-                <span class="level-pct">74%</span>
-                <span class="level-sub">to Level 421 (1,480 / 2,000 XP)</span>
-              </div>
-            </div>
-            <div class="level-bar-wrap">
-              <div class="level-bar-fill" style="width: 74%;"></div>
-            </div>
-          </div>
-
-          <!-- 5-Column Trophy Statistics Grid (Total 316 = 4 + 32 + 86 + 194) -->
-          <div class="trophy-stats-grid">
-            <div class="trophy-stat-card trophy-card-total">
-              <span class="trophy-icon">🏆</span>
-              <span class="trophy-count">316</span>
-              <span class="trophy-label">Total Trophies</span>
-            </div>
-            <div class="trophy-stat-card trophy-card-platinum">
-              <span class="trophy-icon">🏆</span>
-              <span class="trophy-count">4</span>
-              <span class="trophy-label">Platinum</span>
-            </div>
-            <div class="trophy-stat-card trophy-card-gold">
-              <span class="trophy-icon">🥇</span>
-              <span class="trophy-count">32</span>
-              <span class="trophy-label">Gold</span>
-            </div>
-            <div class="trophy-stat-card trophy-card-silver">
-              <span class="trophy-icon">🥈</span>
-              <span class="trophy-count">86</span>
-              <span class="trophy-label">Silver</span>
-            </div>
-            <div class="trophy-stat-card trophy-card-bronze">
-              <span class="trophy-icon">🥉</span>
-              <span class="trophy-count">194</span>
-              <span class="trophy-label">Bronze</span>
-            </div>
-          </div>
-
-          <!-- Recent Trophies Showcase Section -->
-          <div class="trophy-showcase-section">
-            <div class="trophy-showcase-header">
-              <h3 class="trophy-showcase-title">🏆 Recent Trophies (Latest Unlocks)</h3>
-              <span class="trophy-showcase-badge">PlayStation™Network Cloud Sync Active</span>
+              <button class="modal-close-btn profile-close-btn" data-close-overlay title="Close (○ Circle / Esc)" aria-label="Close profile">✕</button>
             </div>
 
-            <div class="trophy-showcase-list">
-              <div class="trophy-showcase-item" tabindex="0">
-                <span class="trophy-badge-icon trophy-plat">🏆</span>
-                <div class="trophy-showcase-info">
-                  <h4>Dedicated</h4>
-                  <p>Marvel's Spider-Man 2 • Collect all Trophies</p>
+            <div class="profile-hero-bottom">
+              <div class="profile-hero-left">
+                <div class="profile-who">
+                  <div class="profile-avatar-large">
+                    <img src="/assets/avatars/games/got.jpg" alt="Avatar" loading="lazy" decoding="async" />
+                  </div>
+                  <div class="profile-who-text">
+                    <div id="profile-name-display-row" class="profile-name-display-row">
+                      <h3 id="ps5-modal-profile-name" class="profile-name">MYRAA Player</h3>
+                    </div>
+
+                    <form id="profile-name-edit-form" class="profile-name-edit-form" style="display: none;">
+                      <input type="text" id="profile-name-input" class="profile-name-input" maxlength="24" placeholder="Enter player name..." autocomplete="off" spellcheck="false" />
+                      <button type="submit" class="profile-name-save-btn">Save</button>
+                      <button type="button" id="btn-cancel-profile-name" class="profile-name-cancel-btn">Cancel</button>
+                    </form>
+
+                    <div class="profile-meta">
+                      <span class="profile-on"><i></i>Online</span>
+                      <span class="sep"></span>
+                      <span>Trophy Hunter</span>
+                      <span class="sep"></span>
+                      <span id="profile-meta-summary">0 installed</span>
+                    </div>
+                  </div>
                 </div>
-                <div class="trophy-showcase-meta">
-                  <span class="trophy-rarity rarity-ultra">0.8% Ultra Rare</span>
-                  <span class="trophy-date">Sep 28, 2026</span>
+
+                <div class="profile-levelrow">
+                  <span id="profile-level-label" class="profile-level-label">LEVEL 1</span>
+                  <div class="profile-level-bar"><i id="profile-level-bar-fill" style="width: 0%;"></i></div>
+                  <span id="profile-level-xp" class="profile-level-xp">0% · 0 / 500 XP</span>
+                </div>
+
+                <div class="profile-actions">
+                  <button type="button" id="btn-edit-profile-name" class="profile-action-link" title="Edit Player Name">Edit Name</button>
+                  <button type="button" id="btn-toggle-avatar-picker" class="profile-action-link" title="Change Avatar or Background">Change Avatar</button>
+                  <button type="button" id="btn-sync-trophies-profile" class="profile-action-link pri" title="Sync Trophies">Sync Trophies</button>
+                </div>
+
+                <!-- Avatar & Background Picker Tray (collapsible) -->
+                <div id="profile-avatar-picker-tray" class="profile-avatar-picker-tray" style="display: none;">
+                  <div class="profile-picker-tabs" role="tablist" aria-label="Profile customization">
+                    <button type="button" class="profile-picker-tab active" data-picker-tab="avatars" role="tab">Avatars</button>
+                    <button type="button" class="profile-picker-tab" data-picker-tab="backgrounds" role="tab">Backgrounds</button>
+                    <span class="profile-picker-hint">Pick or add custom</span>
+                  </div>
+                  <input type="file" id="profile-custom-avatar-input" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                  <input type="file" id="profile-custom-bg-input" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                  <div class="profile-picker-scroll" id="profile-picker-scroll">
+                    <div class="avatar-picker-grid" id="profile-avatar-grid">
+                      <!-- Populated by profile-manager.js -->
+                    </div>
+                    <div class="profile-bg-grid" id="profile-bg-grid" style="display: none;">
+                      <!-- Populated by profile-manager.js -->
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div class="trophy-showcase-item" tabindex="0">
-                <span class="trophy-badge-icon trophy-gold">🥇</span>
-                <div class="trophy-showcase-info">
-                  <h4>Final Destiny</h4>
-                  <p>Black Myth: Wukong • Complete the Journey to the West</p>
-                </div>
-                <div class="trophy-showcase-meta">
-                  <span class="trophy-rarity rarity-ultra">1.2% Ultra Rare</span>
-                  <span class="trophy-date">Oct 04, 2026</span>
-                </div>
-              </div>
-
-              <div class="trophy-showcase-item" tabindex="0">
-                <span class="trophy-badge-icon trophy-plat">🏆</span>
-                <div class="trophy-showcase-info">
-                  <h4>The Bear and the Wolf</h4>
-                  <p>God of War Ragnarök • Collect all Trophies</p>
-                </div>
-                <div class="trophy-showcase-meta">
-                  <span class="trophy-rarity rarity-ultra">1.5% Ultra Rare</span>
-                  <span class="trophy-date">Aug 14, 2026</span>
-                </div>
-              </div>
-
-              <div class="trophy-showcase-item" tabindex="0">
-                <span class="trophy-badge-icon trophy-gold">🥇</span>
-                <div class="trophy-showcase-info">
-                  <h4>Astro-Nomical!</h4>
-                  <p>Astro Bot • Rescued all 300 VIP bots</p>
-                </div>
-                <div class="trophy-showcase-meta">
-                  <span class="trophy-rarity rarity-very">4.1% Very Rare</span>
-                  <span class="trophy-date">Oct 10, 2026</span>
-                </div>
-              </div>
-
-              <div class="trophy-showcase-item" tabindex="0">
-                <span class="trophy-badge-icon trophy-silver">🥈</span>
-                <div class="trophy-showcase-info">
-                  <h4>One Mind</h4>
-                  <p>Ghost of Tsushima • Defeat 5 enemies with a single Dance of Wrath</p>
-                </div>
-                <div class="trophy-showcase-meta">
-                  <span class="trophy-rarity rarity-rare">12.4% Rare</span>
-                  <span class="trophy-date">Jul 22, 2026</span>
-                </div>
-              </div>
-
-              <div class="trophy-showcase-item" tabindex="0">
-                <span class="trophy-badge-icon trophy-bronze">🥉</span>
-                <div class="trophy-showcase-info">
-                  <h4>First Step into Hell</h4>
-                  <p>Resident Evil 4 • Clear Chapter 1</p>
-                </div>
-                <div class="trophy-showcase-meta">
-                  <span class="trophy-rarity rarity-common">88.6% Common</span>
-                  <span class="trophy-date">May 19, 2026</span>
+              <!-- Rarest Trophy Card -->
+              <div class="profile-rarest">
+                <span class="profile-rarest-medal" aria-hidden="true"><svg><use href="#profile-i-trophy"/></svg></span>
+                <div class="profile-rarest-text">
+                  <div id="profile-rarest-label" class="lab">RAREST TROPHY</div>
+                  <b id="profile-rarest-name">No achievements yet</b>
+                  <span id="profile-rarest-sub">Click Sync Trophies to pull store stats</span>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
+
+          <!-- Game Wall -->
+          <section class="profile-wall">
+            <div class="profile-wall-head">
+              <h3 class="profile-wall-title">Game Wall</h3>
+              <div class="profile-counts-line" aria-label="Trophy totals">
+                <b id="profile-count-total" class="c-total">0</b>Trophies<span class="gap">|</span>
+                <b id="profile-count-plat" class="c-plat">0</b>Platinum<span class="gap">|</span>
+                <b id="profile-count-gold" class="c-gold">0</b>Gold<span class="gap">|</span>
+                <b id="profile-count-silver" class="c-silver">0</b>Silver<span class="gap">|</span>
+                <b id="profile-count-bronze" class="c-bronze">0</b>Bronze
+              </div>
+            </div>
+
+            <div id="profile-games-wall" class="profile-games">
+              <!-- Populated by profile-manager.js from installed games & synced achievements -->
+            </div>
+          </section>
         </div>
       </div>
     </div>

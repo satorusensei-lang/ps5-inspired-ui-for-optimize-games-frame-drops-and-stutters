@@ -11,6 +11,7 @@ import { getSteamDownload, resumeSteamDownload, pauseSteamDownload } from '../se
 import { getGameBoostSettings } from './settings-manager.js';
 import { setMediaInstalled } from '../data/ps5-media-data.js';
 import { isSteamCatalogEntry } from '../data/ps5-games-data.js';
+import { showLaunchCinematic } from './cinematics.js';
 
 let isGameRunning = false;
 let currentGame = null;
@@ -320,6 +321,11 @@ export function initGameLauncher() {
         }));
         return;
       }
+      showLaunchCinematic({
+        title: item.title,
+        logoUrl: resolveAssetUrl(item.logoImg, item.appId, 'logo'),
+        heroUrl: resolveAssetUrl(item.heroBg, item.appId, 'hero')
+      });
       if (item.execPath || item.launchUri) {
         launchPCApp(item);
       } else {
@@ -403,6 +409,11 @@ export function getCurrentRunningGame() {
 
 export function launchGame(game) {
   if (!game) return;
+  showLaunchCinematic({
+    title: game.title,
+    logoUrl: resolveAssetUrl(game.logoImg, game.appId, 'logo'),
+    heroUrl: resolveAssetUrl(game.heroBg, game.appId, 'hero')
+  });
   currentGame = game;
   isGameRunning = true;
 

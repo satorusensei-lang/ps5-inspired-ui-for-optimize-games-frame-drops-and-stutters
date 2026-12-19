@@ -190,6 +190,30 @@ test('store-stats-sync converts PC achievements into PS5 trophy tiers', () => {
   assert.equal(fromXml.total, 4);
   assert.equal(fromXml.progressPercent, 50);
 
+  const detailedXml = `
+    <playerstats>
+      <achievement closed="1">
+        <name><![CDATA[First Step]]></name>
+        <apiname><![CDATA[ACH_FIRST]]></apiname>
+      </achievement>
+      <achievement closed="1">
+        <name><![CDATA[Ultra Legend]]></name>
+        <apiname><![CDATA[ACH_RARE]]></apiname>
+      </achievement>
+      <achievement closed="0">
+        <name><![CDATA[Locked One]]></name>
+        <apiname><![CDATA[ACH_LOCKED]]></apiname>
+      </achievement>
+    </playerstats>
+  `;
+  const rarities = new Map([['ACH_FIRST', 48.2], ['ACH_RARE', 1.34], ['ACH_LOCKED', 0.2]]);
+  const fromDetailedXml = storeStatsSync.parseSteamCommunityStatsXml(detailedXml, rarities);
+  assert.equal(fromDetailedXml.unlocked, 2);
+  assert.equal(fromDetailedXml.total, 3);
+  assert.deepEqual(fromDetailedXml.rarestAchievement, { name: 'Ultra Legend', percent: 1.3, apiname: 'ACH_RARE' });
+  assert.equal(fromDetailedXml.gold, 1);
+  assert.equal(fromDetailedXml.bronze, 1);
+
   const fromXbox = storeStatsSync.extractXboxAchievementsFromStats([
     { name: 'MinutesPlayed', value: '125' },
     { name: 'AchievementsEarned', value: '8' },

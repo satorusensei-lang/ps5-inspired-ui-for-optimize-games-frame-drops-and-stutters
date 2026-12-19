@@ -12,7 +12,7 @@
    ========================================================================== */
 
 import { ps5Audio } from '../audio/ps5-audio.js';
-import { isSetupCompleted, setSetupCompleted, getStartupPrefs, reconcileStartupFromDisk } from './profile-manager.js';
+import { isSetupCompleted, setSetupCompleted, getStartupPrefs, reconcileStartupFromDisk, getActiveProfile } from './profile-manager.js';
 import { startFirstTimeSetupFlow, startNormalPostBootFlow } from './startup-flow.js';
 import { closeControlCenter } from './control-center.js';
 
@@ -299,6 +299,21 @@ export function initBootScreen() {
   triggerAudio();
 
   const isFirstBoot = !isSetupCompleted();
+
+  // Cinematic "Welcome back, <name>" line near the end of the boot sequence.
+  if (!isFirstBoot && document.body.classList.contains('cinematics-on')) {
+    setTimeout(() => {
+      if (isBootFinished || isRestMode || isPreviewing) return;
+      const profile = getActiveProfile();
+      const center = bootScreen.querySelector('.ps5-boot-center');
+      if (!center || !profile?.username || center.querySelector('.ps5-boot-welcome')) return;
+      const welcome = document.createElement('div');
+      welcome.className = 'ps5-boot-welcome';
+      welcome.textContent = `Welcome back, ${profile.username}`;
+      center.appendChild(welcome);
+      requestAnimationFrame(() => welcome.classList.add('show'));
+    }, 2350);
+  }
 
 
   // Ensure first click/key unlocks audio context immediately and allows prompt skipping

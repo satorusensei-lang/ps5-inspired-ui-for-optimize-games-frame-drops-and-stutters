@@ -237,7 +237,10 @@ export async function syncRealtimeStoreStats({ force = false } = {}) {
             prev.silver !== next.silver ||
             prev.bronze !== next.bronze ||
             prev.unlocked !== next.unlocked ||
-            prev.total !== next.total
+            prev.total !== next.total ||
+            prev.source !== next.source ||
+            prev.rarestAchievement?.name !== next.rarestAchievement?.name ||
+            prev.rarestAchievement?.percent !== next.rarestAchievement?.percent
           ) {
             target.trophies = next;
             changed = true;

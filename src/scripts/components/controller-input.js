@@ -32,7 +32,7 @@ import { ps5Audio } from '../audio/ps5-audio.js';
 import { isMediaAppOpen, closeMediaApp } from './media-launcher.js';
 import { isRestModeActive, exitRestMode, isBootScreenActive, skipBootScreen } from './boot-screen.js';
 import { isSettingsSubmenuActive, goBackSettings } from './settings-manager.js';
-import { isStartupOverlayActive, navigateStartupOverlay, activateStartupOverlay, backStartupOverlay } from './startup-flow.js';
+import { isStartupOverlayActive, navigateStartupOverlay, activateStartupOverlay, backStartupOverlay, squareStartupOverlay } from './startup-flow.js';
 
 let gamepadPollRaf = null;
 let gamepadIdleTimer = null;
@@ -815,6 +815,10 @@ function handleButtonCircle() {
 }
 
 function handleButtonSquare() {
+  if (isStartupOverlayActive()) {
+    squareStartupOverlay();
+    return;
+  }
   if (isLibraryOpen() || hasOpenModal() || isMediaAppOpen()) return;
   openOverlay('ps5-options-menu');
 }
@@ -1348,8 +1352,16 @@ function handleKeyboard(e) {
       break;
 
     case 'KeyO':
+      if (isStartupOverlayActive()) return;
       if (!hasOpenModal() && !isLibraryOpen() && !isMediaAppOpen()) {
         openOverlay('ps5-options-menu');
+      }
+      break;
+
+    case 'Delete':
+      if (isStartupOverlayActive() && squareStartupOverlay()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
       }
       break;
 

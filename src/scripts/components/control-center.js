@@ -159,6 +159,7 @@ export function openControlCenter() {
   ps5Audio.playControlCenterChime();
   const ccBar = document.getElementById('ps5-control-center');
   ccBar?.classList.add('open');
+  document.body.classList.add('control-center-open');
   updateControlCenterCards();
 
   // Attach click-outside handler
@@ -200,6 +201,7 @@ export function closeControlCenter() {
   ps5Audio.playBackCancel();
   const ccBar = document.getElementById('ps5-control-center');
   ccBar?.classList.remove('open');
+  document.body.classList.remove('control-center-open');
 
   // Remove click-outside handler
   if (ccClickOutsideHandler) {

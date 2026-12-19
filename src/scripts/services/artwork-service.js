@@ -366,6 +366,13 @@ export const KNOWN_OFFICIAL_CATALOG = {
     logo: '/assets/games/retroclassics/logo.png',
     source: 'Xbox Store Official Titled Hero Art'
   },
+  'plateup': {
+    title: 'PlateUp!',
+    tile: '/assets/games/plateup/tile.jpg',
+    hero: '/assets/games/plateup/hero.jpg',
+    logo: '/assets/games/plateup/logo.png',
+    source: 'Steam Store Official Art'
+  },
   'aniimo': {
     title: 'Aniimo',
     tile: '/assets/games/aniimo/tile.jpg',
@@ -1619,6 +1626,8 @@ export const OFFICIAL_LOCAL_ASSETS = {
   '3357650': { tile: '/assets/games/pragmata/tile.jpg', hero: '/assets/games/pragmata/hero.jpg', logo: '/assets/games/pragmata/logo.png' },
   '2668510': { tile: '/assets/games/rdr1/tile.jpg', hero: '/assets/games/rdr1/hero.jpg', logo: '/assets/games/rdr1/logo.png' },
   '1174180': { tile: '/assets/games/rdr2/tile.jpg', hero: '/assets/games/rdr2/hero.jpg', logo: '/assets/games/rdr2/logo.png' },
+  '3240220': { tile: '/assets/games/gtav/tile.jpg', hero: '/assets/games/gtav/hero.jpg', logo: '/assets/games/gtav/logo.png' },
+  '1599600': { tile: '/assets/games/plateup/tile.jpg', hero: '/assets/games/plateup/hero.jpg', logo: '/assets/games/plateup/logo.png' },
   '1551360': { tile: '/assets/games/forzahorizon5/tile.jpg', hero: '/assets/games/forzahorizon5/hero.jpg', logo: '/assets/games/forzahorizon5/logo.png' },
   '2440510': { tile: '/assets/games/forzamotorsport/tile.jpg', hero: '/assets/games/forzamotorsport/hero.jpg', logo: '/assets/games/forzamotorsport/logo.png' },
   '431960': { tile: '/assets/games/wallpaper/tile.jpg', hero: '/assets/games/wallpaper/hero.jpg', logo: '/assets/games/wallpaper/logo.png' }

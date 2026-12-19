@@ -134,8 +134,22 @@ export const CURATED_OFFICIAL_ARTWORK = [
     source: 'Xbox / Mojang Official Web'
   },
   {
+    slug: 'plateup',
+    ids: ['pc_steam_1599600', '1599600'],
+    match: (g, title) => title === 'plateup' || title.startsWith('plateup '),
+    assets: assetsFor('plateup'),
+    source: 'Steam Store Official Art'
+  },
+  {
+    slug: 'forza6',
+    ids: ['pc_forza_horizon', 'pc_steam_2483190', '2483190'],
+    match: (g, title) => title.includes('forza horizon 6'),
+    assets: assetsFor('forza6'),
+    source: 'Xbox / Playground Games Official Art'
+  },
+  {
     slug: 'gtav',
-    ids: ['epic_gtav'],
+    ids: ['epic_gtav', 'pc_steam_3240220', '3240220'],
     match: (g, title) => title.includes('grand theft auto v') && !title.includes('vice'),
     assets: assetsFor('gtav'),
     source: 'Rockstar Games Official Web'

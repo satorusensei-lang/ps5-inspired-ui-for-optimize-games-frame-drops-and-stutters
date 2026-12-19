@@ -308,6 +308,12 @@ export function openOverlay(overlayId) {
     refreshPlayStationStoreHub();
   }
 
+  if (overlayId === 'ps5-profile-modal') {
+    const profileScroll = modal.querySelector('.profile-scroll-body');
+    if (profileScroll) profileScroll.scrollTop = 0;
+    window.dispatchEvent(new CustomEvent('ps5-profile-opened'));
+  }
+
   if (overlayId === 'ps5-game-base-modal') {
     refreshGameBaseModal();
   }

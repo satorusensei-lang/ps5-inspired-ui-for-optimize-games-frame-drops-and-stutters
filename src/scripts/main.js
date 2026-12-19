@@ -20,6 +20,17 @@ import { syncMediaAppsFromHost } from './data/ps5-media-data.js';
 import { ps5Audio } from './audio/ps5-audio.js';
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Apply the saved Cinematic Effects switch before the first paint of the boot screen.
+  try {
+    const raw = localStorage.getItem('ps5_system_settings_v3');
+    const saved = raw ? JSON.parse(raw) : {};
+    const enabled = saved?.cinematicEffects !== false && saved?.reducedMotion !== true;
+    document.body.classList.toggle('cinematics-on', enabled);
+    document.body.classList.toggle('cinematics-off', !enabled);
+  } catch (e) {
+    document.body.classList.add('cinematics-on');
+  }
+
   // 1. Initialize Boot Screen first so the console opening experience starts immediately
   try {
     initBootScreen();

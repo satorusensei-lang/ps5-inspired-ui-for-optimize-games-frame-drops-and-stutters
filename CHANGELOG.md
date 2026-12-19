@@ -4,6 +4,19 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [Unreleased]
+
+### Added
+
+- **Cinematic Effects**: Hero moment on game switch (slow background push-in, logo and info row rise, soft whoosh sound), short launch intro with the game logo and light sweep, Control Centre slide-up with dimmed backdrop and staggered cards, pulsing ring on the last-used profile, smooth boot to Home handoff, Game Hub zoom-in, smoother toasts, download bar sheen and a light sheen on the Play button on focus. The boot screen also shows "Welcome back, <name>" near the end. All motion is off when Settings > Accessibility > Reduce Motion is on, and can be switched with the new **Cinematic Effects** toggle in Settings > Accessibility.
+
+### Fixed
+
+- **Selected Game Info Row**: The store badge and game name now sit to the lower-right of the selected card, under the next card. They stay below the whole card row, so they no longer overlap the next game card.
+- **Aniimo Card**: New clean 600x600 card from the full key art with the Aniimo logo in view. The old cropped art and cut-off logo are gone.
+- **GTA V Card**: New clean 600x600 card from the Enhanced key art with the GTA V logo. It matches the V Enhanced title and logo.
+- **PlateUp! Card & Logo**: New local PlateUp! card, hero art and logo (Steam app 1599600), mapped for Steam sync so the logo and card are always shown.
+
 ## [1.1.9] - 2026-12-19
 
 ### Fixed

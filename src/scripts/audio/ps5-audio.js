@@ -58,6 +58,43 @@ class PS5AudioEngine {
     osc.stop(this.ctx.currentTime + 0.045);
   }
 
+  // Soft airy whoosh when the selection settles on a new game
+  playSwoosh() {
+    if (this.muted || !this.soundEffectsEnabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const duration = 0.44;
+    const frames = Math.floor(this.ctx.sampleRate * duration);
+    const buffer = this.ctx.createBuffer(1, frames, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < frames; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / frames);
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.9;
+    filter.frequency.setValueAtTime(300, now);
+    filter.frequency.exponentialRampToValueAtTime(1500, now + duration * 0.55);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.05, now + 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
   // Generic play sound dispatcher
   play(name = 'select') {
     if (this.muted) return;

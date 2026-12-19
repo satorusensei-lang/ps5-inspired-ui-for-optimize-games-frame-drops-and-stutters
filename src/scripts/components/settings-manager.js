@@ -221,6 +221,7 @@ const DEFAULT_SETTINGS = {
   invertColors: false,
   colorFilter: 'Off',
   reducedMotion: false,
+  cinematicEffects: true,
   screenReader: false,
   screenReaderSpeed: 'Normal',
   closedCaptions: false,
@@ -2890,6 +2891,16 @@ function renderAccessibilityHtml() {
         </div>
       </div>
 
+      <div class="ps5-action-row ps5-toggle-row" id="toggle-cinematic-effects" tabindex="0" role="switch" aria-checked="${settingsData.cinematicEffects !== false}">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">Cinematic Effects</div>
+          <div class="ps5-action-sub">Hero game-switch motion, launch intro, quick menu slide and other smooth cinematic moments.</div>
+        </div>
+        <div class="ps5-toggle-pill ${settingsData.cinematicEffects !== false ? 'active' : ''}">
+          <div class="ps5-toggle-thumb"></div>
+        </div>
+      </div>
+
       <div class="ps5-action-row ps5-toggle-row" id="toggle-checkmark-enabled" tabindex="0" role="switch" aria-checked="${settingsData.showCheckmarkOnEnabled}">
         <div class="ps5-action-text-col">
           <div class="ps5-action-label">Show Check Mark on Enabled Settings</div>
@@ -3850,6 +3861,7 @@ function wireSubmenuInteractions(viewKey, container) {
     wireToggle(container, '#toggle-invert-colors', 'invertColors', applyAllSystemSettings);
     wireOptionPicker(container, '#row-color-filter', 'Color Correction', ['Off', 'Protanopia', 'Deuteranopia', 'Tritanopia', 'Grayscale'], 'colorFilter', applyAllSystemSettings);
     wireToggle(container, '#toggle-reduced-motion', 'reducedMotion', applyAllSystemSettings);
+    wireToggle(container, '#toggle-cinematic-effects', 'cinematicEffects', applyAllSystemSettings);
     wireToggle(container, '#toggle-checkmark-enabled', 'showCheckmarkOnEnabled', applyAllSystemSettings);
 
     wireToggle(container, '#toggle-screen-reader', 'screenReader', (val) => {
@@ -5420,6 +5432,9 @@ function applyAllSystemSettings() {
   document.body.classList.toggle('ps5-accessibility-bold', Boolean(settingsData.boldText));
   document.body.classList.toggle('ps5-accessibility-high-contrast', Boolean(settingsData.highContrast));
   document.body.classList.toggle('ps5-accessibility-reduced-motion', Boolean(settingsData.reducedMotion));
+  const cinematicsOn = settingsData.cinematicEffects !== false && !settingsData.reducedMotion;
+  document.body.classList.toggle('cinematics-on', cinematicsOn);
+  document.body.classList.toggle('cinematics-off', !cinematicsOn);
   document.body.classList.toggle('ps5-invert-colors', Boolean(settingsData.invertColors));
   document.body.classList.toggle('ps5-zoom-active', Boolean(settingsData.zoom));
 

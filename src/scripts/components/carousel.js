@@ -10,6 +10,7 @@ import { PS5_GAMES, setGameInstalled, syncPCInstalledGames, deduplicateGameList,
 import { PS5_MEDIA_APPS, setMediaInstalled } from '../data/ps5-media-data.js';
 import { launchPCApp, scanLaptopForGames } from './pc-launcher.js';
 import { ps5Audio } from '../audio/ps5-audio.js';
+import { triggerHeroMoment } from './cinematics.js';
 import { openOverlay, closeActiveOverlay, hasActiveOverlay } from './overlays.js';
 import { openMediaApp } from './media-launcher.js';
 import { performMultiStoreSync } from '../services/store-sync-service.js';
@@ -88,6 +89,7 @@ let playBtnIcon = null;
 let bgLayerA = null;
 let bgLayerB = null;
 let currentActiveBgLayer = null;
+let lastHeroMomentItemId = null;
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -375,12 +377,13 @@ export function initCarousel() {
           g.heroBg = '/assets/games/cs2/hero.webp';
           g.logoImg = '/assets/games/cs2/logo.png';
         }
-        if (g.appId === '2483190' || g.id === 'pc_steam_2483190') {
+        if (g.appId === '2483190' || g.id === 'pc_steam_2483190' || g.id === 'pc_forza_horizon' || (g.title && g.title.toLowerCase().includes('forza horizon 6'))) {
           g.title = 'Forza Horizon 6';
           g.installSize = g.installSize || '167 GB';
-          g.logoImg = g.logoImg || '/assets/games/forza6/logo.png';
-          g.tileIcon = g.tileIcon || '/assets/games/forza6/tile.jpg';
-          g.heroBg = g.heroBg || '/assets/games/forza6/hero.jpg';
+          // Always use the clean local Forza Horizon 6 art (Steam capsules carry store badges).
+          g.logoImg = '/assets/games/forza6/logo.png';
+          g.tileIcon = '/assets/games/forza6/tile.jpg';
+          g.heroBg = '/assets/games/forza6/hero.jpg';
           // FIX: Bug #7 - Don't overwrite installed/badge/liveStatus if they reflect a valid scanned state
         }
         if (g.appId === '2358720' || g.id === 'pc_steam_2358720') {
@@ -440,6 +443,17 @@ export function initCarousel() {
           g.logoImg = '/assets/games/gtav/logo.png';
           g.tileIcon = '/assets/games/gtav/tile.jpg';
           g.heroBg = '/assets/games/gtav/hero.jpg';
+        }
+        if (g.appId === '1599600' || g.id === 'pc_steam_1599600' || (g.title && g.title.toLowerCase().replace(/[^a-z0-9]/g, '') === 'plateup')) {
+          g.title = 'PlateUp!';
+          g.logoImg = '/assets/games/plateup/logo.png';
+          g.tileIcon = '/assets/games/plateup/tile.jpg';
+          g.heroBg = '/assets/games/plateup/hero.jpg';
+        }
+        if (g.title && g.title.toLowerCase().replace(/[^a-z0-9]/g, '') === 'aniimo') {
+          g.logoImg = '/assets/games/aniimo/logo.webp';
+          g.tileIcon = '/assets/games/aniimo/tile.jpg';
+          g.heroBg = '/assets/games/aniimo/hero.jpg';
         }
         if (g.appId === '3513350' || g.id === 'pc_steam_3513350' || (g.title && g.title.toLowerCase().includes('wuthering waves'))) {
           g.title = 'Wuthering Waves';
@@ -835,6 +849,8 @@ const OFFICIAL_LOCAL_ASSETS = {
   '3357650': { tile: '/assets/games/pragmata/tile.jpg', hero: '/assets/games/pragmata/hero.jpg', logo: '/assets/games/pragmata/logo.png' },
   '2668510': { tile: '/assets/games/rdr1/tile.jpg', hero: '/assets/games/rdr1/hero.jpg', logo: '/assets/games/rdr1/logo.png' },
   '1174180': { tile: '/assets/games/rdr2/tile.jpg', hero: '/assets/games/rdr2/hero.jpg', logo: '/assets/games/rdr2/logo.png' },
+  '3240220': { tile: '/assets/games/gtav/tile.jpg', hero: '/assets/games/gtav/hero.jpg', logo: '/assets/games/gtav/logo.png' },
+  '1599600': { tile: '/assets/games/plateup/tile.jpg', hero: '/assets/games/plateup/hero.jpg', logo: '/assets/games/plateup/logo.png' },
   '1551360': { tile: '/assets/games/forzahorizon5/tile.jpg', hero: '/assets/games/forzahorizon5/hero.jpg', logo: '/assets/games/forzahorizon5/logo.png' },
   '2440510': { tile: '/assets/games/forzamotorsport/tile.jpg', hero: '/assets/games/forzamotorsport/hero.jpg', logo: '/assets/games/forzamotorsport/logo.png' }
 };
@@ -1751,6 +1767,7 @@ function refreshCarouselLayoutMetrics() {
 
 let infoRowRaf = 0;
 let lastInfoMaxWidth = -1;
+let lastActiveDrop = -1;
 
 // Anchor the active game info row to the SELECTED CARD's real bounding box:
 //   informationLeft = selectedCardRight + gap
@@ -1775,13 +1792,25 @@ function applyInfoRowPosition(cachedHostRect = null) {
   const paddingLeft = carouselLayoutMetrics.paddingLeft || 0;
   const screenRightLimit = (typeof window !== 'undefined' ? window.innerWidth : carouselLayoutMetrics.screenWidth) - 24;
 
-  // The store badge + game name sits on its own line BELOW the selected card,
-  // left-aligned with it, so it never covers the next card.
+  // Info row sits at the lower-right of the selected card, under the next card.
+  // It is always below the whole card row, so it never overlaps any game card.
+  const nextTile = tileElements[activeIndex + 1] || null;
+  const nextRect = nextTile && nextTile.getBoundingClientRect ? nextTile.getBoundingClientRect() : null;
   const bannerWidth = Math.max(MIN_INFO_WIDTH, activeBanner.offsetWidth || 0);
-  let infoLeft = Math.round(cardLeft);
-  const infoTop = Math.round(cardBottom + BELOW_GAP);
+  // Sit right under the NEXT card: same left edge, just below its bottom edge.
+  let infoLeft = nextRect ? Math.round(nextRect.left - hostRect.left) : Math.round(cardLeft);
+  const infoTop = Math.round((nextRect ? (nextRect.bottom - hostRect.top) : cardBottom) + BELOW_GAP);
   if (infoLeft + bannerWidth > screenRightLimit) {
     infoLeft = Math.max(Math.round(paddingLeft), Math.round(screenRightLimit - bannerWidth));
+  }
+
+  // Drop the active card by the info row height so its bottom edge sits at the info row level.
+  // Base overhang of the active card below smaller cards is (154 - 106) / 2 = 24px.
+  const bannerHeight = activeBanner.offsetHeight || 34;
+  const activeDrop = Math.max(0, Math.round(bannerHeight + BELOW_GAP - 24));
+  if (activeDrop !== lastActiveDrop) {
+    lastActiveDrop = activeDrop;
+    document.documentElement.style.setProperty('--active-card-drop', `${activeDrop}px`);
   }
 
   activeBanner.style.transform = `translate3d(${infoLeft}px, ${infoTop}px, 0)`;
@@ -1855,6 +1884,7 @@ export function enterGameHub() {
   ps5Audio.playNavTick();
   renderGameHub(item, homeItems);
   document.body.classList.add('game-hub-active');
+  currentActiveBgLayer?.classList.add('hub-push');
   focusFirstGameHubCard();
 }
 
@@ -1864,6 +1894,7 @@ export function exitGameHub() {
   isGameHubActive = false;
   ps5Audio.playBackCancel();
   document.body.classList.remove('game-hub-active');
+  currentActiveBgLayer?.classList.remove('hub-push');
   resetGameHub();
   clearActivityHighlights();
   window.scrollTo(0, 0);
@@ -2399,6 +2430,8 @@ function applyHeroWallpaper(item) {
       incoming.classList.add('fade-out');
     }
     incoming.style.backgroundImage = `url('${finalUrl}')`;
+    incoming.classList.remove('hero-bg-push');
+    outgoing.classList.remove('hero-bg-push');
     incoming.style.backgroundPosition = bgPos;
     incoming.style.backgroundSize = bgSize;
     incoming.style.transform = bgTransform;
@@ -2409,6 +2442,7 @@ function applyHeroWallpaper(item) {
 
     void incoming.offsetWidth;
     incoming.classList.remove('fade-out');
+    incoming.classList.add('hero-bg-push');
     outgoing.classList.add('fade-out');
 
     currentActiveBgLayer = incoming;
@@ -2874,6 +2908,12 @@ function updateHeroDisplay(immediate = false) {
     }
     commitLogoSwap();
     commitSecondaryWidgets();
+
+    // Cinematic hero moment when the settled selection changes to a new game
+    if (lastHeroMomentItemId !== item.id) {
+      lastHeroMomentItemId = item.id;
+      if (!immediate) triggerHeroMoment();
+    }
 
     // Trigger dynamic game theme ambience motif ONLY when settled on the game
     if (lastAmbienceItemId !== item.id) {
