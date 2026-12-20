@@ -22,6 +22,7 @@ import { openOverlay, closeActiveOverlay } from './overlays.js';
 import { getAccountName, setAccountName, getStartupPrefs, setStartupPrefs, setSetupCompleted } from './profile-manager.js';
 import { getPS5Games, setGameInstalled } from '../data/ps5-games-data.js';
 import { PS5_MEDIA_APPS, setMediaInstalled } from '../data/ps5-media-data.js';
+import { AUTO_REST_OPTIONS, REST_ARTWORK_INTERVAL_OPTIONS } from '../services/rest-mode-settings.js';
 import {
   MYRAA_RELEASES_URL,
   formatUpdateDate,
@@ -114,6 +115,8 @@ const DEFAULT_SETTINGS = {
   remotePlayEnabled: true,
   restModeGames: '1 Hour',
   restModeMedia: '4 Hours',
+  autoRestMode: '15 Seconds',
+  restArtworkInterval: '10 Seconds',
   supplyUsbPowerRest: 'Always',
   stayConnectedInternetRest: true,
   turningOnFromNetwork: true,
@@ -322,6 +325,15 @@ export function getGameBoostSettings() {
 /**
  * Load settings from persistent storage with fallback
  */
+function normalizeRestSettings() {
+  if (!AUTO_REST_OPTIONS.includes(settingsData.autoRestMode)) {
+    settingsData.autoRestMode = DEFAULT_SETTINGS.autoRestMode;
+  }
+  if (!REST_ARTWORK_INTERVAL_OPTIONS.includes(settingsData.restArtworkInterval)) {
+    settingsData.restArtworkInterval = DEFAULT_SETTINGS.restArtworkInterval;
+  }
+}
+
 function loadSettings() {
   try {
     const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -337,6 +349,7 @@ function loadSettings() {
   } catch (e) {
     settingsData = { ...DEFAULT_SETTINGS, ...ALWAYS_ON_BOOST_FLAGS };
   }
+  normalizeRestSettings();
   isInternetConnected = settingsData.connectInternet !== false;
   connectedWifi = settingsData.connectedWifi || 'Home_WiFi (5 GHz)';
   isScreenReaderActive = Boolean(settingsData.screenReader);
@@ -345,6 +358,7 @@ function loadSettings() {
     window.electronAPI.loadPersistentSettings().then(diskSettings => {
       if (diskSettings && typeof diskSettings === 'object' && Object.keys(diskSettings).length > 0) {
         settingsData = { ...DEFAULT_SETTINGS, ...settingsData, ...diskSettings, ...ALWAYS_ON_BOOST_FLAGS };
+        normalizeRestSettings();
         isInternetConnected = settingsData.connectInternet !== false;
         connectedWifi = settingsData.connectedWifi || connectedWifi;
         isScreenReaderActive = Boolean(settingsData.screenReader);
@@ -777,7 +791,7 @@ function renderSettingsView() {
     header.innerHTML = `
       <div class="ps5-settings-breadcrumb-bar">
         <button class="ps5-settings-back-btn" id="btn-settings-back" title="Back (○ Circle / Esc)">
-          <span class="ps5-glyph glyph-circle">○</span>
+          <span class="ps5-glyph ps5-glyph-svg glyph-circle" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.2"/></svg></span>
           <span>Back</span>
         </button>
         <span class="ps5-breadcrumb-separator">›</span>
@@ -1657,6 +1671,22 @@ function renderSystemHtml() {
           <div class="ps5-action-sub">Energy saving idle timeout during music or video playback.</div>
         </div>
         <div class="ps5-select-val">${settingsData.restModeMedia} ›</div>
+      </div>
+
+      <div class="ps5-action-row ps5-select-row" id="row-auto-rest" tabindex="0">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">Auto Rest Mode (No Input)</div>
+          <div class="ps5-action-sub">Enter Rest Mode when MYRAA gets no input for this time.</div>
+        </div>
+        <div class="ps5-select-val">${settingsData.autoRestMode} ›</div>
+      </div>
+
+      <div class="ps5-action-row ps5-select-row" id="row-rest-slideshow" tabindex="0">
+        <div class="ps5-action-text-col">
+          <div class="ps5-action-label">Rest Mode Artwork Slideshow</div>
+          <div class="ps5-action-sub">Change the Rest Mode background and game logo after this time.</div>
+        </div>
+        <div class="ps5-select-val">${settingsData.restArtworkInterval} ›</div>
       </div>
 
       <div class="ps5-section-divider-title">Reset & Power Options</div>
@@ -3504,6 +3534,8 @@ function wireSubmenuInteractions(viewKey, container) {
 
     wireOptionPicker(container, '#row-rest-games', 'Rest Mode (Playing Games)', ['1 Hour', '2 Hours', '3 Hours', '4 Hours', 'Off'], 'restModeGames');
     wireOptionPicker(container, '#row-rest-media', 'Rest Mode (Playing Media)', ['4 Hours', '1 Hour', '2 Hours', 'Off'], 'restModeMedia');
+    wireOptionPicker(container, '#row-auto-rest', 'Auto Rest Mode', AUTO_REST_OPTIONS, 'autoRestMode');
+    wireOptionPicker(container, '#row-rest-slideshow', 'Rest Mode Artwork Slideshow', REST_ARTWORK_INTERVAL_OPTIONS, 'restArtworkInterval');
 
     container.querySelector('#btn-restart-app')?.addEventListener('click', () => {
       showPs5ConfirmDialog({

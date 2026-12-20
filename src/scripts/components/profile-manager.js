@@ -11,6 +11,7 @@ import { syncPCGames } from './carousel.js';
 import { triggerFirstBootExperience } from './boot-screen.js';
 import { getPS5Games } from '../data/ps5-games-data.js';
 import { syncRealtimeStoreStats } from '../services/store-sync-service.js';
+import { openAccountSwitcher } from './startup-flow.js';
 
 const STORAGE_KEY = 'ps5_account_name';
 const DEFAULT_NAME = 'MYRAA Player';
@@ -1005,7 +1006,7 @@ export function renderProfileStats() {
           <div class="profile-game${hasPlat ? ' done' : ''}" tabindex="0">
             <div class="cover">
               <img src="${escapeHtml(cover)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async" />
-              ${hasPlat ? '<span class="medal-tag"><svg aria-hidden="true"><use href="#profile-i-trophy"/></svg>PLATINUM</span>' : ''}
+              ${hasPlat ? '<span class="medal-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-i-trophy"/></svg>PLATINUM</span>' : ''}
               <span class="pct${tr ? '' : ' is-muted'}">${tr ? `${pct}<small>%</small>` : '—'}</span>
             </div>
             <div class="title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
@@ -1055,6 +1056,16 @@ export function initProfileManager() {
     if (!form || !displayRow) return;
     form.style.display = 'none';
     displayRow.style.display = 'flex';
+  }
+
+  const switchProfileBtn = document.getElementById('btn-switch-profile');
+  if (switchProfileBtn) {
+    switchProfileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideEditForm();
+      closeActiveOverlay(false);
+      openAccountSwitcher();
+    });
   }
 
   if (editBtn) {

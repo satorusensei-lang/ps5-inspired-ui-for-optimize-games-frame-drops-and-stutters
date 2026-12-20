@@ -263,7 +263,10 @@ export function initUpdateNotifier() {
   window.electronAPI.onWhatsNew?.((info) => queueWhatsNew(info));
   window.addEventListener('ps5-home-ready', maybeShowPendingUpdate);
 
-  pollTimer = setInterval(maybeShowPendingUpdate, POLL_INTERVAL_MS);
+  pollTimer = setInterval(() => {
+    if (document.body?.classList?.contains('rest-mode-active')) return;
+    maybeShowPendingUpdate();
+  }, POLL_INTERVAL_MS);
 
   // Fallback for a renderer reload or a push that arrived before this module
   // registered its listener. The main-process checker returns its cache.

@@ -8,6 +8,7 @@ const util = require('util');
 const { pathToFileURL } = require('url');
 const { readXboxAccountGames, stripXboxPlatformSuffix, mergeXboxMetadataIntoRecord } = require('./xbox-sync.cjs');
 const { createGameBoostManager } = require('./game-boost.cjs');
+const { createRestModeController } = require('./rest-mode.cjs');
 const { reconcileSteamSnapshot } = require('./steam-download-sync.cjs');
 const storeStatsSync = require('./store-stats-sync.cjs');
 const updateChecker = require('./update-checker.cjs');
@@ -359,6 +360,10 @@ function getUpdateStateStore() {
 }
 
 const gameBoost = createGameBoostManager(getUserDataDir);
+const restMode = createRestModeController({
+  getUserDataDir,
+  getMainWindow: () => mainWindow
+});
 
 // --------------------------------------------------------------------------
 // Update notifications
@@ -2484,6 +2489,36 @@ ipcMain.handle('window:set-display-mode', (_event, mode) => {
 
 ipcMain.handle('window:close', () => {
   app.quit();
+});
+
+let restDiscordGatewayWasActive = false;
+
+ipcMain.handle('rest:enter', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  try {
+    restDiscordGatewayWasActive = Boolean(discordGatewayWs || discordHeartbeatTimer);
+    if (restDiscordGatewayWasActive) stopDiscordGateway();
+  } catch (e) {}
+  try {
+    return await restMode.enter();
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+});
+
+ipcMain.handle('rest:exit', async (event) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  let result = { success: false };
+  try {
+    result = await restMode.exit();
+  } catch (e) {
+    result = { success: false, error: e.message };
+  }
+  if (restDiscordGatewayWasActive) {
+    restDiscordGatewayWasActive = false;
+    try { connectDiscordGateway(); } catch (e) {}
+  }
+  return result;
 });
 
 ipcMain.handle('app:reboot', () => {
@@ -8114,6 +8149,7 @@ function startSteamDownloadPolling() {
 
   const check = async () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    // Keep Steam download tracking alive in Rest Mode so downloads finish normally.
     if (isGameplayBoostPaused) {
       steamDownloadPollTimer = setTimeout(check, 5000);
       return;
@@ -8477,7 +8513,7 @@ function startSteamLibraryWatcher() {
   // Lightweight live Steam client Favorites monitor (event-driven via fs.watch; CDP polled gently without blocking full store scans)
   let prevLiveFavSignature = [...getSteamFavoriteAppIds()].sort().join(',');
   liveSteamFavMonitorTimer = setInterval(async () => {
-    if (!mainWindow || mainWindow.isDestroyed() || isGameplayBoostPaused || steamBroadcastInFlight) return;
+    if (!mainWindow || mainWindow.isDestroyed() || isGameplayBoostPaused || restMode.isActive() || steamBroadcastInFlight) return;
     try {
       await syncLiveFavoritesFromSteamClient();
       const nextFavSig = [...getSteamFavoriteAppIds()].sort().join(',');
@@ -8606,6 +8642,8 @@ app.whenReady().then(() => {
     }
   });
 
+  restMode.recoverOnStartup().catch(() => {});
+
   createWindow();
 
   app.on('activate', () => {
@@ -8624,6 +8662,7 @@ app.on('will-quit', () => {
   stopDiscordWindowWatch();
   stopGameplayTimerResolution();
   stopDiscordGateway();
+  try { restMode.restoreOnQuitSync(); } catch (e) {}
   setMyraaProcessPriorities(false);
   isGameplayBoostPaused = false;
   if (gameBoost.getCurrentState().active) {

@@ -75,6 +75,20 @@
         <span class="boot-tagline-text" aria-hidden="true">Play Has No Limits<span class="boot-trademark">™</span></span>
       </div>
     </div>
+
+    <!-- MYRAA Rest Mode: dimmed artwork screen saver -->
+    <div id="rest-screen" class="rest-screen" aria-hidden="true">
+      <div id="rest-art-a" class="rest-art-layer rest-art-a"></div>
+      <div id="rest-art-b" class="rest-art-layer rest-art-b"></div>
+      <div class="rest-dim"></div>
+      <div class="rest-vignette"></div>
+      <div class="rest-ui">
+        <div id="rest-clock" class="rest-clock">00:00</div>
+      </div>
+      <div id="rest-logo-a" class="rest-logo-layer rest-logo-a" aria-hidden="true"></div>
+      <div id="rest-logo-b" class="rest-logo-layer rest-logo-b" aria-hidden="true"></div>
+      <div class="rest-hint">Press any button to wake</div>
+    </div>
   </div>
 
   <!-- ====================================================================
@@ -128,7 +142,7 @@
       <div class="ps5-setup-actions">
         <button id="btn-submit-ps5-setup" class="ps5-setup-submit-btn">
           <span>Enter PlayStation 5</span>
-          <span class="ps5-glyph glyph-cross">✕</span>
+          <span class="ps5-glyph ps5-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span>
         </button>
       </div>
     </div>
@@ -544,19 +558,19 @@
       <!-- Controller / Keyboard Button Prompts -->
       <div class="ps5-hints">
         <div class="ps5-hint" data-virtual-btn="cross" style="cursor: pointer;" title="Cross / Enter / Play">
-          <span id="hud-btn-cross" class="ps-glyph glyph-cross">✕</span>
+          <span id="hud-btn-cross" class="ps-glyph ps-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span>
           <span>Enter / Play</span>
         </div>
         <div class="ps5-hint" data-virtual-btn="circle" style="cursor: pointer;" title="Circle / Back / Exit">
-          <span id="hud-btn-circle" class="ps-glyph glyph-circle">○</span>
+          <span id="hud-btn-circle" class="ps-glyph ps-glyph-svg glyph-circle" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.2"/></svg></span>
           <span>Back</span>
         </div>
         <div class="ps5-hint" data-virtual-btn="triangle" style="cursor: pointer;" title="Triangle / Search">
-          <span id="hud-btn-triangle" class="ps-glyph glyph-triangle">△</span>
+          <span id="hud-btn-triangle" class="ps-glyph ps-glyph-svg glyph-triangle" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 3.2L15.4 14.4H2.6Z"/></svg></span>
           <span>Search</span>
         </div>
         <div class="ps5-hint" data-virtual-btn="square" style="cursor: pointer;" title="Square / Options">
-          <span id="hud-btn-square" class="ps-glyph glyph-square">□</span>
+          <span id="hud-btn-square" class="ps-glyph ps-glyph-svg glyph-square" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.2" y="3.2" width="11.6" height="11.6" rx="1.6"/></svg></span>
           <span>Options</span>
         </div>
       </div>
@@ -1101,8 +1115,8 @@
 
         <!-- Sticky Footer Controller HUD -->
         <footer class="ps5-settings-hud-authentic">
-          <div class="ps5-hud-prompt"><span class="ps5-glyph glyph-cross">✕</span> <span>Enter</span></div>
-          <div class="ps5-hud-prompt" data-close-overlay style="cursor: pointer;"><span class="ps5-glyph glyph-circle">○</span> <span>Back</span></div>
+          <div class="ps5-hud-prompt"><span class="ps5-glyph ps5-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span> <span>Enter</span></div>
+          <div class="ps5-hud-prompt" data-close-overlay style="cursor: pointer;"><span class="ps5-glyph ps5-glyph-svg glyph-circle" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.2"/></svg></span> <span>Back</span></div>
         </footer>
       </div>
     </div>
@@ -1132,7 +1146,10 @@
                   <div class="profile-crumb-sub">Player Account &amp; Trophy Records</div>
                 </div>
               </div>
-              <button class="modal-close-btn profile-close-btn" data-close-overlay title="Close (○ Circle / Esc)" aria-label="Close profile">✕</button>
+              <div class="profile-topbar-right">
+                <button type="button" id="btn-switch-profile" class="profile-switch-pill" title="Switch Profile"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4"/><path d="M20 7H8a4 4 0 0 0-4 4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h12a4 4 0 0 0 4-4"/></svg><span>Switch Profile</span></button>
+                <button class="modal-close-btn profile-close-btn" data-close-overlay title="Close (○ Circle / Esc)" aria-label="Close profile">✕</button>
+              </div>
             </div>
 
             <div class="profile-hero-bottom">
@@ -1196,7 +1213,7 @@
 
               <!-- Rarest Trophy Card -->
               <div class="profile-rarest">
-                <span class="profile-rarest-medal" aria-hidden="true"><svg><use href="#profile-i-trophy"/></svg></span>
+                <span class="profile-rarest-medal" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" focusable="false"><path d="M18 3h3a1 1 0 0 1 1 1v2a5 5 0 0 1-4.4 4.98A7 7 0 0 1 13 14.92V18h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.08A7 7 0 0 1 6.4 10.98 5 5 0 0 1 2 6V4a1 1 0 0 1 1-1h3V2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v1Zm0 2v4.9a3 3 0 0 0 2-2.83V5h-2ZM4 5v2.07a3 3 0 0 0 2 2.83V5H4Z"/></svg></span>
                 <div class="profile-rarest-text">
                   <div id="profile-rarest-label" class="lab">RAREST TROPHY</div>
                   <b id="profile-rarest-name">No achievements yet</b>
@@ -1286,8 +1303,8 @@
           </div>
         </div>
         <div class="ps5-store-hub-hints">
-          <span><span class="ps5-glyph glyph-cross">✕</span> Open Store</span>
-          <span><span class="ps5-glyph glyph-circle">○</span> Close</span>
+          <span><span class="ps5-glyph ps5-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span> Open Store</span>
+          <span><span class="ps5-glyph ps5-glyph-svg glyph-circle" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.2"/></svg></span> Close</span>
           <span>◀ ▶ Switch Store</span>
         </div>
       </div>
@@ -1320,7 +1337,7 @@
             </div>
             <button class="btn-switcher-action btn-resume" data-switch-to="pc_steam_2651280" tabindex="-1">
               <span>Resume</span>
-              <span class="ps-glyph glyph-cross">✕</span>
+              <span class="ps-glyph ps-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span>
             </button>
           </div>
 
@@ -1338,7 +1355,7 @@
             </div>
             <button class="btn-switcher-action btn-switch" data-switch-to="pc_steam_2215430" tabindex="-1">
               <span>Switch</span>
-              <span class="ps-glyph glyph-cross">✕</span>
+              <span class="ps-glyph ps-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span>
             </button>
           </div>
 
@@ -1356,7 +1373,7 @@
             </div>
             <button class="btn-switcher-action btn-switch" data-switch-to="pc_steam_2322010" tabindex="-1">
               <span>Switch</span>
-              <span class="ps-glyph glyph-cross">✕</span>
+              <span class="ps-glyph ps-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span>
             </button>
           </div>
         </div>
@@ -1364,15 +1381,15 @@
         <!-- Authentic Console Footer Hints -->
         <div class="switcher-footer-hints">
           <div class="switcher-hint-item">
-            <span class="ps-glyph glyph-circle">○</span>
+            <span class="ps-glyph ps-glyph-svg glyph-circle" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.2"/></svg></span>
             <span>Back</span>
           </div>
           <div class="switcher-hint-item">
-            <span class="ps-glyph glyph-cross">✕</span>
+            <span class="ps-glyph ps-glyph-svg glyph-cross" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></span>
             <span>Switch / Resume</span>
           </div>
           <div class="switcher-hint-item">
-            <span class="ps-glyph glyph-square">□</span>
+            <span class="ps-glyph ps-glyph-svg glyph-square" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.2" y="3.2" width="11.6" height="11.6" rx="1.6"/></svg></span>
             <span>Game Options</span>
           </div>
         </div>
@@ -1451,7 +1468,7 @@
         <!-- Authentic PS5 Bottom Action HUD Prompts under the card -->
         <div class="notify-hud-authentic">
           <button class="notify-hud-pill-btn" id="btn-clear-notifications" title="Delete all notifications (□ Square)">
-            <span class="ps5-glyph-square">□</span>
+            <span class="ps5-glyph ps5-glyph-svg ps5-glyph-square glyph-square" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.2" y="3.2" width="11.6" height="11.6" rx="1.6"/></svg></span>
             <span>Delete</span>
           </button>
           <button class="notify-hud-pill-btn" id="btn-options-notifications" title="Options (Options Button)">
@@ -1463,7 +1480,7 @@
             <span>Options</span>
           </button>
           <div class="notify-hud-pill-btn notify-hud-back" data-close-overlay style="cursor: pointer;" title="Back (○ Circle)">
-            <span class="ps5-glyph glyph-circle">○</span>
+            <span class="ps5-glyph ps5-glyph-svg glyph-circle" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.2"/></svg></span>
             <span>Back</span>
           </div>
         </div>
@@ -1510,21 +1527,21 @@
             <div class="power-icon amber">🌙</div>
             <div class="power-text">
               <h3>Enter Rest Mode</h3>
-              <p>Keep games suspended, charge controllers, and download updates.</p>
+              <p>Lowers PC power, mutes sound, and shows dimmed artwork. Press any button to wake.</p>
             </div>
           </button>
           <button id="btn-power-restart" class="power-option-btn">
             <div class="power-icon blue">🔄</div>
             <div class="power-text">
-              <h3>Restart PS5</h3>
-              <p>Reboot PlayStation 5 system software.</p>
+              <h3>Restart MYRAA</h3>
+              <p>Restart the MYRAA desktop app.</p>
             </div>
           </button>
           <button id="btn-power-off" class="power-option-btn">
             <div class="power-icon red">⏻</div>
             <div class="power-text">
-              <h3>Turn Off PS5</h3>
-              <p>Close all open games and power off console.</p>
+              <h3>Turn Off MYRAA</h3>
+              <p>Close MYRAA and return to Windows.</p>
             </div>
           </button>
         </div>
@@ -1630,8 +1647,8 @@
     <!-- Power Blackout / Restart Overlay -->
     <div id="ps5-power-blackout" class="ps5-power-blackout">
       <div class="blackout-spinner"></div>
-      <h2 id="ps5-power-label">Restarting your PS5...</h2>
-      <p id="ps5-power-sublabel" class="ps5-power-sublabel">Don't unplug the AC power cord when the power indicator on your PS5 is lit or blinking.</p>
+      <h2 id="ps5-power-label">Restarting your MYRAA...</h2>
+      <p id="ps5-power-sublabel" class="ps5-power-sublabel">MYRAA will restart by itself in a few seconds.</p>
     </div>
   </div>
 

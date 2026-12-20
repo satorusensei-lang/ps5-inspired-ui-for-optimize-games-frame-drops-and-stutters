@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   disableGameBoost: (opts) => ipcRenderer.invoke('boost:disable', opts),
   closeWindow: () => ipcRenderer.invoke('window:close'),
   rebootApp: () => ipcRenderer.invoke('app:reboot'),
+  enterRestModePower: () => ipcRenderer.invoke('rest:enter'),
+  exitRestModePower: () => ipcRenderer.invoke('rest:exit'),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
   getSystemInfo: () => ipcRenderer.invoke('system:get-info'),
   checkForUpdates: (opts) => ipcRenderer.invoke('updates:check', opts),

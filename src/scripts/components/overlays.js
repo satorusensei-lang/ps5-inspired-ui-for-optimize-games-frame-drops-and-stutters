@@ -395,8 +395,10 @@ export function closeActiveOverlay(playSound = true) {
     ps5Audio.playBackCancel();
   }
 
-  // Restore focus to active carousel tile
+  // Restore focus to active carousel tile (skip when the startup/profile switcher is visible)
   setTimeout(() => {
+    const startupOverlay = document.getElementById('ps5-startup-overlay');
+    if (startupOverlay && startupOverlay.style.display !== 'none' && getComputedStyle(startupOverlay).display !== 'none') return;
     document.querySelector('.ps5-tile.active')?.focus({ preventScroll: true });
   }, 50);
 
@@ -478,7 +480,7 @@ function renderStoreHubContent() {
         else if (window.electronAPI?.syncNow) await window.electronAPI.syncNow();
         if (typeof window.ps5SyncPCGames === 'function') await window.ps5SyncPCGames(true);
         await refreshPlayStationStoreHub();
-        showPS5Notification({ title: 'Store Sync Complete', subtitle: 'Your installed stores and games are up to date.' });
+        showPS5Notification('Store Sync Complete', 'Your installed stores and games are up to date.');
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -552,7 +554,7 @@ function renderStoreHubContent() {
       if (window.electronAPI?.syncAllStores) await window.electronAPI.syncAllStores();
       if (typeof window.ps5SyncPCGames === 'function') await window.ps5SyncPCGames(true);
       await refreshPlayStationStoreHub();
-      showPS5Notification({ title: `${activeStore.name} Synced`, subtitle: 'Library refreshed.' });
+      showPS5Notification(`${activeStore.name} Synced`, 'Library refreshed.');
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -574,9 +576,9 @@ function wireStoreHubActions(root) {
       if (window.electronAPI?.launchStoreApp) {
         const res = await window.electronAPI.launchStoreApp(storeId);
         if (res?.success) {
-          showPS5Notification({ title: `Opening ${res.launched || storeId}`, subtitle: 'Launching storefront application...' });
+          showPS5Notification(`Opening ${res.launched || storeId}`, 'Launching storefront application...');
         } else {
-          showPS5Notification({ title: 'Could Not Open Store', subtitle: res?.error || 'Store launcher not found.' });
+          showPS5Notification('Could Not Open Store', res?.error || 'Store launcher not found.');
         }
       }
     });
@@ -724,11 +726,11 @@ export function restartPS5() {
 
   if (spinner) spinner.style.display = 'block';
   if (labelEl) {
-    labelEl.textContent = "Restarting your PS5...";
+    labelEl.textContent = "Restarting your MYRAA...";
   }
   if (sublabelEl) {
     sublabelEl.style.display = 'block';
-    sublabelEl.textContent = "Don't unplug the AC power cord when the power indicator on your PS5 is lit or blinking.";
+    sublabelEl.textContent = "MYRAA will restart by itself in a few seconds.";
   }
 
   if (blackout) {
@@ -766,11 +768,11 @@ export function turnOffPS5() {
 
   if (spinner) spinner.style.display = 'block';
   if (labelEl) {
-    labelEl.textContent = "Turning off your PS5...";
+    labelEl.textContent = "Turning off your MYRAA...";
   }
   if (sublabelEl) {
     sublabelEl.style.display = 'block';
-    sublabelEl.textContent = "Don't unplug the AC power cord when the power indicator on your PS5 is lit or blinking.";
+    sublabelEl.textContent = "MYRAA will close and return you to Windows.";
   }
 
   if (blackout) {
@@ -789,7 +791,7 @@ export function turnOffPS5() {
       labelEl.innerHTML = `
         <div style="display: flex; flex-direction: column; align-items: center; gap: 20px;">
           <button id="ps5-turn-on-btn" style="padding: 14px 40px; border-radius: 999px; background: #ffffff; color: #000000; font-family: var(--ps-font); font-weight: 800; font-size: 1.05rem; border: none; cursor: pointer; box-shadow: 0 0 35px rgba(255,255,255,0.45); transition: transform 0.2s ease;">
-            ⏻ Turn On PlayStation 5
+            ⏻ Turn On MYRAA
           </button>
           <span style="font-size: 0.82rem; color: rgba(255,255,255,0.45); letter-spacing: 0.04em;">Press button or tap screen to power on</span>
         </div>
@@ -987,22 +989,11 @@ export function showPS5Notification(title, subtitle, options = {}) {
     }
   }
 
-  if (options.immediate) {
-    presentNotification(notification);
-    return;
-  }
-
-  // Add to queue
-  notificationQueue.push(notification);
-
-  // Sort queue: trophies first, then by arrival time
-  notificationQueue.sort((a, b) => b.priority - a.priority || a.id - b.id);
-
-  // Process queue immediately if nothing is visible (including the short
-  // hide-animation gap) so a keyed repeat never waits for the old banner.
-  if (!isShowingNotification || !activeNotification) {
-    processNotificationQueue();
-  }
+  // Show every notification immediately. A new notification replaces the
+  // current banner right away instead of waiting for the old display timer
+  // (3-8 seconds) or the hide animation to finish.
+  notificationQueue.length = 0;
+  presentNotification(notification);
 }
 
 function renderNotificationBanner(notification) {

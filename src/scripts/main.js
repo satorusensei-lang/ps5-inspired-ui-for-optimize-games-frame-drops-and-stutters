@@ -15,6 +15,7 @@ import { initGameHub } from './components/game-hub.js';
 import { initArtworkModal } from './components/artwork-modal.js';
 import { initUpdateNotifier } from './components/update-notifier.js';
 import { initSteamDownloadService } from './services/steam-download-service.js';
+import { initAutoRestService } from './services/auto-rest-service.js';
 import { syncPCGames } from './components/carousel.js';
 import { syncMediaAppsFromHost } from './data/ps5-media-data.js';
 import { ps5Audio } from './audio/ps5-audio.js';
@@ -52,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['Profile Manager', initProfileManager],
     ['Artwork Modal', initArtworkModal],
     ['Update Notifier', initUpdateNotifier],
+    ['Auto Rest Mode', initAutoRestService],
     ['Desktop Controls', initDesktopControls]
   ];
 
@@ -122,7 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastFocusSync = Date.now();
   const focusSyncCooldownMs = hasRealtimeWatcher ? 20000 : 8000;
   window.addEventListener('focus', () => {
-    if (document.body.classList.contains('game-boost-idle')) return;
+    if (document.body.classList.contains('game-boost-idle') || document.body.classList.contains('rest-mode-active')) return;
     const now = Date.now();
     if (now - lastFocusSync > focusSyncCooldownMs) {
       lastFocusSync = now;
@@ -134,7 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Fallback periodic background poll only when Electron's real-time push watcher isn't available
   if (!hasRealtimeWatcher) {
     setInterval(() => {
-      if (!document.hidden) {
+      if (!document.hidden && !document.body.classList.contains('rest-mode-active')) {
         syncPCGames(true);
       }
     }, 30000);

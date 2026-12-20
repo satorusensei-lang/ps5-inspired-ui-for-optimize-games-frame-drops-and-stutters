@@ -4,14 +4,21 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
-## [Unreleased]
+## [1.1.11] - 2026-12-20
 
 ### Added
 
+- **Rest Mode Redesign**: New full-screen Rest Mode screen. The clock sits at top-left, the active profile wallpaper (with a small MYRAA mark) or the current game artwork fills the screen, the game logo sits at bottom-right, and a wake hint sits at bottom-left. The old "Rest Mode" pill and wallpaper title text are gone. Any key, click, or controller button wakes MYRAA.
+- **Rest Mode Power Saving**: When Rest Mode starts, MYRAA switches Windows to the Power saver plan, lowers its own process priority, mutes sound, and pauses UI polling, animations, update checks, and the Discord gateway. Everything is saved in `rest_mode_journal.json` and restored on wake, quit, or the next startup, so the PC never stays on Power saver.
+- **Auto Rest Mode (No Input)**: New setting in Settings > System > Power Saving. MYRAA enters Rest Mode after 15, 20, 25, 30, or 35 seconds without input, or set it to Off. Default is 15 seconds. The timer pauses while MYRAA is unfocused, a game runs, or a dialog, picker, control centre, library, or Game Hub is open. Pointer, keyboard, wheel, touch, and controller input reset it.
+- **Rest Mode Artwork Slideshow**: Rest Mode shows all game backgrounds and game logos, with the profile wallpaper first in the cycle. Change it after 5, 10, 15, or 20 seconds (default 10) in Settings > System > Power Saving. The order is random and does not repeat an item until the full cycle ends. The cycle position is saved, so the next Rest Mode session continues where it left off. A missing logo falls back to the game title.
+- **Downloads In Rest Mode**: Steam download tracking and progress updates keep running in Rest Mode, so downloads finish while MYRAA rests.
 - **Cinematic Effects**: Hero moment on game switch (slow background push-in, logo and info row rise, soft whoosh sound), short launch intro with the game logo and light sweep, Control Centre slide-up with dimmed backdrop and staggered cards, pulsing ring on the last-used profile, smooth boot to Home handoff, Game Hub zoom-in, smoother toasts, download bar sheen and a light sheen on the Play button on focus. The boot screen also shows "Welcome back, <name>" near the end. All motion is off when Settings > Accessibility > Reduce Motion is on, and can be switched with the new **Cinematic Effects** toggle in Settings > Accessibility.
 
 ### Fixed
 
+- **Instant Notifications**: PS5 notifications now show at once, with no 1-3 second delay. A new toast replaces the old one immediately.
+- **Broken-Link Notifications**: Fixed broken store-hub calls that could break notification actions.
 - **Selected Game Info Row**: The store badge and game name now sit to the lower-right of the selected card, under the next card. They stay below the whole card row, so they no longer overlap the next game card.
 - **Aniimo Card**: New clean 600x600 card from the full key art with the Aniimo logo in view. The old cropped art and cut-off logo are gone.
 - **GTA V Card**: New clean 600x600 card from the Enhanced key art with the GTA V logo. It matches the V Enhanced title and logo.

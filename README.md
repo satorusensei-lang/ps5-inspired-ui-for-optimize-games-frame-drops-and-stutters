@@ -5,16 +5,15 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
-## What's New in v1.1.6
+## What's New in v1.1.11
 
-- **PS5-Style Game Cards**: All top-row game cards are clean 600x600 square cards with full key art and logo in view. Fixed cropped cards for Black Myth: Wukong, Counter-Strike 2, EA SPORTS FC 27, Fortnite, Ghost of Tsushima, GTA V, Halo Infinite, Sea of Thieves, Skull and Bones, My Time at Sandrock, The Last of Us Part II, Starfield and more.
-- **Card Row Alignment**: The selected card grows around its center, so it stays aligned with the other cards in the row.
-- **Selected Game Info Row**: The store badge and game name sit to the lower-right of the selected card, under the next card. They stay below the card row, so they never overlap the next card.
-- **Cinematic Effects**: Smooth hero moment on game switch, launch intro with the game logo, quick-menu slide with dimmed backdrop, profile ring pulse, boot to Home handoff, Game Hub zoom-in, toast and download/Play button polish, and a short "Welcome back" line on boot. Switch it in Settings > Accessibility > Cinematic Effects (also off with Reduce Motion).
-- **Clean Curated Game Cards**: New 600x600 hero and logo cards for God of War, God of War Ragnarök, PRAGMATA, Red Dead Redemption 2, Red Dead Redemption, Vampir, My Time at Sandrock Multiplayer and Wuthering Waves. Curated cards win over unversioned Steam cache art, and user custom artwork is kept.
-- **Aniimo, GTA V & PlateUp! Cards**: Clean 600x600 cards and logos for Aniimo and GTA V (Enhanced art), plus a new local PlateUp! card, hero and logo mapped for Steam app 1599600.
-- **Automatic Card & Logo Guard**: New card art is cropped to a square 600x600 card at save time and non-square cards are rejected and re-fetched. Every added game is checked for a real horizontal wordmark logo, and a missing or square icon logo is downloaded automatically from official store art.
-- **Previous Release (v1.1.5)**: Uniform hero logo sizes and reliable updates from older versions.
+- **Rest Mode Redesign**: A new full-screen Rest Mode screen. The clock sits at top-left, the active profile wallpaper (with a small MYRAA mark) or the current game artwork fills the screen, the game logo sits at bottom-right, and a wake hint sits at bottom-left. Any key, click, or controller button wakes MYRAA.
+- **Auto Rest Mode (No Input)**: New setting in Settings > System > Power Saving. MYRAA enters Rest Mode after 15, 20, 25, 30, or 35 seconds without input, or set it to Off (default 15 seconds). The timer pauses while MYRAA is unfocused, a game runs, or an overlay is open, and any pointer, keyboard, or controller input resets it.
+- **Rest Mode Power Saving**: On enter, MYRAA switches Windows to the Power saver plan, lowers its process priority, mutes sound, and pauses UI polling and animations. Everything is recorded in `rest_mode_journal.json` and restored on wake, quit, or the next startup.
+- **Rest Mode Artwork Slideshow**: All game backgrounds and game logos rotate in a random order with no repeat until the full cycle ends, starting with the profile wallpaper. Interval options are 5, 10, 15, or 20 seconds (default 10), in Settings > System > Power Saving. The cycle position is saved across sessions.
+- **Downloads In Rest Mode**: Steam download tracking and progress updates keep running in Rest Mode, so downloads finish while MYRAA rests.
+- **Instant Notifications**: PS5 notifications now show at once with no 1-3 second delay, and a new toast replaces the old one immediately.
+- **Previous Release (v1.1.10)**: Redesigned MYRAA Profile with game avatars and custom uploads, connected Game Wall and trophy totals, and Cinematic Effects.
 
 ## Features
 
@@ -28,6 +27,11 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
   - **Xbox / Microsoft Store**: Verifies genuinely owned PC game entitlements from Windows Store `PersistentEntitlementsCache.json` enriched with Xbox App `AsyncCache.db` artwork/metadata (`electron/xbox-sync.cjs`), filtering out unowned Game Pass catalog suggestions, DLC/add-ons, trials, mobile/console-only SKUs, square/small non-wordmark `LOGO` icon marks, and `Minecraft Launcher`, and deduplicating local Xbox folders cleanly.
   - **Epic Games**: Detects the launcher independently of install order and reads both legacy `Data\Manifests\*.item` files and the modern `com.epicgames.eglv2` catalog/library caches, so owned titles sync even when no game is currently installed; owned-only titles are listed as installable.
   - **Ubisoft Connect, GOG Galaxy, EA App & Riot Games**: Discovers locally installed PC games across Windows drives using live registry/folder probes on every sync (no cached first-run detection).
+- **Rest Mode & Auto Rest Mode (`electron/rest-mode.cjs`, `src/scripts/services/auto-rest-service.js`)**
+  - Press **Rest Mode** or wait for the **Auto Rest Mode (No Input)** timer to enter Rest Mode. The timer is set in Settings → System → Power Saving (15, 20, 25, 30, 35 seconds, or Off; default 15 seconds) and pauses while MYRAA is unfocused, a game runs, or an overlay is open. Any pointer, keyboard, or controller input resets it.
+  - The Rest screen shows the clock top-left, the profile wallpaper (with a small MYRAA mark) or the current game artwork, the game logo bottom-right, and a wake hint bottom-left. Any key, click, or controller input wakes MYRAA.
+  - The Rest Mode artwork slideshow rotates all game backgrounds and game logos in a random order with no repeat until the full cycle ends. The interval is set in Settings → System → Power Saving (5, 10, 15, or 20 seconds; default 10 seconds). The cycle position is saved across sessions.
+  - On enter, MYRAA switches Windows to the Power saver plan, lowers its process priority, mutes sound, and pauses UI polling, animations, update checks, and the Discord gateway. All changes are saved in `rest_mode_journal.json` and restored on wake, quit, or the next startup. Steam download tracking keeps running in Rest Mode.
 - **Launch Readiness Guard (`electron/main.cjs`)**
   - Holds MYRAA cleanly until the launched game window or pre-game launcher dialog (including compact launcher windows such as *Marvel's Spider-Man Remastered* and *Ghost of Tsushima*) appears, transfers foreground focus, tracks multi-stage process handoffs, and restores MYRAA when the game closes.
   - Resume brings the running game window forward instead of navigating back to Home, and restoring MYRAA during gameplay rebuilds the composited background so the UI never stays black.
@@ -66,6 +70,7 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 │   ├── vendor-telemetry.cjs        # Read-only CIM/NVIDIA/event-log telemetry sampling
 │   ├── perf-profiles.cjs           # Hardware-class-aware safe/opt-in/blocked/guidance resolver
 │   ├── steam-download-sync.cjs     # Paused/active Steam progress reconciliation
+│   ├── rest-mode.cjs               # Rest Mode power plan/mute/priority control + journal restore
 │   └── xbox-sync.cjs               # Store entitlement verification & Xbox record merge helpers
 ├── public/assets/                  # Bundled icons, game art, and media assets
 ├── public/fonts/                   # Bundled offline fonts (SST, Michroma display)
@@ -82,7 +87,7 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 │   │   ├── main.js                 # App initialization & Steam watcher wiring
 │   │   ├── components/             # Carousel, input, launcher, overlays, settings, boot screen
 │   │   ├── data/                   # Preloaded metadata, catalogs, media & PC app definitions
-│   │   └── services/               # Artwork caching, store sync, and Steam downloads
+│   │   └── services/               # Artwork caching, store sync, Steam downloads, Auto Rest Mode and Rest Mode settings
 │   └── styles/                     # PS5 CSS tokens, main layout, and components
 ├── index.html                      # Vite entry HTML shell
 ├── CHANGELOG.md                    # Versioned release notes shown in-app
@@ -92,21 +97,21 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 
 ## Installation
 
-### Installation Notes (Current Release: v1.1.5)
+### Installation Notes (Current Release: v1.1.11)
 
 - **System requirements**: Windows 10 (64-bit, build 19041 or newer) or Windows 11 (64-bit), x64 processor, and about 500 MB of free disk space. Internet access is only needed for store sync and optional GitHub update checks.
-- **Fresh install**: download `MYRAA-PS5-Setup-1.1.5.exe` (about 140 MB) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5) and run it. The NSIS installer is per-user (`%LOCALAPPDATA%\Programs\MYRAA`) and needs no administrator rights by default.
+- **Fresh install**: download `MYRAA-PS5-Setup-1.1.11.exe` (about 140 MB) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5) and run it. The NSIS installer is per-user (`%LOCALAPPDATA%\Programs\MYRAA`) and needs no administrator rights by default.
 - **Updating from an older build**: close MYRAA, then run the new installer. Your game library, profiles, and settings in `%APPDATA%\MYRAA` are kept. You can also use **Download Update** inside MYRAA.
-- **Portable build**: `MYRAA-Portable.zip` (about 177 MB) is the same build without an installer. Extract the whole ZIP and keep `MYRAA.exe` inside its folder.
+- **Portable build**: `MYRAA-Portable.zip` is the same build without an installer. Extract the whole ZIP and keep `MYRAA.exe` inside its folder.
 - **First launch**: the new cinematic boot plays once, then the PS5-style profile screen opens. If setup is not complete, the first-time setup starts automatically.
 - **Verify the download**: compare the file hash with `SHA256SUMS.txt` on the Releases page:
   ```powershell
-  Get-FileHash .\MYRAA-PS5-Setup-1.1.5.exe -Algorithm SHA256
+  Get-FileHash .\MYRAA-PS5-Setup-1.1.11.exe -Algorithm SHA256
   ```
 - **SmartScreen**: builds are unsigned unless signed with a trusted certificate, so Windows may show "Unknown publisher". Choose **More info → Run anyway** only after you check the hash against the official Releases page. During setup you can optionally trust the bundled public `MYRAA.cer` certificate (`CN=MYRAA Software`, thumbprint `51AFB60A7529C109809FC4E08C9117B606ACC8E7`) in `LocalMachine\TrustedPeople` (removed on uninstall). See `WINDOWS_INSTALLATION_GUIDE.md` for details.
 
 ### Option 1: Windows Installer (Quick Steps)
-1. Download `MYRAA-PS5-Setup-1.1.5.exe` (or `MYRAA-Setup.exe`) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
+1. Download `MYRAA-PS5-Setup-1.1.11.exe` (or `MYRAA-Setup.exe`) from the [GitHub Releases page](https://github.com/satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters/releases/tag/ps5).
 2. Run the NSIS installer (`x64`) and follow the wizard.
 3. Launch **MYRAA** from your Desktop or Start Menu shortcut.
 

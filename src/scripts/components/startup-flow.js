@@ -649,6 +649,27 @@ export function startNormalPostBootFlow() {
   showAccountSelectionScreen();
 }
 
+export function openAccountSwitcher() {
+  if (!isSetupCompleted()) return false;
+  if (controllerPollTimer) {
+    clearInterval(controllerPollTimer);
+    controllerPollTimer = null;
+  }
+  if (welcomeTimer) {
+    clearTimeout(welcomeTimer);
+    welcomeTimer = null;
+  }
+  ensureOverlayElement();
+  overlayEl.classList.add('myra-account-select');
+  syncStartupAccentFromBoot();
+  overlayEl.style.display = 'flex';
+  overlayEl.classList.remove('fade-out');
+  lastFocusedProfileId = getActiveProfileId() || null;
+  showAccountSelectionScreen();
+  try { ps5Audio.playNavTick(); } catch (e) {}
+  return true;
+}
+
 function showAccountSelectionScreen() {
   currentState = STARTUP_STATES.ACCOUNT_SELECTION;
   addUserMode = false;

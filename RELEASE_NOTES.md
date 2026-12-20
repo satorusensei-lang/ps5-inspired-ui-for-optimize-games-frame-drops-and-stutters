@@ -25,12 +25,16 @@
 
 ---
 
-## Current Release: v1.1.6 (PS5-Style Game Cards & Auto Artwork Guard)
+## Current Release: v1.1.11 (Rest Mode Redesign, Auto Rest Mode & Instant Notifications)
 
 ### Highlights
-- **Uniform Game Logo Sizes**: Every hero logo is now sized from one optical area, so compact logos (GTA V, Dragon Ball Sparking! ZERO) and wide wordmarks (Elden Ring, Call of Duty) look the same visual size. Removed the Call of Duty size boost.
-- **Updates From Older Versions**: The publisher uploads all new installers before it changes the release version, removes old files only after the new ones are live, and uploads `SHA256SUMS.txt` last. The update check retries quickly during an upload, and the startup prompt waits for a working download link.
-- **Previous Release (v1.1.4)**: Redesigned glass switches with an animated thumb and glow, setup rows as rounded cards, and setup buttons with gradient, hover sweep, and press feedback.
+- **Rest Mode Redesign**: Clock top-left, profile wallpaper or game artwork, game logo bottom-right, and a wake hint bottom-left. Any key, click, or controller button wakes MYRAA.
+- **Auto Rest Mode (No Input)**: New setting in Settings > System > Power Saving. Enter Rest Mode after 15, 20, 25, 30, or 35 seconds without input, or set it to Off (default 15 seconds). The timer pauses while MYRAA is unfocused, a game runs, or an overlay is open.
+- **Rest Mode Artwork Slideshow**: All game backgrounds and game logos rotate in a random order with no repeat until the full cycle ends, starting with the profile wallpaper. Interval options are 5, 10, 15, or 20 seconds (default 10). The cycle position is saved across sessions.
+- **Rest Mode Power Saving**: Windows switches to the Power saver plan, the process priority drops, sound mutes, and UI polling and animations pause. Everything is restored on wake, quit, or the next startup.
+- **Downloads In Rest Mode**: Steam download tracking and progress updates keep running in Rest Mode.
+- **Instant Notifications**: PS5 notifications now show at once, with no 1-3 second delay.
+- **Previous Release (v1.1.10)**: Redesigned MYRAA Profile with game avatars and custom uploads, connected Game Wall and trophy totals, and Cinematic Effects.
 
 ---
 

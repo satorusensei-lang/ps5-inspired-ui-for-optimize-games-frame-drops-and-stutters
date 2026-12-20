@@ -926,7 +926,7 @@ export function initGameHub() {
 
   if (!controllerPollTimer) {
     controllerPollTimer = setInterval(() => {
-      if (typeof document !== 'undefined' && !document.hidden && !document.body?.classList?.contains('game-boost-idle')) {
+      if (typeof document !== 'undefined' && !document.hidden && !document.body?.classList?.contains('game-boost-idle') && !document.body?.classList?.contains('rest-mode-active')) {
         refreshControllerWidget();
       }
     }, CONTROLLER_REFRESH_MS);

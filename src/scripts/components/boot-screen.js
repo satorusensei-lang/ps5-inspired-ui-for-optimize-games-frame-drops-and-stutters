@@ -12,9 +12,11 @@
    ========================================================================== */
 
 import { ps5Audio } from '../audio/ps5-audio.js';
-import { isSetupCompleted, setSetupCompleted, getStartupPrefs, reconcileStartupFromDisk, getActiveProfile } from './profile-manager.js';
+import { isSetupCompleted, setSetupCompleted, getStartupPrefs, reconcileStartupFromDisk, getActiveProfile, getProfileBackground } from './profile-manager.js';
 import { startFirstTimeSetupFlow, startNormalPostBootFlow } from './startup-flow.js';
 import { closeControlCenter } from './control-center.js';
+import { getPS5Games } from '../data/ps5-games-data.js';
+import { getRestArtworkIntervalMs } from '../services/rest-mode-settings.js';
 
 export const PS5_BOOT_THEMES = {
   'cosmos-gold': {
@@ -136,6 +138,13 @@ let isRestMode = false;
 let isPreviewing = false;
 let animationFrameId = null;
 let restModeEnterTime = 0;
+let restArtworks = [];
+let restArtIndex = 0;
+const REST_CYCLE_STORAGE_KEY = 'ps5_rest_artwork_cycle_v1';
+let restArtActiveLayer = 'a';
+let restLogoActiveLayer = 'a';
+let restRotationTimer = null;
+let restClockTimer = null;
 let bootStartTime = 0;
 let triggerBootAudioFn = null;
 
@@ -409,6 +418,8 @@ export function triggerFirstBootExperience() {
   isRestMode = false;
   isPreviewing = false;
 
+  document.body.classList.remove('rest-mode-active');
+  stopRestScreenTimers();
   bootScreen.classList.remove('hidden', 'fade-out', 'rest-mode');
   applyThemeToBootElements(currentThemeId);
   restartBootSequence(bootScreen);
@@ -430,9 +441,290 @@ export function triggerFirstBootExperience() {
 /* ==========================================================================
    Rest Mode: Continuous Ambient Standby Animation
    ========================================================================== */
+function buildRestArtworkList() {
+  const list = [];
+  const seen = new Set();
+  const allowedUrl = (value) => value.startsWith('/') || value.startsWith('data:image/') || /^https?:\/\//i.test(value);
+  const add = (url, { title = '', logo = '', kind = 'game' } = {}) => {
+    const clean = String(url || '').trim();
+    if (!clean || seen.has(clean) || !allowedUrl(clean)) return;
+    const cleanLogo = String(logo || '').trim();
+    seen.add(clean);
+    list.push({
+      url: clean,
+      title: String(title || '').trim(),
+      logo: cleanLogo && allowedUrl(cleanLogo) ? cleanLogo : '',
+      kind
+    });
+  };
+
+  try {
+    // Profile wallpaper has no game logo: rest screen shows the MYRAA mark instead.
+    add(getProfileBackground(), { kind: 'profile' });
+  } catch (e) {}
+
+  try {
+    const games = typeof getPS5Games === 'function' ? getPS5Games() : [];
+    for (const g of games) {
+      if (!g || g.isStore || g.isExplore || g.isLibrary) continue;
+      // Rest screen keeps every game with a background. The logo is optional
+      // and falls back to the game title when it is missing or fails to load.
+      add(g.heroBg, {
+        title: g.title || g.name || '',
+        logo: g.logoImg || '',
+        kind: 'game'
+      });
+    }
+  } catch (e) {}
+
+  return list;
+}
+
+function validateRestArtworks(list) {
+  if (typeof Image !== 'function') return Promise.resolve(list.slice());
+  return Promise.all(list.map(item => new Promise(resolve => {
+    const img = new Image();
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok ? item : null);
+    };
+    img.onload = () => finish(true);
+    img.onerror = () => finish(false);
+    img.src = item.url;
+    // Never drop an artwork just because a slow image took long; only clear errors drop it.
+    setTimeout(() => finish(true), 5000);
+  }))).then(results => results.filter(Boolean));
+}
+
+function updateRestClock() {
+  const el = document.getElementById('rest-clock');
+  if (!el) return;
+  const now = new Date();
+  const format = localStorage.getItem('ps5_clock_format') || '24h';
+  const hours = now.getHours();
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  if (format === '12h') {
+    const h12 = hours % 12 || 12;
+    el.textContent = `${h12}:${minutes} ${hours >= 12 ? 'PM' : 'AM'}`;
+  } else {
+    el.textContent = `${String(hours).padStart(2, '0')}:${minutes}`;
+  }
+}
+
+function applyRestArtwork(item, layerKey) {
+  const layer = document.getElementById(layerKey === 'a' ? 'rest-art-a' : 'rest-art-b');
+  if (!layer || !item?.url) return;
+  layer.style.backgroundImage = `url("${String(item.url).replace(/"/g, '%22')}")`;
+}
+
+function createRestLogoMark() {
+  const mark = document.createElement('span');
+  mark.className = 'rest-logo-mark';
+  mark.textContent = 'MYRAA';
+  return mark;
+}
+
+function createRestLogoTitle(title) {
+  const el = document.createElement('span');
+  el.className = 'rest-logo-title';
+  el.textContent = title;
+  return el;
+}
+
+function renderRestLogo(item, layerKey) {
+  const layer = document.getElementById(LayerKeyToId(layerKey));
+  if (!layer) return;
+  layer.innerHTML = '';
+
+  if (item.kind === 'profile') {
+    layer.appendChild(createRestLogoMark());
+    return;
+  }
+
+  const title = String(item.title || '').trim();
+  if (!item.logo) {
+    layer.appendChild(title ? createRestLogoTitle(title) : createRestLogoMark());
+    return;
+  }
+
+  const img = document.createElement('img');
+  img.className = 'rest-logo-img';
+  img.alt = title;
+  img.decoding = 'async';
+  img.draggable = false;
+  img.addEventListener('error', () => {
+    if (!layer.contains(img)) return;
+    img.remove();
+    layer.appendChild(title ? createRestLogoTitle(title) : createRestLogoMark());
+  }, { once: true });
+  img.src = item.logo;
+  layer.appendChild(img);
+}
+
+function LayerKeyToId(layerKey) {
+  return layerKey === 'a' ? 'rest-logo-a' : 'rest-logo-b';
+}
+
+/* Shuffle the cycle so each game shows once in random order before any repeat. */
+function shuffleRestArtworks(items, avoidUrl = '') {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  if (arr.length > 1 && avoidUrl && arr[0].url === avoidUrl) {
+    const j = 1 + Math.floor(Math.random() * (arr.length - 1));
+    [arr[0], arr[j]] = [arr[j], arr[0]];
+  }
+  return arr;
+}
+
+function loadRestCycleState() {
+  try {
+    const raw = localStorage.getItem(REST_CYCLE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.urls) || typeof parsed.index !== 'number') return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveRestCycleState() {
+  try {
+    localStorage.setItem(REST_CYCLE_STORAGE_KEY, JSON.stringify({
+      urls: restArtworks.map(a => a.url),
+      index: restArtIndex
+    }));
+  } catch (e) {}
+}
+
+function showRestArtworkAt(index, immediate = false) {
+  if (!restArtworks.length) return;
+  restArtIndex = ((index % restArtworks.length) + restArtworks.length) % restArtworks.length;
+  saveRestCycleState();
+  const item = restArtworks[restArtIndex];
+  const nextLayer = immediate ? 'a' : (restArtActiveLayer === 'a' ? 'b' : 'a');
+  const prevLayer = restArtActiveLayer;
+
+  applyRestArtwork(item, nextLayer);
+  const nextEl = document.getElementById(nextLayer === 'a' ? 'rest-art-a' : 'rest-art-b');
+  const prevEl = document.getElementById(prevLayer === 'a' ? 'rest-art-a' : 'rest-art-b');
+
+  if (immediate) {
+    document.getElementById('rest-art-b')?.classList.remove('active');
+    nextEl?.classList.add('active');
+  } else {
+    // Flush style so the new background fades in cleanly on the hidden layer.
+    void nextEl?.offsetWidth;
+    nextEl?.classList.add('active');
+    if (prevEl && prevEl !== nextEl) prevEl.classList.remove('active');
+  }
+  restArtActiveLayer = nextLayer;
+
+  // Logo (or MYRAA mark for the profile wallpaper) fades with the artwork.
+  const nextLogoLayer = immediate ? 'a' : (restLogoActiveLayer === 'a' ? 'b' : 'a');
+  const prevLogoLayer = restLogoActiveLayer;
+  renderRestLogo(item, nextLogoLayer);
+  const nextLogoEl = document.getElementById(LayerKeyToId(nextLogoLayer));
+  const prevLogoEl = document.getElementById(LayerKeyToId(prevLogoLayer));
+  if (immediate) {
+    document.getElementById('rest-logo-b')?.classList.remove('active');
+    nextLogoEl?.classList.add('active');
+  } else {
+    void nextLogoEl?.offsetWidth;
+    nextLogoEl?.classList.add('active');
+    if (prevLogoEl && prevLogoEl !== nextLogoEl) prevLogoEl.classList.remove('active');
+  }
+  restLogoActiveLayer = nextLogoLayer;
+}
+
+function stopRestScreenTimers() {
+  if (restRotationTimer) {
+    clearInterval(restRotationTimer);
+    restRotationTimer = null;
+  }
+  if (restClockTimer) {
+    clearInterval(restClockTimer);
+    restClockTimer = null;
+  }
+}
+
+function startRestScreen() {
+  stopRestScreenTimers();
+  let baseList = buildRestArtworkList();
+  if (!baseList.length) {
+    baseList = [{ url: '/assets/games/got/hero.jpg', title: '', logo: '', kind: 'profile' }];
+  }
+
+  // Resume the saved random cycle when the game list did not change.
+  // This avoids repeats even when Rest Mode starts again.
+  const saved = loadRestCycleState();
+  let order = null;
+  let startIndex = 0;
+  if (saved && saved.urls.length === baseList.length) {
+    const byUrl = new Map(baseList.map(a => [a.url, a]));
+    const restored = saved.urls.map(u => byUrl.get(u));
+    if (restored.every(Boolean)) {
+      order = restored;
+      startIndex = Math.min(Math.max(0, saved.index), restored.length - 1);
+    }
+  }
+  if (!order) {
+    const lastShown = saved && Array.isArray(saved.urls) ? saved.urls[saved.index] : '';
+    order = shuffleRestArtworks(baseList, lastShown || '');
+  }
+
+  restArtworks = order;
+  restArtIndex = startIndex;
+  restArtActiveLayer = 'a';
+  restLogoActiveLayer = 'a';
+  document.getElementById('rest-art-b')?.classList.remove('active');
+  document.getElementById('rest-art-a')?.classList.remove('active');
+  document.getElementById('rest-logo-b')?.classList.remove('active');
+  document.getElementById('rest-logo-a')?.classList.remove('active');
+
+  showRestArtworkAt(restArtIndex, true);
+  updateRestClock();
+  restClockTimer = setInterval(updateRestClock, 15000);
+
+  // Drop broken artwork paths in the background, then rotate only through real images.
+  validateRestArtworks(restArtworks.slice()).then(valid => {
+    if (!isRestMode || !valid.length) return;
+    const current = restArtworks[restArtIndex];
+    const validUrls = new Set(valid.map(a => a.url));
+    const kept = restArtworks.filter(a => validUrls.has(a.url));
+    if (!kept.length) return;
+    const foundIndex = kept.findIndex(a => a.url === current?.url);
+    restArtworks = kept;
+    if (foundIndex >= 0) {
+      restArtIndex = foundIndex;
+      saveRestCycleState();
+    } else {
+      restArtIndex = 0;
+      showRestArtworkAt(0, true);
+    }
+  });
+
+  const rotateMs = getRestArtworkIntervalMs();
+  restRotationTimer = setInterval(() => {
+    if (!isRestMode || document.hidden || restArtworks.length < 2) return;
+    if (restArtIndex + 1 >= restArtworks.length) {
+      // Cycle complete: new random order, but never start with the last game.
+      const lastUrl = restArtworks[restArtIndex]?.url || '';
+      restArtworks = shuffleRestArtworks(restArtworks, lastUrl);
+      showRestArtworkAt(0, false);
+    } else {
+      showRestArtworkAt(restArtIndex + 1, false);
+    }
+  }, rotateMs);
+}
+
 export function enterRestMode() {
   const bootScreen = document.getElementById('ps5-boot-screen');
-  const canvas = document.getElementById('ps5-boot-canvas');
 
   if (!bootScreen) return;
 
@@ -449,18 +741,24 @@ export function enterRestMode() {
   isPreviewing = false;
   restModeEnterTime = Date.now();
 
+  // Stop the boot canvas loop so the GPU stays almost idle.
+  if (animationFrameId) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+
+  // Pause dashboard work and silence MYRAA audio.
+  document.body.classList.add('rest-mode-active');
+  try { ps5Audio.suspendForGameplay(); } catch (e) {}
   try {
-    ps5Audio.playBootChord(currentThemeId);
+    const p = window.electronAPI?.enterRestModePower?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
   } catch (e) {}
 
-  // Reveal boot screen in continuous rest mode
+  // Reveal the artwork screen saver.
   bootScreen.classList.remove('hidden', 'fade-out', 'boot-ready');
   bootScreen.classList.add('rest-mode');
-
-  // Ensure 60FPS fluid canvas loop is running continuously
-  if (canvas) {
-    runPS5BootCanvas(canvas, true);
-  }
+  startRestScreen();
 }
 
 export function exitRestMode() {
@@ -468,11 +766,17 @@ export function exitRestMode() {
   isRestMode = false;
   isBootFinished = true;
 
-  const bootScreen = document.getElementById('ps5-boot-screen');
+  stopRestScreenTimers();
+  document.body.classList.remove('rest-mode-active');
 
   try {
-    ps5Audio.playBootChord(currentThemeId);
+    const p = window.electronAPI?.exitRestModePower?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
   } catch (e) {}
+  try { ps5Audio.resumeFromGameplay(); } catch (e) {}
+  try { ps5Audio.playBootChord(currentThemeId); } catch (e) {}
+
+  const bootScreen = document.getElementById('ps5-boot-screen');
 
   if (bootScreen) {
     bootScreen.classList.add('fade-out');
@@ -484,12 +788,16 @@ export function exitRestMode() {
         cancelAnimationFrame(animationFrameId);
         animationFrameId = null;
       }
+      document.getElementById('rest-art-a')?.classList.remove('active');
+      document.getElementById('rest-art-b')?.classList.remove('active');
+      document.getElementById('rest-logo-a')?.classList.remove('active');
+      document.getElementById('rest-logo-b')?.classList.remove('active');
     }, 850);
   }
 
   window.dispatchEvent(new CustomEvent('ps5-show-notification', {
     detail: {
-      title: "PlayStation 5 Ready",
+      title: "MYRAA Ready",
       subtitle: "Resumed from Rest Mode • Welcome back!"
     }
   }));

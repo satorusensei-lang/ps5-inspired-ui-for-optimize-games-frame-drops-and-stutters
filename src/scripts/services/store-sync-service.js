@@ -188,7 +188,7 @@ export function ensureRealtimeStatsListeners() {
   }
 
   setInterval(() => {
-    if (document.hidden || document.body?.classList?.contains('game-boost-idle')) return;
+    if (document.hidden || document.body?.classList?.contains('game-boost-idle') || document.body?.classList?.contains('rest-mode-active')) return;
     syncRealtimeStoreStats({ force: false }).catch(() => {});
   }, 60000);
 }

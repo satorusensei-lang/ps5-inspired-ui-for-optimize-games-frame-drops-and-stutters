@@ -40,6 +40,7 @@ let gamepadPollStarted = false;
 let lastButtonStates = {};
 let lastStickTime = 0;
 let lastKeyNavTime = 0;
+let lastGamepadActivityAt = 0;
 let connectedControllerName = null;
 
 // Virtual PS5 Cursor (Right Joystick + LT single-click / RT double-click)
@@ -298,7 +299,10 @@ function runGamepadTick() {
       handleGamepadConnected(activeGp);
     }
     pollGamepad(activeGp);
-    if (typeof requestAnimationFrame === 'function') {
+    if (isRestModeActive()) {
+      // Slow controller polling while in Rest Mode (only checks for a wake press).
+      gamepadIdleTimer = setTimeout(runGamepadTick, 250);
+    } else if (typeof requestAnimationFrame === 'function') {
       gamepadPollRaf = requestAnimationFrame(runGamepadTick);
     } else {
       gamepadIdleTimer = setTimeout(runGamepadTick, 16);
@@ -347,6 +351,18 @@ function pollGamepad(gp) {
       }
     }
     return;
+  }
+
+  // Tell Auto Rest Mode that the controller is in use (buttons or sticks).
+  const padActivity = gp.buttons.some(b => b?.pressed) ||
+    Math.abs(gp.axes[0] || 0) > 0.35 || Math.abs(gp.axes[1] || 0) > 0.35 ||
+    Math.abs(gp.axes[2] || 0) > 0.35 || Math.abs(gp.axes[3] || 0) > 0.35;
+  if (padActivity) {
+    const activityNow = Date.now();
+    if (activityNow - lastGamepadActivityAt > 250) {
+      lastGamepadActivityAt = activityNow;
+      window.dispatchEvent(new CustomEvent('ps5-user-activity', { detail: { source: 'gamepad' } }));
+    }
   }
 
   const now = Date.now();
