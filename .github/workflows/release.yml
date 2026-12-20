@@ -57,13 +57,16 @@ jobs:
           node scripts/verify-steam-download-snapshot.mjs
 
       - name: Import optional Windows code-signing certificate
-        if: ${{ secrets.MYRAA_CERT_PFX_B64 != '' && secrets.MYRAA_CERT_PASSWORD != '' }}
         shell: pwsh
         env:
           MYRAA_CERT_PFX_B64: ${{ secrets.MYRAA_CERT_PFX_B64 }}
           MYRAA_CERT_PASSWORD: ${{ secrets.MYRAA_CERT_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:MYRAA_CERT_PFX_B64) -or [string]::IsNullOrWhiteSpace($env:MYRAA_CERT_PASSWORD)) {
+            Write-Host 'Code-signing secrets not configured; skipping certificate import.'
+            exit 0
+          }
           $pfxPath = Join-Path $env:RUNNER_TEMP 'myraa-sign.pfx'
           [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:MYRAA_CERT_PFX_B64))
           try {
