@@ -7,14 +7,59 @@
 
 import { enterRestMode, isRestModeActive, isBootScreenActive } from '../components/boot-screen.js';
 import { isRunning } from '../components/game-launcher.js';
+import { isMediaPlaying } from '../components/control-center.js';
 import { getAutoRestDelayMs } from './rest-mode-settings.js';
 
 const TICK_MS = 250;
+const MEDIA_CHECK_INTERVAL_MS = 5000;
 const ACTIVITY_EVENTS = ['pointermove', 'pointerdown', 'mousedown', 'keydown', 'wheel', 'touchstart', 'ps5-user-activity'];
 
 let lastActivityAt = Date.now();
 let tickTimer = null;
 let initialized = false;
+let externalMediaPlaying = false;
+let lastMediaCheckAt = 0;
+let mediaCheckInFlight = false;
+
+function hasPlayingDomMedia() {
+  try {
+    const nodes = document.querySelectorAll('video, audio');
+    for (const el of nodes) {
+      if (el && !el.paused && !el.ended && el.readyState >= 2 && !el.muted) {
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
+function pollExternalMediaIfDue() {
+  if (mediaCheckInFlight) return;
+  if (typeof window === 'undefined' || !window.electronAPI?.getNowPlaying) return;
+  const now = Date.now();
+  if (now - lastMediaCheckAt < MEDIA_CHECK_INTERVAL_MS) return;
+  lastMediaCheckAt = now;
+  mediaCheckInFlight = true;
+  Promise.resolve()
+    .then(() => window.electronAPI.getNowPlaying())
+    .then((np) => {
+      externalMediaPlaying = Boolean(np && np.playing);
+    })
+    .catch(() => {
+      externalMediaPlaying = false;
+    })
+    .finally(() => {
+      mediaCheckInFlight = false;
+    });
+}
+
+function isAnyMediaPlaying() {
+  if (hasPlayingDomMedia()) return true;
+  try {
+    if (isMediaPlaying()) return true;
+  } catch (e) {}
+  return externalMediaPlaying;
+}
 
 function markActivity() {
   lastActivityAt = Date.now();
@@ -47,7 +92,10 @@ function isBusy() {
   try {
     if (isRunning()) return true;
   } catch (e) {}
-  return isOverlayOpen();
+  if (isOverlayOpen()) return true;
+  pollExternalMediaIfDue();
+  if (isAnyMediaPlaying()) return true;
+  return false;
 }
 
 function tick() {

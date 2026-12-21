@@ -409,7 +409,10 @@ export function initSteamDownloadService() {
     const hasActiveOrPaused = Object.values(downloadsMap).some(
       d => d && (d.status === 'Downloading' || d.status === 'Updating' || d.status === 'Paused')
     );
-    const delay = immediatePollRequested ? 0 : (hasActiveOrPaused ? 200 : 1200);
+    const inRestMode = document.body.classList.contains('rest-mode-active');
+    const delay = immediatePollRequested
+      ? 0
+      : (inRestMode ? 2000 : (hasActiveOrPaused ? 200 : 1200));
     immediatePollRequested = false;
     pollIntervalTimer = setTimeout(runPoll, delay);
   };
@@ -431,6 +434,12 @@ export function initSteamDownloadService() {
       refreshImmediately();
     }
   };
+  const onRestModeChanged = (e) => {
+    if (!e?.detail?.active && !document.hidden) {
+      refreshImmediately();
+    }
+  };
+  window.addEventListener('ps5-rest-mode-changed', onRestModeChanged);
 
   // Background timer throttling or a delayed window restore must not leave the
   // dashboard on a stale Steam snapshot. Refresh as soon as it becomes visible.
@@ -445,6 +454,7 @@ export function initSteamDownloadService() {
     if (pollIntervalTimer) clearTimeout(pollIntervalTimer);
     window.removeEventListener('focus', refreshImmediately);
     window.removeEventListener('ps5-boost-state-changed', onBoostStateChanged);
+    window.removeEventListener('ps5-rest-mode-changed', onRestModeChanged);
   });
 }
 

@@ -344,6 +344,10 @@ async function triggerMediaControl(action) {
   }
 }
 
+export function isMediaPlaying() {
+  return Boolean(isPlayingMusic);
+}
+
 // Cleanup function for proper disposal
 export function destroyControlCenter() {
   if (ccMediaPollTimer) {

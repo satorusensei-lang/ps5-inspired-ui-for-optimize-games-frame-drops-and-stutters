@@ -5,6 +5,13 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.12
+
+- **Rest Mode Power Scheme Fix**: Stops creating duplicate hidden `Power saver` schemes on Windows laptops that hide the built-in plan from `powercfg /list`.
+- **Auto Rest Mode Media Guard**: Pauses Auto Rest Mode while in-page or external Windows media playback (SMTC) is active.
+- **Lighter Rest Mode Downloads**: Slows Steam download polling to `2000ms` in Rest Mode (resuming immediately on wake) and shows a subtle bottom-left progress line only when a download or update is running.
+- **Hardened Release Pipeline**: CI uploads new binaries before updating release notes and removing old assets, local signing rebuilds `MYRAA-Portable.zip` from signed binaries, and release notes detect real Authenticode signature status.
+
 ## What's New in v1.1.11
 
 - **Rest Mode Redesign**: A new full-screen Rest Mode screen. The clock sits at top-left, the active profile wallpaper (with a small MYRAA mark) or the current game artwork fills the screen, the game logo sits at bottom-right, and a wake hint sits at bottom-left. Any key, click, or controller button wakes MYRAA.

@@ -12,6 +12,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const DEFAULT_REPO_SLUG = 'satorusensei-lang/ps5-inspired-ui-for-optimize-games-frame-drops-and-stutters';
+const PINNED_CERT_THUMBPRINT = '51AFB60A7529C109809FC4E08C9117B606ACC8E7';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 
@@ -107,6 +108,39 @@ export function extractPreviousCommitSha(releaseBody) {
   return match ? match[1] : '';
 }
 
+function detectSignatureStatus(exePath) {
+  if (process.platform !== 'win32' || !exePath || !fs.existsSync(exePath)) return 'unsigned';
+  try {
+    const escaped = String(exePath).replace(/'/g, "''");
+    const out = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        `$s = Get-AuthenticodeSignature -LiteralPath '${escaped}'; [PSCustomObject]@{ Status = [string]$s.Status; Thumbprint = [string]($s.SignerCertificate.Thumbprint) } | ConvertTo-Json -Compress`
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', windowsHide: true, timeout: 10000 }
+    );
+    const parsed = JSON.parse(String(out || '{}').trim() || '{}');
+    const thumb = String(parsed.Thumbprint || '').toUpperCase();
+    if (!thumb) return 'unsigned';
+    if (thumb === PINNED_CERT_THUMBPRINT) return 'signed-self';
+    return 'signed-ca';
+  } catch {
+    return 'unsigned';
+  }
+}
+
+function formatSignatureStatusLine(status) {
+  if (status === 'signed-self') {
+    return `Installer and portable executables are Authenticode-signed with the project's \`MYRAA Software\` self-signed certificate (timestamped by DigiCert; thumbprint \`${PINNED_CERT_THUMBPRINT}\`). \`MYRAA-MSIX.msix\` is unsigned. Verify integrity with \`SHA256SUMS.txt\`; see \`WINDOWS_INSTALLATION_GUIDE.md\` for SmartScreen details.`;
+  }
+  if (status === 'signed-ca') {
+    return `Installer and portable executables are Authenticode-signed. \`MYRAA-MSIX.msix\` is unsigned. Verify integrity with \`SHA256SUMS.txt\`.`;
+  }
+  return `These are unsigned public OSS builds. Verify integrity with \`SHA256SUMS.txt\`; see \`WINDOWS_INSTALLATION_GUIDE.md\` for SmartScreen details.`;
+}
+
 export function buildReleaseNotes({
   version,
   commitSha = '',
@@ -115,11 +149,17 @@ export function buildReleaseNotes({
   repoRoot = DEFAULT_REPO_ROOT,
   changelogText = null,
   commitSubjects = null,
-  repoSlug = DEFAULT_REPO_SLUG
+  repoSlug = DEFAULT_REPO_SLUG,
+  signatureStatus = 'auto',
+  exePath = ''
 } = {}) {
   const normalizedVersion = normalizeVersion(version) || '0.0.0';
   const shortSha = String(commitSha || '').trim().slice(0, 7) || 'unknown';
   const resolvedExeName = String(exeName || '').trim() || `MYRAA-PS5-Setup-${normalizedVersion}.exe`;
+  const resolvedExePath = exePath || path.join(repoRoot, 'release', resolvedExeName);
+  const effectiveSigStatus = signatureStatus === 'auto'
+    ? detectSignatureStatus(resolvedExePath)
+    : signatureStatus;
 
   let changelog = changelogText;
   if (changelog === null) {
@@ -156,7 +196,7 @@ export function buildReleaseNotes({
     '- `SHA256SUMS.txt` — SHA-256 checksums for verification',
     '',
     '### Signature Status',
-    `These are unsigned public OSS builds. Verify integrity with \`SHA256SUMS.txt\`; see \`WINDOWS_INSTALLATION_GUIDE.md\` for SmartScreen details.`,
+    formatSignatureStatusLine(effectiveSigStatus),
     '',
     `Full release history: https://github.com/${repoSlug}/releases`
   ];
@@ -169,6 +209,8 @@ function parseArgs(argv) {
     version: '',
     commit: '',
     exe: '',
+    exePath: '',
+    signatureStatus: 'auto',
     previous: '',
     output: '',
     repo: DEFAULT_REPO_SLUG
@@ -184,6 +226,12 @@ function parseArgs(argv) {
       i += 1;
     } else if (token === '--exe' && next) {
       args.exe = next;
+      i += 1;
+    } else if (token === '--exe-path' && next) {
+      args.exePath = next;
+      i += 1;
+    } else if (token === '--signature-status' && next) {
+      args.signatureStatus = next;
       i += 1;
     } else if (token === '--previous' && next) {
       args.previous = next;
@@ -210,6 +258,8 @@ if (isMain) {
     version: args.version,
     commitSha: args.commit,
     exeName: args.exe,
+    exePath: args.exePath,
+    signatureStatus: args.signatureStatus,
     previousSha: args.previous,
     repoSlug: args.repo,
     repoRoot: process.cwd()

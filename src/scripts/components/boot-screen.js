@@ -17,6 +17,7 @@ import { startFirstTimeSetupFlow, startNormalPostBootFlow } from './startup-flow
 import { closeControlCenter } from './control-center.js';
 import { getPS5Games } from '../data/ps5-games-data.js';
 import { getRestArtworkIntervalMs } from '../services/rest-mode-settings.js';
+import { getAllSteamDownloads, normalizePercent } from '../services/steam-download-service.js';
 
 export const PS5_BOOT_THEMES = {
   'cosmos-gold': {
@@ -642,6 +643,8 @@ function showRestArtworkAt(index, immediate = false) {
   restLogoActiveLayer = nextLogoLayer;
 }
 
+let restDownloadListener = null;
+
 function stopRestScreenTimers() {
   if (restRotationTimer) {
     clearInterval(restRotationTimer);
@@ -651,6 +654,41 @@ function stopRestScreenTimers() {
     clearInterval(restClockTimer);
     restClockTimer = null;
   }
+  if (restDownloadListener) {
+    window.removeEventListener('ps5-steam-download-update', restDownloadListener);
+    restDownloadListener = null;
+  }
+}
+
+function updateRestDownloadIndicator(downloadsInput = null) {
+  const host = document.getElementById('rest-download-status');
+  const label = document.getElementById('rest-download-label');
+  const fill = document.getElementById('rest-download-fill');
+  if (!host || !label || !fill) return;
+
+  const map = downloadsInput && typeof downloadsInput === 'object'
+    ? downloadsInput
+    : (typeof getAllSteamDownloads === 'function' ? getAllSteamDownloads() : {});
+  const activeList = Object.values(map || {}).filter(
+    (d) => d && (d.status === 'Downloading' || d.status === 'Updating')
+  );
+  if (!activeList.length) {
+    host.hidden = true;
+    fill.style.transform = 'scaleX(0)';
+    return;
+  }
+
+  activeList.sort((a, b) => (normalizePercent(b.percent ?? b.downloadPercent) || 0) - (normalizePercent(a.percent ?? a.downloadPercent) || 0));
+  const current = activeList[0];
+  const rawPct = normalizePercent(current.percent ?? current.downloadPercent);
+  const hasPct = typeof rawPct === 'number' && Number.isFinite(rawPct);
+  const pct = hasPct ? Math.max(0, Math.min(100, Math.round(rawPct))) : 0;
+  const name = String(current.title || current.name || `App ${current.appId || ''}`).trim();
+  const verb = current.status === 'Updating' ? 'Updating' : 'Downloading';
+  const extra = activeList.length > 1 ? ` (+${activeList.length - 1})` : '';
+  label.textContent = hasPct ? `${verb} ${name} • ${pct}%${extra}` : `${verb} ${name}${extra}`;
+  fill.style.transform = `scaleX(${hasPct ? (pct / 100).toFixed(4) : '0'})`;
+  host.hidden = false;
 }
 
 function startRestScreen() {
@@ -690,6 +728,12 @@ function startRestScreen() {
   showRestArtworkAt(restArtIndex, true);
   updateRestClock();
   restClockTimer = setInterval(updateRestClock, 15000);
+  updateRestDownloadIndicator();
+  restDownloadListener = (e) => {
+    if (!isRestMode) return;
+    updateRestDownloadIndicator(e?.detail?.downloads || null);
+  };
+  window.addEventListener('ps5-steam-download-update', restDownloadListener);
 
   // Drop broken artwork paths in the background, then rotate only through real images.
   validateRestArtworks(restArtworks.slice()).then(valid => {
@@ -749,6 +793,9 @@ export function enterRestMode() {
 
   // Pause dashboard work and silence MYRAA audio.
   document.body.classList.add('rest-mode-active');
+  try {
+    window.dispatchEvent(new CustomEvent('ps5-rest-mode-changed', { detail: { active: true } }));
+  } catch (e) {}
   try { ps5Audio.suspendForGameplay(); } catch (e) {}
   try {
     const p = window.electronAPI?.enterRestModePower?.();
@@ -768,6 +815,11 @@ export function exitRestMode() {
 
   stopRestScreenTimers();
   document.body.classList.remove('rest-mode-active');
+  const dlHost = document.getElementById('rest-download-status');
+  if (dlHost) dlHost.hidden = true;
+  try {
+    window.dispatchEvent(new CustomEvent('ps5-rest-mode-changed', { detail: { active: false } }));
+  } catch (e) {}
 
   try {
     const p = window.electronAPI?.exitRestModePower?.();

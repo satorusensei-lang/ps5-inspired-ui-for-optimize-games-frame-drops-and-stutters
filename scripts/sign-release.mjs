@@ -117,6 +117,25 @@ async function main() {
     execFileSync(signtool, ['verify', '/pa', '/v', target], { stdio: 'inherit' });
   }
 
+  // Rebuild portable ZIP from the signed win-unpacked directory so portable
+  // users also receive signed MYRAA.exe and elevate.exe binaries.
+  const unpackedDir = path.join(releaseDir, 'win-unpacked');
+  const versionedZip = path.join(releaseDir, `MYRAA-${version}-win.zip`);
+  if (fs.existsSync(unpackedDir)) {
+    const tmpZip = `${versionedZip}.tmp`;
+    if (fs.existsSync(tmpZip)) fs.unlinkSync(tmpZip);
+    console.log(`Repackaging signed portable archive: ${versionedZip}...`);
+    const psCmd = [
+      'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+      `$src = '${unpackedDir.replace(/'/g, "''")}'`,
+      `$dst = '${tmpZip.replace(/'/g, "''")}'`,
+      '[System.IO.Compression.ZipFile]::CreateFromDirectory($src, $dst, [System.IO.Compression.CompressionLevel]::Optimal, $false)'
+    ].join('; ');
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', psCmd], { stdio: 'inherit' });
+    if (fs.existsSync(versionedZip)) fs.unlinkSync(versionedZip);
+    fs.renameSync(tmpZip, versionedZip);
+  }
+
   const report = await prepareReleaseArtifacts({ cwd, version, requireSetup: false });
   console.log(`Updated ${report.sumsPath} after signing (${report.artifacts.length} artifacts).`);
 }

@@ -129,33 +129,48 @@ jobs:
             '--version', $version,
             '--commit', $commitSha,
             '--exe', $exeName,
+            '--exe-path', $exePath,
             '--output', 'release/RELEASE_NOTES.md'
           )
           if ($prevSha) { $notesArgs += @('--previous', $prevSha) }
           node @notesArgs
           if ($LASTEXITCODE -ne 0) { throw "release-notes generation failed with exit code $LASTEXITCODE" }
 
+          $binaryFiles = @($exePath)
+          foreach ($opt in @($blockmapPath, $canonicalSetupPath, $portableZipPath, $msixPath)) {
+            if (Test-Path $opt) { $binaryFiles += $opt }
+          }
+          $allUploadNames = @($binaryFiles | ForEach-Object { Split-Path $_ -Leaf })
+          if (Test-Path $sumsPath) { $allUploadNames += (Split-Path $sumsPath -Leaf) }
+
           if (-not $exists) {
             gh release create $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes-file release/RELEASE_NOTES.md
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
+            gh release upload $tag @binaryFiles --repo $repo --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
           } else {
-            # Remove stale setup executables, archives, MSIX, and checksums before uploading new assets
+            # Upload new binaries first so older versions never see a new release without working installers.
+            gh release upload $tag @binaryFiles --repo $repo --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
+
+            # Flip release notes only after every new binary is live on GitHub.
+            gh release edit $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes-file release/RELEASE_NOTES.md
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
+
+            # Remove stale assets from older builds after the new release notes point to the new files.
             foreach ($asset in $relJson.assets) {
-              if ($asset.name -match '\.(exe|blockmap|zip|msix|appx)$' -or $asset.name -eq 'SHA256SUMS.txt') {
+              if ($allUploadNames -contains $asset.name) { continue }
+              if ($asset.name -match '\.(exe|blockmap|zip|msix|appx)$') {
                 gh release delete-asset $tag $asset.name --repo $repo --yes
                 if ($LASTEXITCODE -ne 0) { throw "gh release delete-asset failed for $($asset.name)" }
               }
             }
-            gh release edit $tag --repo $repo --target main --title "ps5(performance and stability enhancer)" --notes-file release/RELEASE_NOTES.md
-            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
           }
 
-          $uploadFiles = @($exePath)
-          foreach ($opt in @($blockmapPath, $canonicalSetupPath, $portableZipPath, $msixPath, $sumsPath)) {
-            if (Test-Path $opt) { $uploadFiles += $opt }
+          if (Test-Path $sumsPath) {
+            gh release upload $tag $sumsPath --repo $repo --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed for SHA256SUMS.txt" }
           }
-          gh release upload $tag @uploadFiles --repo $repo --clobber
-          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
 
           if ($commitSha) {
             gh api -X PATCH "repos/$repo/git/refs/tags/$tag" -f "sha=$commitSha" -F force=true *> $null

@@ -25,7 +25,17 @@
 
 ---
 
-## Current Release: v1.1.11 (Rest Mode Redesign, Auto Rest Mode & Instant Notifications)
+## Current Release: v1.1.12 (Rest Mode Fixes & Release Pipeline Hardening)
+
+### Highlights
+- **No Hidden Power Scheme Leak**: Rest Mode now uses the built-in `Power saver` plan GUID directly (or reuses one cached GUID) instead of creating duplicate hidden schemes on OEM laptops.
+- **Auto Rest Mode Media Pause**: Auto Rest Mode pauses while in-page or external Windows media playback is active.
+- **Lighter Rest Mode Downloads**: Steam download polling slows to `2000ms` while resting and resumes immediately on wake, with a subtle bottom-left progress line shown only during active downloads.
+- **Safer Releases & Accurate Signatures**: CI uploads new binaries before flipping notes and deleting old assets, local signing repackages `MYRAA-Portable.zip` after signing, and release notes report real Authenticode signature status.
+
+---
+
+## Previous Release: v1.1.11 (Rest Mode Redesign, Auto Rest Mode & Instant Notifications)
 
 ### Highlights
 - **Rest Mode Redesign**: Clock top-left, profile wallpaper or game artwork, game logo bottom-right, and a wake hint bottom-left. Any key, click, or controller button wakes MYRAA.

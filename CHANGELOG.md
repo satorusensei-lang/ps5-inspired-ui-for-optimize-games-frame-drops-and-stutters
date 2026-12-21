@@ -4,6 +4,20 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.12] - 2026-12-21
+
+### Fixed
+
+- **Rest Mode Power Scheme Leak**: On Windows laptops that hide the built-in `Power saver` plan from `powercfg /list`, Rest Mode now activates the built-in plan GUID (`a1841308-3541-4fab-bc81-f71556f20b4a`) directly or reuses one cached scheme instead of creating a new hidden duplicate scheme on every Rest Mode entry.
+- **Auto Rest Mode Media Pause**: Auto Rest Mode now pauses while in-page audio/video or external Windows media playback (SMTC) is active, matching the documented behavior.
+- **Safer Release Publishing**: GitHub Actions now uploads new binaries before updating the release notes and removing old assets, so failed uploads never leave the `ps5` release without a working installer.
+
+### Improved
+
+- **Lighter Rest Mode Download Polling**: Active Steam download polling drops from `200ms` to `2000ms` while in Rest Mode and resumes immediately on wake.
+- **Subtle Rest Mode Download Indicator**: Shows a quiet bottom-left download line and hairline progress bar above the wake hint only when a Steam download or update is actively running.
+- **Signed Portable Archive & Accurate Release Notes**: Local signing now repackages `MYRAA-Portable.zip` from the signed `win-unpacked` directory, and `scripts/release-notes.mjs` reports actual Authenticode signature status instead of always labeling builds unsigned.
+
 ## [1.1.11] - 2026-12-20
 
 ### Added

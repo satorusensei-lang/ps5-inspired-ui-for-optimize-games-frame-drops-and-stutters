@@ -8425,6 +8425,53 @@ body.rest-mode-active > *:not(#ps5-boot-screen) {
   text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
 }
 
+.rest-download-status {
+  position: absolute;
+  z-index: 4;
+  left: clamp(28px, 4vw, 64px);
+  bottom: clamp(46px, 6.2vh, 66px);
+  width: min(320px, 44vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.rest-download-status[hidden] {
+  display: none;
+}
+
+.rest-download-label {
+  font-family: var(--ps-font, 'Space Grotesk', sans-serif);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+}
+
+.rest-download-track {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.rest-download-fill {
+  height: 100%;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.88);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.35s ease;
+}
+
 .rest-hint {
   position: absolute;
   z-index: 4;
@@ -8467,7 +8514,8 @@ body.cinematics-on .ps5-boot-screen.rest-mode .rest-art-layer.active {
     animation: none !important;
   }
   .rest-art-layer,
-  .rest-logo-layer {
+  .rest-logo-layer,
+  .rest-download-fill {
     transition: none !important;
   }
 }

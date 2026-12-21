@@ -11,6 +11,7 @@ const execFileAsync = util.promisify(child_process.execFile);
 const POWER_SCHEME_POWER_SAVER = 'a1841308-3541-4fab-bc81-f71556f20b4a';
 const GUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const JOURNAL_FILE = 'rest_mode_journal.json';
+const SCHEME_CACHE_FILE = 'rest_mode_scheme.json';
 const BELOW_NORMAL_PRIORITY = os.constants?.priority?.PRIORITY_BELOW_NORMAL ?? 10;
 const NORMAL_PRIORITY = os.constants?.priority?.PRIORITY_NORMAL ?? 0;
 
@@ -25,7 +26,7 @@ function createRestModeController({ getUserDataDir, getMainWindow }) {
   let active = false;
   let state = null;
 
-  function getJournalPath() {
+  function resolveBaseDir() {
     let base = '';
     try {
       base = typeof getUserDataDir === 'function' ? getUserDataDir() : '';
@@ -33,7 +34,33 @@ function createRestModeController({ getUserDataDir, getMainWindow }) {
     if (!base) {
       base = process.env.APPDATA ? path.join(process.env.APPDATA, 'MYRAA') : path.join(os.homedir(), '.myraa');
     }
-    return path.join(base, JOURNAL_FILE);
+    return base;
+  }
+
+  function getJournalPath() {
+    return path.join(resolveBaseDir(), JOURNAL_FILE);
+  }
+
+  function getSchemeCachePath() {
+    return path.join(resolveBaseDir(), SCHEME_CACHE_FILE);
+  }
+
+  function readCachedPowerSaverGuid() {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(getSchemeCachePath(), 'utf8'));
+      const guid = String(parsed?.powerSaverGuid || '').trim().toLowerCase();
+      return GUID_RE.test(guid) ? guid : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function writeCachedPowerSaverGuid(guid) {
+    try {
+      const file = getSchemeCachePath();
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ powerSaverGuid: String(guid).toLowerCase() }), 'utf8');
+    } catch (e) {}
   }
 
   function writeJournal(data) {
@@ -98,15 +125,43 @@ function createRestModeController({ getUserDataDir, getMainWindow }) {
     }
   }
 
+  async function schemeExists(guid) {
+    if (process.platform !== 'win32') return false;
+    if (!guid || !/^[0-9a-f-]{36}$/i.test(String(guid))) return false;
+    try {
+      await execFileAsync('powercfg.exe', ['/query', String(guid)], { windowsHide: true, timeout: 4000 });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function findPowerSaverGuid() {
     const schemes = await listPowerSchemes();
     const found = schemes.find(s => s.guid === POWER_SCHEME_POWER_SAVER || /power\s*saver/i.test(s.name));
     if (found) return found.guid;
-    // Hidden plan: duplicate the built-in Power saver scheme and use the new copy.
+
+    // Many OEM laptops hide the built-in Power saver plan from `/list`, yet still
+    // let `/setactive` use it directly without creating duplicate schemes.
+    if (await schemeExists(POWER_SCHEME_POWER_SAVER)) {
+      return POWER_SCHEME_POWER_SAVER;
+    }
+
+    // Reuse a previously duplicated scheme GUID if one was saved on this PC.
+    const cachedGuid = readCachedPowerSaverGuid();
+    if (cachedGuid && (await schemeExists(cachedGuid))) {
+      return cachedGuid;
+    }
+
+    // Last resort: duplicate the built-in Power saver scheme once and cache it.
     try {
       const { stdout } = await execFileAsync('powercfg.exe', ['/duplicatescheme', POWER_SCHEME_POWER_SAVER], { windowsHide: true, timeout: 4000 });
       const m = String(stdout || '').match(GUID_RE);
-      if (m) return m[0].toLowerCase();
+      if (m) {
+        const dupGuid = m[0].toLowerCase();
+        writeCachedPowerSaverGuid(dupGuid);
+        return dupGuid;
+      }
     } catch (e) {}
     return '';
   }
