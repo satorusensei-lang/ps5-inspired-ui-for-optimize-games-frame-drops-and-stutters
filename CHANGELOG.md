@@ -4,6 +4,13 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.15] - 2026-12-22
+
+### Fixed
+
+- **Uncut Game Cards**: New store games now get a full square card built from their wide background art plus the complete title logo. Before, the app cut a square from the tall portrait cover art, which cut off the logo and the characters. The full logo is drawn inside the card over a soft bottom and side shade.
+- **Automatic Card Repair**: Cards already saved from tall covers are rebuilt once from each game's own background and logo. The new card is saved to the cache and the Home and Library cards update at once.
+
 ## [1.1.14] - 2026-12-22
 
 ### Improved

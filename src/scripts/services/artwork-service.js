@@ -767,6 +767,94 @@ export function cropAndResizeImage(sourceUrl, targetWidth, targetHeight, focal =
   });
 }
 
+function loadImageElement(url) {
+  return new Promise((resolve, reject) => {
+    if (!url || typeof url !== 'string') return reject(new Error('No image URL'));
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => (img.naturalWidth > 0 && img.naturalHeight > 0 ? resolve(img) : reject(new Error('Empty image')));
+    img.onerror = () => reject(new Error(`Failed to load image: ${url}`));
+    img.src = url;
+  });
+}
+
+/**
+ * Builds a square PS5-style game card (600x600) from the wide background art and the
+ * complete transparent title logo. Cropping a tall portrait cover to a square cuts off
+ * the logo and the characters, so the card is composed instead.
+ * @param {string} heroUrl - Wide background artwork
+ * @param {string[]} logoUrls - Candidate transparent logo URLs (first valid one wins)
+ * @param {number} size - Output card size in pixels
+ * @returns {Promise<string|null>} - JPEG data URL, or null when the background cannot be drawn
+ */
+export async function composeSquareCardTile(heroUrl, logoUrls = [], size = 600) {
+  if (!heroUrl || typeof heroUrl !== 'string') return null;
+  try {
+    const heroImg = await loadImageElement(heroUrl);
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Full-bleed square crop from the wide background (keeps the main subject centered)
+    const scale = Math.max(size / heroImg.naturalWidth, size / heroImg.naturalHeight);
+    const drawW = heroImg.naturalWidth * scale;
+    const drawH = heroImg.naturalHeight * scale;
+    ctx.drawImage(heroImg, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
+
+    // Soft bottom shade so the logo stays readable on bright art
+    const shade = ctx.createLinearGradient(0, size * 0.5, 0, size);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.58)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, size * 0.5, size, size * 0.5);
+
+    // Soft side shade so leftover art marks at the cut edges stay subtle
+    const leftShade = ctx.createLinearGradient(0, 0, size * 0.16, 0);
+    leftShade.addColorStop(0, 'rgba(0,0,0,0.5)');
+    leftShade.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = leftShade;
+    ctx.fillRect(0, 0, size * 0.16, size);
+    const rightShade = ctx.createLinearGradient(size, 0, size * 0.84, 0);
+    rightShade.addColorStop(0, 'rgba(0,0,0,0.5)');
+    rightShade.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rightShade;
+    ctx.fillRect(size * 0.84, 0, size * 0.16, size);
+
+    // Draw the complete official logo, fitted inside the card
+    let logoImg = null;
+    for (const candidate of logoUrls) {
+      if (!candidate || typeof candidate !== 'string' || isGeneratedWordmarkLogo(candidate)) continue;
+      try {
+        logoImg = await loadImageElement(candidate);
+        if (logoImg) break;
+      } catch (e) {}
+    }
+    if (logoImg) {
+      const maxW = size * 0.74;
+      const maxH = size * 0.3;
+      const lScale = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight);
+      const lw = logoImg.naturalWidth * lScale;
+      const lh = logoImg.naturalHeight * lScale;
+      const lx = (size - lw) / 2;
+      const ly = size - size * 0.085 - lh;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 4;
+      ctx.drawImage(logoImg, lx, ly, lw, lh);
+      ctx.restore();
+    }
+
+    return canvas.toDataURL('image/jpeg', 0.92);
+  } catch (e) {
+    return null;
+  }
+}
+
 /**
  * Saves and attaches downloaded / cropped artwork directly to a game
  * Persists to disk cache, localStorage, and triggers live UI refresh
@@ -1018,7 +1106,16 @@ export async function downloadOfficialArtworkInBackground(game, quiet = false) {
       }
     }
 
-    if (officialTile && (officialTile.startsWith('http://') || officialTile.startsWith('https://'))) {
+    // Downloadable card art is often a tall portrait cover. A square crop of it cuts off the
+    // logo and characters, so compose the card from the wide background plus the full logo.
+    const tileNeedsCompose = !officialTile || /^https?:\/\//i.test(officialTile) || officialTile.includes('/assets/cache/');
+    let composedCard = null;
+    if (tileNeedsCompose) {
+      composedCard = await composeSquareCardTile(processedHero || game.heroBg, [processedLogo, game.logoImg]);
+    }
+    if (composedCard) {
+      processedTile = composedCard;
+    } else if (officialTile && (officialTile.startsWith('http://') || officialTile.startsWith('https://'))) {
       try {
         processedTile = await cropAndResizeImage(officialTile, 600, 600, 'center');
       } catch (e) {
@@ -1111,12 +1208,91 @@ export async function downloadOfficialArtworkInBackground(game, quiet = false) {
 }
 
 const verifiedArtworkCache = new Map();
+const CARD_REPAIR_STORE_KEY = 'ps5_composed_square_cards_v1';
+
+function readCardRepairMap() {
+  try { return JSON.parse(localStorage.getItem(CARD_REPAIR_STORE_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+
+function writeCardRepairMap(map) {
+  try { localStorage.setItem(CARD_REPAIR_STORE_KEY, JSON.stringify(map)); } catch (e) {}
+}
+
+/**
+ * One-time repair for game cards that were cut from tall portrait covers.
+ * Rebuilds each cached card from the game's own background and full logo.
+ */
+async function upgradeCroppedGameCards(gamesList = []) {
+  if (!Array.isArray(gamesList) || typeof window === 'undefined' || typeof document === 'undefined') return;
+  const repairMap = readCardRepairMap();
+  const targets = gamesList.filter(g => {
+    if (!g || !g.id || g.isStore || g.isExplore || g.isLibrary || g.isMedia) return false;
+    if (isUserCustomArtwork(g)) return false;
+    if (!g.heroBg || !g.logoImg || !g.tileIcon) return false;
+    if (repairMap[g.id]) return false;
+    return /^(https?:\/\/|\/assets\/cache\/|\/api\/pc\/asset)/i.test(String(g.tileIcon));
+  });
+  if (targets.length === 0) return;
+
+  const queue = [...targets];
+  const workers = Array(Math.min(3, queue.length)).fill(0).map(async () => {
+    while (queue.length > 0) {
+      const game = queue.shift();
+      if (!game) continue;
+      const composed = await composeSquareCardTile(game.heroBg, [game.logoImg, getSteamLogoUrl(getSteamAppIdFromGame(game))]);
+      if (!composed) continue;
+      let newTileUrl = '';
+      try {
+        if (window.electronAPI?.cacheArtwork) {
+          const res = await window.electronAPI.cacheArtwork({ gameId: game.id, tileDataUrl: composed });
+          newTileUrl = res?.success && res.saved?.tileIcon ? res.saved.tileIcon : '';
+        }
+        if (!newTileUrl && window.location.protocol !== 'file:') {
+          const res = await fetch('/api/pc/cache-artwork', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gameId: game.id, tileDataUrl: composed })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            newTileUrl = data?.saved?.tileIcon || '';
+          }
+        }
+      } catch (e) {}
+      if (!newTileUrl) continue;
+      if (!newTileUrl.includes('?')) newTileUrl += `?t=${Date.now()}`;
+
+      repairMap[game.id] = Date.now();
+      writeCardRepairMap(repairMap);
+
+      const allGames = typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES;
+      const live = allGames.find(g => g && g.id === game.id);
+      if (live) live.tileIcon = newTileUrl;
+      try {
+        const raw = localStorage.getItem('ps5_synced_pc_games');
+        if (raw) {
+          const list = JSON.parse(raw);
+          const match = list.find(g => g && g.id === game.id);
+          if (match) {
+            match.tileIcon = newTileUrl;
+            localStorage.setItem('ps5_synced_pc_games', JSON.stringify(deduplicateGameList(list)));
+          }
+        }
+      } catch (e) {}
+      window.dispatchEvent(new CustomEvent('ps5-game-artwork-updated', { detail: { gameId: game.id, tileIcon: newTileUrl } }));
+    }
+  });
+  await Promise.all(workers);
+}
 
 /**
  * Automatically searches and downloads missing artwork for all scanned games in the background
  */
 export async function autoDownloadMissingGameArtworks(gamesList, quiet = true) {
   if (!Array.isArray(gamesList)) return;
+
+  // Repair cards that were cut from tall portrait covers (old cached cards).
+  upgradeCroppedGameCards(gamesList).catch(e => console.warn('[Artwork Service] Card repair warning:', e));
 
   const candidates = gamesList.filter(g => {
     if (!g || !g.id || g.isStore || g.isExplore || g.isLibrary) return false;

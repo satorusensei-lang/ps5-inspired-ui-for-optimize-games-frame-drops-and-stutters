@@ -25,7 +25,16 @@
 
 ---
 
-## Current Release: v1.1.14 (Bigger & Cleaner Game Cards)
+## Current Release: v1.1.15 (Uncut Game Cards)
+
+### Highlights
+- **Full Game Card Art**: New store games now get a square card made from the wide background art plus the complete title logo. The old card was a square cut from the tall portrait cover, so the logo and characters were cut.
+- **Automatic Repair for Existing Cards**: Cards already saved from tall covers are rebuilt once from the game's background and logo, saved to the cache, and updated live on Home and Library.
+- **Previous Release (v1.1.14)**: Bigger PS5-style cards that scale with window height, a wider gap, a cleaner card look, tighter corners, and larger badges and download bars.
+
+---
+
+## Previous Release: v1.1.14 (Bigger & Cleaner Game Cards)
 
 ### Highlights
 - **Bigger PS5-Style Game Cards**: Home game cards now scale with window height: `clamp(112px, 12.4vh, 146px)` for normal cards and `clamp(168px, 18.4vh, 216px)` for the active card, with a 16px gap. On a 1080p screen cards grow from 106/154 px to about 134/199 px. Carousel spacing, track offset, and active-card drop follow the real size from CSS tokens.

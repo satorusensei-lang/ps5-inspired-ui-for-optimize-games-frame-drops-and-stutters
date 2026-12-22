@@ -5,6 +5,11 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.15
+
+- **Uncut Game Cards**: New store games get a square card built from their wide background art plus the complete title logo, so the logo and characters are no longer cut.
+- **Automatic Card Repair**: Cards already saved from tall covers are rebuilt once from the game's own background and logo and update live.
+
 ## What's New in v1.1.14
 
 - **Bigger PS5-Style Game Cards**: Home cards now scale with window height (about 134 px normal and 199 px active at 1080p, up from 106/154 px) with a wider 16 px gap. Carousel spacing and the active card drop follow the real card size.
