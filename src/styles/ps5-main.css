@@ -18,6 +18,10 @@
   --myraa-shadow-soft: 0 18px 50px rgba(0, 0, 0, 0.5);
   --myraa-par-x: 0;
   --myraa-par-y: 0;
+  /* Home game card sizes: scale with window height so cards feel right at 1080p and up */
+  --ps5-tile-size: clamp(112px, 12.4vh, 146px);
+  --ps5-tile-active-size: clamp(168px, 18.4vh, 216px);
+  --ps5-tile-gap: 16px;
 }
 
 *, *::before, *::after {

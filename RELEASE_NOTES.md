@@ -25,7 +25,16 @@
 
 ---
 
-## Current Release: v1.1.13 (UI, Animation & Cinematic Polish)
+## Current Release: v1.1.14 (Bigger & Cleaner Game Cards)
+
+### Highlights
+- **Bigger PS5-Style Game Cards**: Home game cards now scale with window height: `clamp(112px, 12.4vh, 146px)` for normal cards and `clamp(168px, 18.4vh, 216px)` for the active card, with a 16px gap. On a 1080p screen cards grow from 106/154 px to about 134/199 px. Carousel spacing, track offset, and active-card drop follow the real size from CSS tokens.
+- **Cleaner Card Look**: Inactive cards are less dark (brightness 0.9 instead of 0.78) and lift slightly on hover. Cards get a thin inner rim and a soft bottom shade so mixed downloaded art looks consistent. Corners are tighter (12px normal, 15px active), the active ring sits 4px outside, and the platform badge and download bar match the larger size.
+- **Previous Release (v1.1.13)**: Removed the last repaint-heavy animations, added Home parallax, launch intro skip and subtitle, Game Hub drift, Settings slide-in, Store card stagger, boot skip hint, shared motion tokens, focus ring, SVG close icons, and a download card glow.
+
+---
+
+## Previous Release: v1.1.13 (UI, Animation & Cinematic Polish)
 
 ### Highlights
 - **Smoother Motion**: Removed the last repaint-heavy animations. The last-used profile ring now pulses with transform and opacity, the Play button sheen slides with `translateX`, and the trophy banner uses one light sweep instead of an endless glow pulse.

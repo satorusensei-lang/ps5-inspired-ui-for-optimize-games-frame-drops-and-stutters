@@ -4,6 +4,13 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.14] - 2026-12-22
+
+### Improved
+
+- **Bigger PS5-Style Game Cards**: Home game cards now scale with window height: `clamp(112px, 12.4vh, 146px)` for normal cards and `clamp(168px, 18.4vh, 216px)` for the active card, with a 16px gap. On a 1080p screen cards grow from 106/154 px to about 134/199 px. Carousel spacing, track offset, and active-card drop now read the real size from CSS tokens instead of fixed numbers.
+- **Cleaner Card Look**: Inactive cards are less dark (brightness 0.9 instead of 0.78) and lift slightly on hover. Cards gained a thin inner rim and a soft bottom shade so mixed downloaded art looks consistent. Tile corners are tighter (12px normal, 15px active), the active ring sits 4px outside, and the platform badge and download bar match the larger card size.
+
 ## [1.1.13] - 2026-12-22
 
 ### Improved

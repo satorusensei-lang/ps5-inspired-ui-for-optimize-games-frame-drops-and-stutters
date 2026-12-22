@@ -1715,11 +1715,42 @@ function onSelectionChange(oldIdx, newIdx) {
   updateHeroDisplay(false);
 }
 
+// Tile size and gap come from CSS tokens so the layout math follows the visual size.
+let tileLayoutMetricsCache = { key: '', size: 106, activeSize: 154, gap: 14 };
+
+function getTileLayoutMetrics() {
+  try {
+    const key = `${window.innerHeight}x${window.innerWidth}`;
+    if (tileLayoutMetricsCache.key === key) return tileLayoutMetricsCache;
+    const measure = (varName, fallback) => {
+      const probe = document.createElement('div');
+      probe.style.cssText = `position:absolute;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;width:var(${varName},${fallback}px);height:var(${varName},${fallback}px);`;
+      document.body.appendChild(probe);
+      const value = probe.offsetWidth || fallback;
+      probe.remove();
+      return value;
+    };
+    let gap = 16;
+    if (trackElement) {
+      const cs = window.getComputedStyle(trackElement);
+      gap = parseFloat(cs.columnGap || cs.gap) || 16;
+    }
+    tileLayoutMetricsCache = {
+      key,
+      size: measure('--ps5-tile-size', 106),
+      activeSize: measure('--ps5-tile-active-size', 154),
+      gap
+    };
+    return tileLayoutMetricsCache;
+  } catch (e) {
+    return { key: '', size: 106, activeSize: 154, gap: 14 };
+  }
+}
+
 function getSettledTileOffsetLeft(targetTile) {
   if (!targetTile) return 0;
   if (!trackElement) return targetTile.offsetLeft || 0;
-  const TRACK_GAP = 14;
-  const INACTIVE_TILE_W = 106;
+  const { size: INACTIVE_TILE_W, gap: TRACK_GAP } = getTileLayoutMetrics();
   const targetIndex = parseInt(targetTile.dataset?.index, 10);
   if (!isNaN(targetIndex) && targetIndex >= 0) {
     return targetIndex * (INACTIVE_TILE_W + TRACK_GAP);
@@ -1805,9 +1836,11 @@ function applyInfoRowPosition(cachedHostRect = null) {
   }
 
   // Drop the active card by the info row height so its bottom edge sits at the info row level.
-  // Base overhang of the active card below smaller cards is (154 - 106) / 2 = 24px.
+  // Base overhang of the active card below smaller cards is half the size difference.
+  const { size: inactiveTileSize, activeSize: activeTileSize } = getTileLayoutMetrics();
+  const baseOverhang = Math.max(0, (activeTileSize - inactiveTileSize) / 2);
   const bannerHeight = activeBanner.offsetHeight || 34;
-  const activeDrop = Math.max(0, Math.round(bannerHeight + BELOW_GAP - 24));
+  const activeDrop = Math.max(0, Math.round(bannerHeight + BELOW_GAP - baseOverhang));
   if (activeDrop !== lastActiveDrop) {
     lastActiveDrop = activeDrop;
     document.documentElement.style.setProperty('--active-card-drop', `${activeDrop}px`);
@@ -1850,7 +1883,9 @@ function updateActiveTile(oldIdx, newIdx) {
 
   // Authentic PS5 Track Offset using settled post-transition geometry:
   // When activeIndex is 0 or 1, keep Store visible at left (offset 0).
-  const offset = (activeTile && activeIndex > 1) ? Math.max(0, settledLeft - 120) : 0;
+  const tileMetrics = getTileLayoutMetrics();
+  const oneStride = Math.round(tileMetrics.size + tileMetrics.gap);
+  const offset = (activeTile && activeIndex > 1) ? Math.max(0, settledLeft - oneStride) : 0;
 
   if (oldIdx !== undefined && tileElements[oldIdx]) {
     tileElements[oldIdx].classList.remove('active');
