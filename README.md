@@ -5,6 +5,14 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.13
+
+- **Smoother Motion**: The last-used profile ring pulses with transform and opacity, the Play button sheen slides with `translateX`, and the trophy banner uses one light sweep instead of an endless glow pulse.
+- **Home Parallax**: The Home background moves slightly against the mouse or controller left stick. It turns off when Cinematic Effects is off, Reduce Motion is on, or Rest Mode is active.
+- **Launch Intro Skip**: The launch intro shows a `Launching` line with animated dots and closes at once on any key press or click. Reduce Motion skips it.
+- **Cinematic Polish**: Slow Game Hub background drift, Settings submenu slide-in with staggered rows, Store card stagger on first open, a `Press any button to skip` boot hint, and longer stagger lists.
+- **UI Cleanup**: Shared motion and glass tokens, 49 `transition: all` rules replaced with named properties, a shared focus ring, SVG close icons in Art Studio and Game Hub, and a soft glow on the Control Centre download card.
+
 ## What's New in v1.1.12
 
 - **Rest Mode Power Scheme Fix**: Stops creating duplicate hidden `Power saver` schemes on Windows laptops that hide the built-in plan from `powercfg /list`.

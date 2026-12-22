@@ -622,9 +622,13 @@ export function goBackSettings() {
 /**
  * Primary Render Dispatcher
  */
+let lastRenderedSettingsView = null;
+
 function renderSettingsView() {
   const container = document.querySelector('.ps5-settings-screen-authentic');
   if (!container) return;
+  const isViewChange = lastRenderedSettingsView !== currentView;
+  lastRenderedSettingsView = currentView;
 
   const header = container.querySelector('.ps5-settings-header-authentic');
   const scrollArea = container.querySelector('.ps5-settings-scroll-authentic');
@@ -696,7 +700,7 @@ function renderSettingsView() {
 
   // Build Submenu Viewport
   const submenuViewport = document.createElement('div');
-  submenuViewport.className = 'ps5-submenu-viewport ps5-fade-in';
+  submenuViewport.className = `ps5-submenu-viewport ps5-fade-in${isViewChange ? ' ps5-view-slide' : ''}`;
 
   let viewTitle = 'Settings';
   let contentHtml = '';

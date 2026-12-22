@@ -41,6 +41,8 @@ let lastButtonStates = {};
 let lastStickTime = 0;
 let lastKeyNavTime = 0;
 let lastGamepadActivityAt = 0;
+let lastParallaxStickX = 0;
+let lastParallaxStickY = 0;
 let connectedControllerName = null;
 
 // Virtual PS5 Cursor (Right Joystick + LT single-click / RT double-click)
@@ -369,6 +371,14 @@ function pollGamepad(gp) {
 
   const leftStickX = gp.axes[0] || 0;
   const leftStickY = gp.axes[1] || 0;
+
+  // Feed the Home background parallax when the left stick moves.
+  if (Math.abs(leftStickX - lastParallaxStickX) > 0.08 || Math.abs(leftStickY - lastParallaxStickY) > 0.08) {
+    lastParallaxStickX = leftStickX;
+    lastParallaxStickY = leftStickY;
+    window.dispatchEvent(new CustomEvent('ps5-parallax', { detail: { x: leftStickX, y: leftStickY } }));
+  }
+
   const dpadUp = gp.buttons[12]?.pressed;
   const dpadDown = gp.buttons[13]?.pressed;
   const dpadLeft = gp.buttons[14]?.pressed;

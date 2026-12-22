@@ -19,6 +19,7 @@ import { initAutoRestService } from './services/auto-rest-service.js';
 import { syncPCGames } from './components/carousel.js';
 import { syncMediaAppsFromHost } from './data/ps5-media-data.js';
 import { ps5Audio } from './audio/ps5-audio.js';
+import { initHomeParallax } from './components/cinematics.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   // Apply the saved Cinematic Effects switch before the first paint of the boot screen.
@@ -44,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['Clock', initClock],
     ['Steam Download Service', initSteamDownloadService],
     ['Carousel', initCarousel],
+    ['Cinematics', initHomeParallax],
     ['Game Launcher', initGameLauncher],
     ['Media Launcher', initMediaLauncher],
     ['Control Center', initControlCenter],

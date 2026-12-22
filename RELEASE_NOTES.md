@@ -25,7 +25,19 @@
 
 ---
 
-## Current Release: v1.1.12 (Rest Mode Fixes & Release Pipeline Hardening)
+## Current Release: v1.1.13 (UI, Animation & Cinematic Polish)
+
+### Highlights
+- **Smoother Motion**: Removed the last repaint-heavy animations. The last-used profile ring now pulses with transform and opacity, the Play button sheen slides with `translateX`, and the trophy banner uses one light sweep instead of an endless glow pulse.
+- **Home Parallax**: The Home background shifts slightly against the mouse or controller left stick. It turns off when Cinematic Effects is off, Reduce Motion is on, or Rest Mode is active.
+- **Launch Intro Skip and Subtitle**: The launch intro shows a `Launching` line with animated dots, holds the game logo slightly longer, and closes at once on any key press or click. Reduce Motion skips it fully.
+- **Cinematic Polish**: Slow Game Hub background drift, Settings submenu slide-in with staggered rows, Store card stagger on first open, a `Press any button to skip` boot hint, and longer stagger lists.
+- **UI Cleanup**: Shared motion and glass tokens, 49 `transition: all` rules replaced with named properties, a shared focus ring, SVG close icons in Art Studio and Game Hub, and a soft glow on the Control Centre download card.
+- **Previous Release (v1.1.12)**: Rest Mode Power saver scheme fix, Auto Rest Mode media pause, lighter Rest Mode download polling with a subtle indicator, and safer release uploads with accurate signature status.
+
+---
+
+## Previous Release: v1.1.12 (Rest Mode Fixes & Release Pipeline Hardening)
 
 ### Highlights
 - **No Hidden Power Scheme Leak**: Rest Mode now uses the built-in `Power saver` plan GUID directly (or reuses one cached GUID) instead of creating duplicate hidden schemes on OEM laptops.

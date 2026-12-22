@@ -88,7 +88,7 @@ function renderArtworkModal() {
             ${appId ? `<span style="margin-left: 14px;">App ID: <b>${escapeHtml(appId)}</b></span>` : ''}
           </div>
         </div>
-        <button class="modal-close-btn" id="art-studio-close-btn" style="background: rgba(255,255,255,0.1); border: none; border-radius: 50%; width: 36px; height: 36px; color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: background 0.2s;">✕</button>
+        <button class="modal-close-btn" id="art-studio-close-btn" style="background: rgba(255,255,255,0.1); border: none; border-radius: 50%; width: 36px; height: 36px; color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: background-color 0.2s;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
 
       <!-- Studio Layout: Left = Live Preview, Right = Controls -->

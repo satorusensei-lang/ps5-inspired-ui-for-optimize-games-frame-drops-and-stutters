@@ -4,6 +4,21 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.13] - 2026-12-22
+
+### Improved
+
+- **Smoother Motion**: Removed the last repaint-heavy animations. The last-used profile ring now pulses with `transform` and `opacity`, the Play button sheen slides with `translateX`, and the trophy banner uses one light sweep instead of an endless glow pulse.
+- **Home Parallax**: The Home background now shifts a few pixels against the mouse or controller left stick. It uses only `translate`, and turns off when Cinematic Effects is off, Reduce Motion is on, or Rest Mode is active.
+- **Launch Intro Skip and Subtitle**: The launch intro now shows a `Launching` line with animated dots, holds the game logo slightly longer, and closes at once on any key press or click. Reduce Motion skips it fully.
+- **Cinematic Polish**: The Game Hub background drifts slowly while open, Settings submenu pages slide in with staggered rows on section change, Store cards stagger in on first open, the boot screen fades in a `Press any button to skip` hint, and longer stagger lists now continue past item 8.
+- **UI Cleanup**: Added shared motion and glass tokens, replaced 49 `transition: all` rules with named properties, added a shared keyboard focus ring, swapped text `✕` close icons in Art Studio and Game Hub for inline SVG icons, and gave the Control Centre download card a soft accent glow.
+
+### Fixed
+
+- **Trophy Banner Repaint**: The trophy notification no longer runs an infinite `box-shadow` animation. It shows a static gold glow and one composited sweep.
+- **Launch Intro Exit**: The launch intro no longer uses fixed timers with no way out; input closes it at once.
+
 ## [1.1.12] - 2026-12-21
 
 ### Fixed

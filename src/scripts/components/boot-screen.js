@@ -325,6 +325,20 @@ export function initBootScreen() {
     }, 2350);
   }
 
+  // Cinematic skip hint fades in near the end of the boot sequence.
+  if (!isFirstBoot && document.body.classList.contains('cinematics-on')) {
+    setTimeout(() => {
+      if (isBootFinished || isRestMode || isPreviewing) return;
+      if (document.getElementById('ps5-boot-hint')) return;
+      const hint = document.createElement('div');
+      hint.id = 'ps5-boot-hint';
+      hint.className = 'ps5-boot-hint';
+      hint.textContent = 'Press any button to skip';
+      bootScreen.appendChild(hint);
+      requestAnimationFrame(() => hint.classList.add('show'));
+    }, 2500);
+  }
+
 
   // Ensure first click/key unlocks audio context immediately and allows prompt skipping
   const cleanupUserUnlock = () => {
@@ -371,6 +385,7 @@ export function initBootScreen() {
 
    // Mount setup overlay underneath before fading boot screen so Home never flashes
    startFirstTimeSetupFlow();
+   bootScreen.querySelector('#ps5-boot-hint')?.remove();
    bootScreen.classList.add('fade-out');
 
    setTimeout(() => {
@@ -393,6 +408,7 @@ export function initBootScreen() {
    }
 
    // Dissolve boot screen with smooth cinematic blur & scale fade
+   bootScreen.querySelector('#ps5-boot-hint')?.remove();
    bootScreen.classList.add('fade-out');
 
    setTimeout(() => {

@@ -160,7 +160,7 @@ function openHubWidgetEditorModal() {
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
             <button type="button" class="ps5-hub-editor-mini-btn" id="ps5-hub-reset-layout">Reset Layout</button>
-            <button type="button" class="ps5-hub-modal-close" aria-label="Close">✕</button>
+            <button type="button" class="ps5-hub-modal-close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           </div>
         </div>
         <div class="ps5-hub-editor-list">
@@ -327,7 +327,7 @@ function openTrophiesModal() {
             <button type="button" class="ps5-hub-editor-mini-btn" id="ps5-trophies-sync-btn" ${isSyncing ? 'disabled' : ''}>
               ${isSyncing ? 'Syncing Stores…' : '↻ Sync All Stores'}
             </button>
-            <button type="button" class="ps5-hub-modal-close" aria-label="Close">✕</button>
+            <button type="button" class="ps5-hub-modal-close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           </div>
         </div>
         <div class="ps5-gallery-filters" role="tablist">
@@ -423,7 +423,7 @@ function openMediaGalleryModal() {
             <h3>Media Gallery</h3>
             <p>${counts.image} screenshots • ${counts.video} recordings • ${counts.artwork} game artworks</p>
           </div>
-          <button type="button" class="ps5-hub-modal-close" aria-label="Close">✕</button>
+          <button type="button" class="ps5-hub-modal-close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="ps5-gallery-filters" role="tablist">
           <button type="button" class="ps5-gallery-filter-btn ${activeFilter === 'all' ? 'active' : ''}" data-gallery-filter="all">All (${counts.all})</button>

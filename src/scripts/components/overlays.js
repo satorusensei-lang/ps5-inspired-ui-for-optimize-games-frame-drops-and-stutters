@@ -305,6 +305,7 @@ export function openOverlay(overlayId) {
   }
 
   if (overlayId === 'ps5-store-modal') {
+    storeHubState.animate = true;
     refreshPlayStationStoreHub();
   }
 
@@ -418,13 +419,18 @@ const STORE_HUB_ICONS = {
 let storeHubState = {
   tab: 'installed',
   stores: [],
-  activeIndex: 0
+  activeIndex: 0,
+  animate: false
 };
 
 function renderStoreHubContent() {
   const modal = document.getElementById('ps5-store-modal');
   const body = document.getElementById('ps5-store-hub-body');
   if (!modal || !body) return;
+
+  const playEnter = storeHubState.animate === true;
+  storeHubState.animate = false;
+  body.classList.toggle('ps5-store-enter', playEnter);
 
   modal.querySelectorAll('.ps5-store-tab').forEach((tabBtn) => {
     const isActive = tabBtn.dataset.storeTab === storeHubState.tab;

@@ -5,6 +5,21 @@
 @import './ps5-variables.css';
 @import './ps5-components.css';
 
+:root {
+  /* MYRAA shared motion and depth tokens */
+  --myraa-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --myraa-ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --myraa-dur-fast: 180ms;
+  --myraa-dur-med: 360ms;
+  --myraa-dur-slow: 700ms;
+  --myraa-glass-bg: rgba(16, 18, 26, 0.62);
+  --myraa-glass-border: rgba(255, 255, 255, 0.14);
+  --myraa-glass-blur: 22px;
+  --myraa-shadow-soft: 0 18px 50px rgba(0, 0, 0, 0.5);
+  --myraa-par-x: 0;
+  --myraa-par-y: 0;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -38,7 +53,7 @@ html, body {
 /* Background Layers (PS5 Authentic 1:1 Fullscreen Console Background) */
 .ps5-background-layer {
   position: absolute;
-  inset: 0;
+  inset: -18px;
   z-index: 1;
   background-size: cover;
   background-position: center center;
@@ -276,4 +291,31 @@ body.window-unfocused .ps5-particles-overlay,
 body.window-unfocused .ps5-background-layer::before,
 body.window-unfocused .ps5-tile.active::after {
   animation-play-state: paused !important;
+}
+
+/* Shared focus ring for keyboard and controller navigation */
+:where(button, [role="button"], [role="switch"], [role="tab"], a, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.78);
+  outline-offset: 3px;
+}
+
+/* Control Centre download card: soft accent glow for depth */
+.cc-download-card {
+  position: relative;
+  overflow: hidden;
+}
+.cc-download-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -6%;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0, 112, 209, 0.3), transparent 68%);
+  pointer-events: none;
+}
+.cc-download-card > * {
+  position: relative;
+  z-index: 1;
 }

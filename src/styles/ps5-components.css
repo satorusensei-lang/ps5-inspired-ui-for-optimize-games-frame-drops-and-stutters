@@ -68,7 +68,7 @@ body.ps5-gamepad-active .ps5-tab:focus {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   outline: none;
 }
 
@@ -214,7 +214,7 @@ body.is-fullscreen .ps5-desktop-controls:focus-within {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .win-btn:hover {
@@ -2022,7 +2022,7 @@ body.ps5-gamepad-active .ps5-play-btn.ps5-btn-download-pill.ps5-pill-paused:focu
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   outline: none;
 }
 
@@ -2077,7 +2077,7 @@ body.game-hub-active .ps5-activities-row {
   border-radius: 16px;
   padding: 14px 16px;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   outline: none;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 }
@@ -2183,7 +2183,7 @@ body.ps5-gamepad-active .ps5-activity-card:focus .activity-resume-badge,
   border-radius: 999px;
   padding: 2px 10px;
   letter-spacing: 0.03em;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .ps5-meta-platform-pill {
@@ -2250,7 +2250,7 @@ body.control-center-open .ps5-footer-bar {
   cursor: pointer;
   font-size: 0.82rem;
   font-weight: 700;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   outline: none;
 }
 
@@ -2417,7 +2417,7 @@ body.ps5-gamepad-active .ps-button-trigger:focus {
   display: flex;
   gap: 14px;
   align-items: center;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .cc-card:hover {
@@ -2486,7 +2486,7 @@ body.ps5-gamepad-active .ps-button-trigger:focus {
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .cc-btn-primary:hover,
@@ -2508,7 +2508,7 @@ body.ps5-gamepad-active .cc-btn-primary:focus {
   font-weight: 700;
   border: 1px solid rgba(255, 255, 255, 0.2);
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   outline: none;
 }
 
@@ -2625,7 +2625,7 @@ body.ps5-gamepad-active .cc-btn-music-skip:focus {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   position: relative;
   outline: none;
   box-sizing: border-box;
@@ -2834,7 +2834,7 @@ body.ps5-gamepad-active .cc-dock-icon:focus .cc-dock-label,
   border: none;
   cursor: pointer;
   box-shadow: 0 6px 30px rgba(255, 255, 255, 0.4);
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .btn-resume-game:hover,
@@ -2856,7 +2856,7 @@ body.ps5-gamepad-active .btn-resume-game:focus {
   padding: 14px 34px;
   border-radius: 999px;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .btn-exit-game:hover,
@@ -2878,7 +2878,7 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   outline-offset: 4px !important;
   box-shadow: 0 0 0 2px #ffffff, 0 8px 30px rgba(0, 0, 0, 0.85), 0 0 20px rgba(255, 255, 255, 0.45) !important;
   transform: scale(1.06) !important;
-  transition: all var(--ps-fast) !important;
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast) !important;
 }
 
 /* PS5 Top-Right Notification Banner */
@@ -2983,16 +2983,29 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   letter-spacing: 0.05em;
 }
 
-/* Trophy Notification - Enhanced Gold Glow */
+/* Trophy Notification - Enhanced Gold Glow (composited sweep, no box-shadow animation) */
 .ps5-notification-banner.trophy-notification {
   border-color: rgba(245, 158, 11, 0.6);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 48px rgba(245, 158, 11, 0.5), 0 0 80px rgba(245, 158, 11, 0.25);
-  animation: trophy-pulse 2.5s ease-in-out infinite;
 }
 
-@keyframes trophy-pulse {
-  0%, 100% { box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 48px rgba(245, 158, 11, 0.5), 0 0 80px rgba(245, 158, 11, 0.25); }
-  50% { box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 64px rgba(245, 158, 11, 0.7), 0 0 100px rgba(245, 158, 11, 0.4); }
+@keyframes trophySweep {
+  0% { translate: -110% 0; opacity: 0.95; }
+  100% { translate: 110% 0; opacity: 0; }
+}
+body.cinematics-on .ps5-notification-banner.trophy-notification {
+  position: relative;
+  overflow: hidden;
+}
+body.cinematics-on .ps5-notification-banner.trophy-notification::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 214, 130, 0.5) 46%, rgba(255, 255, 255, 0.75) 52%, transparent 80%);
+  translate: -110% 0;
+  animation: trophySweep 1.15s cubic-bezier(0.2, 0.6, 0.2, 1) 0.08s both;
 }
 
 /* Controller Status Badge in Header */
@@ -3008,7 +3021,7 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   font-weight: 700;
   color: var(--ps-white-90);
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .controller-status-badge:hover {
@@ -3037,7 +3050,7 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   font-weight: 700;
   color: #34d399;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .ps5-installed-filter-pill:hover {
@@ -3130,7 +3143,7 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .lib-btn-close:hover {
@@ -3165,7 +3178,7 @@ body.ps5-gamepad-active .btn-exit-game:focus {
   position: relative;
   white-space: nowrap;
   border-radius: 8px;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .lib-tab:hover,
@@ -3366,7 +3379,7 @@ body.ps5-gamepad-active .lib-card:focus,
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .lib-btn-play {
@@ -3431,7 +3444,7 @@ body.game-hub-active .ps5-hero-details {
 }
 
 .ps5-activity-card {
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   outline: 2px solid transparent;
 }
 
@@ -3545,7 +3558,7 @@ body.game-hub-active .ps5-hero-details {
   align-items: center;
   justify-content: center;
   font-size: 1rem;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .modal-close-btn:hover {
@@ -3568,7 +3581,7 @@ body.game-hub-active .ps5-hero-details {
   font-family: var(--ps-font);
   font-size: 1.1rem;
   font-weight: 700;
-  transition: all 0.2s var(--ps-smooth);
+  transition: color 0.2s var(--ps-smooth), background-color 0.2s var(--ps-smooth), border-color 0.2s var(--ps-smooth), opacity 0.2s var(--ps-smooth), transform 0.2s var(--ps-smooth), box-shadow 0.2s var(--ps-smooth);
 }
 
 .ps5-circle-close-btn:hover,
@@ -4998,7 +5011,7 @@ body.ps5-gamepad-active .profile-action-link:focus {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
   padding: 10px;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .store-item-card:hover {
@@ -5129,7 +5142,7 @@ body.ps5-gamepad-active .profile-action-link:focus {
   border: 1.5px solid rgba(255, 255, 255, 0.09);
   border-radius: 16px;
   cursor: pointer;
-  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
   outline: none;
   user-select: none;
 }
@@ -5253,7 +5266,7 @@ body.ps5-gamepad-active .switcher-item:focus,
   font-size: 0.88rem;
   font-weight: 800;
   cursor: pointer;
-  transition: all 180ms ease;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, opacity 180ms ease, transform 180ms ease, box-shadow 180ms ease;
   border: none;
   white-space: nowrap;
 }
@@ -5554,7 +5567,7 @@ body.ps5-gamepad-active .myra-console-row:focus .ps5-toggle-pill {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
   outline: none;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
   user-select: none;
   position: relative;
 }
@@ -5670,7 +5683,7 @@ body.ps5-gamepad-active .notify-item:focus,
   color: rgba(255, 255, 255, 0.9);
   cursor: pointer;
   outline: none;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
   user-select: none;
 }
 
@@ -5768,7 +5781,7 @@ body.ps5-gamepad-active .notify-hud-pill-btn:focus {
   color: #fff;
   cursor: pointer;
   text-align: left;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .power-option-btn:hover,
@@ -5838,7 +5851,7 @@ body.ps5-gamepad-active .power-option-btn:focus {
   font-weight: 600;
   cursor: pointer;
   text-align: left;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .opt-action-btn:hover,
@@ -6199,7 +6212,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   justify-content: center;
   font-size: 0.95rem;
   font-weight: 700;
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .ps5-tb-icon-btn:hover {
@@ -6222,7 +6235,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   border: 1px solid rgba(255, 255, 255, 0.18);
   padding: 0 14px;
   gap: 10px;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, opacity 0.2s, transform 0.2s, box-shadow 0.2s;
 }
 
 .ps5-tb-omnibar-wrap:focus-within {
@@ -6288,7 +6301,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .ps5-tb-chip:hover {
@@ -6574,7 +6587,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, opacity 0.2s, transform 0.2s, box-shadow 0.2s;
 }
 
 .ps5-yt-exit-btn:hover {
@@ -6742,7 +6755,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .yt-real-chip:hover {
@@ -7331,7 +7344,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   text-decoration: none;
   font-size: 0.95rem;
   font-weight: 500;
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .ytm-side-link:hover {
@@ -7548,7 +7561,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   justify-content: center;
   opacity: 0;
   transform: scale(0.85);
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, opacity 0.2s, transform 0.2s, box-shadow 0.2s;
 }
 
 .ytm-album-card:hover .ytm-play-overlay-btn {
@@ -7611,7 +7624,7 @@ body.ps5-gamepad-active .opt-action-btn:focus {
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .ytm-play-all-pill:hover {
@@ -8538,7 +8551,7 @@ body.cinematics-on .ps5-boot-screen.rest-mode .rest-art-layer.active {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   position: relative;
   overflow: hidden;
 }
@@ -8630,7 +8643,7 @@ body.cinematics-on .ps5-boot-screen.rest-mode .rest-art-layer.active {
   padding: 9px 16px;
   border-radius: 999px;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .boot-theme-btn-preview:hover {
@@ -8653,7 +8666,7 @@ body.cinematics-on .ps5-boot-screen.rest-mode .rest-art-layer.active {
   border-radius: 999px;
   border: none;
   cursor: pointer;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
   box-shadow: 0 4px 16px rgba(255, 255, 255, 0.25);
 }
 
@@ -9215,7 +9228,7 @@ body.game-hub-active .ps5-bg-layer.active {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
   padding: 16px;
-  transition: all var(--ps-fast);
+  transition: color var(--ps-fast), background-color var(--ps-fast), border-color var(--ps-fast), opacity var(--ps-fast), transform var(--ps-fast), box-shadow var(--ps-fast);
 }
 
 .explore-news-card:hover {
@@ -9525,7 +9538,7 @@ body.game-hub-active .ps5-bg-layer.active {
   height: 58px;
   border-radius: 50%;
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 0.22s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   border: 3px solid rgba(255, 255, 255, 0.16);
   padding: 2px;
   background: rgba(0, 0, 0, 0.45);
@@ -9572,7 +9585,7 @@ body.game-hub-active .ps5-bg-layer.active {
   font-weight: 600;
   outline: none;
   box-sizing: border-box;
-  transition: all 0.25s ease;
+  transition: color 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, opacity 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .ps5-setup-input:focus {
@@ -9646,7 +9659,7 @@ body.game-hub-active .ps5-bg-layer.active {
   display: flex;
   align-items: center;
   gap: 12px;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 0.22s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
 }
 
@@ -9710,7 +9723,7 @@ body.game-hub-active .ps5-bg-layer.active {
   font-weight: 600;
   cursor: pointer;
   outline: none;
-  transition: all 0.18s ease;
+  transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
   user-select: none;
 }
 
@@ -9767,6 +9780,61 @@ body.ps5-gamepad-active .ps5-settings-back-btn:focus {
   animation: ps5FadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Settings submenu slide-in on view change (rows stagger in). */
+@keyframes settingsViewIn {
+  from { opacity: 0; translate: 22px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes settingsRowIn {
+  from { opacity: 0; translate: 0 10px; }
+  to { opacity: 1; translate: 0 0; }
+}
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide > .ps5-row-action-list,
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide > .ps5-card-stack,
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide > .ps5-split-submenu,
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide > .ps5-storage-screen {
+  animation: settingsViewIn 0.42s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-action-row,
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-setting-card {
+  animation: settingsRowIn 0.4s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-row-action-list > *:nth-child(1) { animation-delay: 0.04s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-row-action-list > *:nth-child(2) { animation-delay: 0.07s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-row-action-list > *:nth-child(3) { animation-delay: 0.1s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-row-action-list > *:nth-child(4) { animation-delay: 0.13s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-row-action-list > *:nth-child(5) { animation-delay: 0.16s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-row-action-list > *:nth-child(n+6) { animation-delay: 0.19s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-setting-card:nth-child(1) { animation-delay: 0.05s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-setting-card:nth-child(2) { animation-delay: 0.1s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-setting-card:nth-child(3) { animation-delay: 0.15s; }
+body.cinematics-on .ps5-submenu-viewport.ps5-view-slide .ps5-setting-card:nth-child(n+4) { animation-delay: 0.2s; }
+
+/* Store hub entrance cards (first render of the modal). */
+@keyframes storeCardIn {
+  from { opacity: 0; translate: 0 14px; scale: 0.97; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+body.cinematics-on .ps5-store-enter .ps5-store-featured-card,
+body.cinematics-on .ps5-store-enter .ps5-store-tile,
+body.cinematics-on .ps5-store-enter .ps5-store-spotlight {
+  animation: storeCardIn 0.45s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(1) { animation-delay: 0.02s; }
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(2) { animation-delay: 0.06s; }
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(3) { animation-delay: 0.1s; }
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(4) { animation-delay: 0.14s; }
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(5) { animation-delay: 0.18s; }
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(6) { animation-delay: 0.22s; }
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(7) { animation-delay: 0.26s; }
+body.cinematics-on .ps5-store-enter .ps5-store-tile:nth-child(n+8) { animation-delay: 0.3s; }
+body.cinematics-on .ps5-store-enter .ps5-store-featured-card:nth-child(1) { animation-delay: 0.04s; }
+body.cinematics-on .ps5-store-enter .ps5-store-featured-card:nth-child(2) { animation-delay: 0.1s; }
+body.cinematics-on .ps5-store-enter .ps5-store-featured-card:nth-child(3) { animation-delay: 0.16s; }
+body.cinematics-on .ps5-store-enter .ps5-store-featured-card:nth-child(4) { animation-delay: 0.22s; }
+body.cinematics-on .ps5-store-enter .ps5-store-featured-card:nth-child(n+5) { animation-delay: 0.28s; }
+body.cinematics-on .ps5-store-enter .ps5-store-spotlight { animation-delay: 0.1s; }
+
 @keyframes ps5FadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -9798,7 +9866,7 @@ body.ps5-gamepad-active .ps5-settings-back-btn:focus {
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .ps5-subnav-item:hover,
@@ -9889,7 +9957,7 @@ body.ps5-gamepad-active .ps5-subnav-item:focus {
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   cursor: pointer;
   outline: none;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
   user-select: none;
 }
 
@@ -9966,7 +10034,7 @@ body.ps5-gamepad-active .ps5-action-row:focus {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
   outline: none;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .ps5-wifi-item:hover,
@@ -10592,7 +10660,7 @@ body.game-boost-idle *::after {
   padding: 7px 16px;
   border-radius: 999px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .ps5-store-tab:hover,
@@ -11068,7 +11136,7 @@ body.ps5-accessibility-reduced-motion * {
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 .ps5-action-btn-pill:hover,
 .ps5-action-btn-pill:focus-visible ,
@@ -11407,14 +11475,20 @@ body.ps5-zoom-active {
    ========================================================================== */
 .ps5-background-layer {
   position: fixed;
-  inset: 0;
+  inset: -18px;
   z-index: -1;
   background-position: center center;
   background-size: cover;
   background-repeat: no-repeat;
   opacity: 1;
-  transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 1.2s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)), transform 1.2s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   will-change: opacity, transform;
+}
+
+/* Gentle Home parallax. Only translate changes, and only while Cinematics is on. */
+body.cinematics-on .ps5-background-layer:not(.fade-out) {
+  translate: calc(var(--myraa-par-x, 0) * -12px) calc(var(--myraa-par-y, 0) * -9px);
+  transition: opacity 1.2s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)), transform 1.2s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)), translate 0.7s ease-out;
 }
 
 body.welcome-slideshow-active .ps5-background-layer {
@@ -12576,6 +12650,36 @@ body.cinematics-on #ps5-active-title-banner.hero-moment {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
   animation: launchCineLine 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
 }
+.myraa-launch-cine-sub {
+  font-family: var(--ps-font);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  min-width: 9em;
+  animation: launchCineLogo 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
+}
+.myraa-launch-cine-sub::after {
+  content: '';
+  animation: launchCineDots 1.2s steps(4, end) infinite;
+}
+@keyframes launchCineDots {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}
+.myraa-launch-cine.skip {
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .myraa-launch-cine,
+  .myraa-launch-cine * {
+    animation: none !important;
+  }
+}
 @keyframes launchCineBg {
   from { scale: 1.12; }
   to { scale: 1.02; }
@@ -12629,27 +12733,65 @@ body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(5) { animati
 body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(6) { animation-delay: 0.15s; }
 body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(7) { animation-delay: 0.18s; }
 body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(8) { animation-delay: 0.21s; }
-body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(n+9) { animation-delay: 0.24s; }
+body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(9) { animation-delay: 0.24s; }
+body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(10) { animation-delay: 0.27s; }
+body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(11) { animation-delay: 0.3s; }
+body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(12) { animation-delay: 0.33s; }
+body.cinematics-on .ps5-control-center.open .cc-dock-icon:nth-child(n+13) { animation-delay: 0.36s; }
 
 /* ---- 4. Profile select ring pulse ---- */
+/* Composited ring pulse: opacity + scale only, no box-shadow repaint. */
 @keyframes myraLastUsedPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(var(--boot-accent-rgb, 255, 220, 140), 0), 0 0 16px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.12);
-  }
-  50% {
-    box-shadow: 0 0 0 4px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.14), 0 0 34px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.42);
-  }
+  0% { opacity: 0.75; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.3); }
 }
-body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot.last-used .myra-ps5-user-ring {
+body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-ring {
+  overflow: visible;
+  position: relative;
+}
+body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-ring img {
+  border-radius: 50%;
+}
+body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot.last-used .myra-ps5-user-ring::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid rgba(var(--boot-accent-rgb, 255, 220, 140), 0.85);
+  box-shadow: 0 0 24px rgba(var(--boot-accent-rgb, 255, 220, 140), 0.55);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
   animation: myraLastUsedPulse 2.8s ease-in-out infinite;
 }
-body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:hover .myra-ps5-user-ring,
-body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:focus-visible .myra-ps5-user-ring,
-body.cinematics-on.ps5-gamepad-active .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:focus .myra-ps5-user-ring {
+body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:hover .myra-ps5-user-ring::after,
+body.cinematics-on .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:focus-visible .myra-ps5-user-ring::after,
+body.cinematics-on.ps5-gamepad-active .ps5-startup-overlay.myra-account-select .myra-ps5-user-slot:focus .myra-ps5-user-ring::after {
   animation: none;
+  opacity: 0;
 }
 
 /* ---- 5. Boot welcome line + Startup to Home handoff ---- */
+.ps5-boot-hint {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(34px, 6vh, 64px);
+  translate: -50% 8px;
+  font-family: 'MYRAA Display', 'SST', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease, translate 0.7s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  white-space: nowrap;
+  z-index: 3;
+}
+.ps5-boot-hint.show {
+  opacity: 1;
+  translate: -50% 0;
+}
 .ps5-boot-welcome {
   position: absolute;
   left: 0;
@@ -12720,11 +12862,25 @@ body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(5) { animation-delay:
 body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(6) { animation-delay: 0.2s; }
 body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(7) { animation-delay: 0.24s; }
 body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(8) { animation-delay: 0.28s; }
-body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(n+9) { animation-delay: 0.32s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(9) { animation-delay: 0.32s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(10) { animation-delay: 0.36s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(11) { animation-delay: 0.4s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(12) { animation-delay: 0.44s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(13) { animation-delay: 0.48s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(14) { animation-delay: 0.52s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(15) { animation-delay: 0.56s; }
+body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(n+16) { animation-delay: 0.6s; }
 body.cinematics-on .ps5-background-layer.hub-push {
-  transform: scale(1.055) !important;
+  transform: scale(1.055);
   filter: brightness(0.72) saturate(1.08);
   transition: transform 0.85s cubic-bezier(0.16, 1, 0.3, 1), opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), filter 0.5s ease;
+}
+@keyframes hubBgDrift {
+  from { transform: scale(1.045) translate3d(0, 0, 0); }
+  to { transform: scale(1.085) translate3d(-0.6%, -0.4%, 0); }
+}
+body.cinematics-on .ps5-background-layer.hub-push:not(.fade-out) {
+  animation: hubBgDrift 24s ease-in-out infinite alternate;
 }
 
 /* ---- 7. Small polish: toasts, download sheen, Play button sheen ---- */
@@ -12739,8 +12895,8 @@ body.cinematics-on .ps5-background-layer.hub-push {
   opacity: 1;
 }
 @keyframes playSheen {
-  0% { left: -70%; opacity: 0.9; }
-  100% { left: 130%; opacity: 0; }
+  0% { transform: skewX(-18deg) translateX(-170%); opacity: 0.9; }
+  100% { transform: skewX(-18deg) translateX(330%); opacity: 0; }
 }
 body.cinematics-on .ps5-play-btn {
   position: relative;
@@ -12751,10 +12907,10 @@ body.cinematics-on .ps5-play-btn::after {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -70%;
+  left: 0;
   width: 42%;
   background: linear-gradient(100deg, transparent 0%, rgba(0, 112, 209, 0.24) 45%, rgba(255, 255, 255, 0.6) 50%, rgba(0, 112, 209, 0.24) 55%, transparent 100%);
-  transform: skewX(-18deg);
+  transform: skewX(-18deg) translateX(-170%);
   opacity: 0;
   pointer-events: none;
 }
@@ -12861,6 +13017,11 @@ body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(2) { animat
 body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(3) { animation-delay: 0.46s; }
 body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(4) { animation-delay: 0.52s; }
 body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(5) { animation-delay: 0.58s; }
+body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(6) { animation-delay: 0.64s; }
+body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(7) { animation-delay: 0.70s; }
+body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(8) { animation-delay: 0.76s; }
+body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(9) { animation-delay: 0.82s; }
+body.cinematics-on #ps5-profile-modal.active .profile-game:nth-child(n+10) { animation-delay: 0.88s; }
 
 /* Hover lift (transform only) */
 body.cinematics-on .profile-game {
