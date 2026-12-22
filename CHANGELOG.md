@@ -4,6 +4,12 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.16] - 2026-12-22
+
+### Fixed
+
+- **Round Profile Selection Focus**: The focused profile on the "Who's using this controller?" screen no longer gets a square white box around the avatar and name. It now shows the round ring highlight again, like the other profiles.
+
 ## [1.1.15] - 2026-12-22
 
 ### Fixed

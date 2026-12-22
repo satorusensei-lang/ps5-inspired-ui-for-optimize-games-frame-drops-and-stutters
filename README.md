@@ -5,6 +5,10 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.16
+
+- **Round Profile Focus**: The focused profile on the profile selection screen shows the round ring highlight again instead of a square white focus box.
+
 ## What's New in v1.1.15
 
 - **Uncut Game Cards**: New store games get a square card built from their wide background art plus the complete title logo, so the logo and characters are no longer cut.

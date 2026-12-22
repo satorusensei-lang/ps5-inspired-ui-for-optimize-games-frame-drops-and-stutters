@@ -12070,6 +12070,12 @@ body.ps5-gamepad-active .myra-ps5-user-slot:focus {
   transform: translateY(-4px);
 }
 
+/* Profile selection keeps its round ring highlight, never a square focus box. */
+.myra-ps5-user-slot:focus-visible,
+body.ps5-gamepad-active .myra-ps5-user-slot:focus {
+  outline: none;
+}
+
 .myra-ps5-user-slot:hover .myra-ps5-user-ring,
 .myra-ps5-user-slot:focus-visible .myra-ps5-user-ring,
 body.ps5-gamepad-active .myra-ps5-user-slot:focus .myra-ps5-user-ring {

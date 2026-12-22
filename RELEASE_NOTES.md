@@ -25,7 +25,15 @@
 
 ---
 
-## Current Release: v1.1.15 (Uncut Game Cards)
+## Current Release: v1.1.16 (Round Profile Selection Focus)
+
+### Highlights
+- **Round Profile Ring**: The focused profile on the "Who's using this controller?" screen shows the round ring highlight again. The square white focus box around the avatar and name is gone.
+- **Previous Release (v1.1.15)**: Game cards are built from the wide background art plus the full title logo, and old cut cards are repaired automatically.
+
+---
+
+## Previous Release: v1.1.15 (Uncut Game Cards)
 
 ### Highlights
 - **Full Game Card Art**: New store games now get a square card made from the wide background art plus the complete title logo. The old card was a square cut from the tall portrait cover, so the logo and characters were cut.
