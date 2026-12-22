@@ -4,6 +4,12 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.17] - 2026-12-22
+
+### Changed
+
+- **New UI Sound Style: Crystal Glass**: All PS5 interface sounds now use a clean, bright glass-bell style with soft shimmer tails. This covers navigation ticks, select and back chimes, error beep, notification pop, trophy fanfare, Control Center chime, panel open chime, hover motif, and the startup chime and boot chord for every theme. The ambient home music is softer and brighter.
+
 ## [1.1.16] - 2026-12-22
 
 ### Fixed

@@ -25,11 +25,19 @@
 
 ---
 
-## Current Release: v1.1.16 (Round Profile Selection Focus)
+## Current Release: v1.1.17 (Crystal Glass UI Sounds)
+
+### Highlights
+- **New Crystal Glass Sound Style**: All interface sounds now use clean glass-bell tones with soft shimmer tails — navigation ticks, select and back chimes, error beep, notifications, trophy fanfare, Control Center, panel opens, hover motif, startup chime, and boot chord for every theme.
+- **Softer Home Ambience**: The background home drone is softer and brighter.
+- **Previous Release (v1.1.16)**: The focused profile on the profile selection screen shows the round ring highlight again.
+
+---
+
+## Previous Release: v1.1.16 (Round Profile Selection Focus)
 
 ### Highlights
 - **Round Profile Ring**: The focused profile on the "Who's using this controller?" screen shows the round ring highlight again. The square white focus box around the avatar and name is gone.
-- **Previous Release (v1.1.15)**: Game cards are built from the wide background art plus the full title logo, and old cut cards are repaired automatically.
 
 ---
 

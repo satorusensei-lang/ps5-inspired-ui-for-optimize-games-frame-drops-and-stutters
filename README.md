@@ -5,6 +5,10 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.17
+
+- **New Crystal Glass UI Sounds**: All interface sounds now use clean glass-bell tones with soft shimmer tails — navigation ticks, select and back chimes, error beep, notifications, trophy fanfare, Control Center, panel opens, hover motif, startup chime, and boot chord for every theme. Home background music is softer and brighter.
+
 ## What's New in v1.1.16
 
 - **Round Profile Focus**: The focused profile on the profile selection screen shows the round ring highlight again instead of a square white focus box.
