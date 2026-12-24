@@ -5,6 +5,12 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.18
+
+- **Controller in Media Apps**: The controller now works inside media app windows (YouTube, YouTube Music, Spotify, Netflix, Twitch, Apple TV, Crunchyroll, VLC, Plex). D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA.
+- **Normal Stick Speed**: A short push on the left stick or D-pad now moves one card. Auto-repeat waits 0.42 s, then repeats every 0.22 s, instead of every 0.11 s. The stick deadzone is higher too (0.5 instead of 0.38).
+- **No Box on Games and Media Tabs**: Navigating up to the Games and Media tabs no longer draws a white rectangle outline around the tab.
+
 ## What's New in v1.1.17
 
 - **New Crystal Glass UI Sounds**: All interface sounds now use clean glass-bell tones with soft shimmer tails — navigation ticks, select and back chimes, error beep, notifications, trophy fanfare, Control Center, panel opens, hover motif, startup chime, and boot chord for every theme. Home background music is softer and brighter.
@@ -53,7 +59,8 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 - **PS5 Home Carousel, Game Hub & Media Shelf**
   - Smooth GPU-composited tile carousel with custom/curated 4K hero backgrounds, logos, activity cards, trophies & friends widgets, profile switcher, control center, and synthesized UI sound effects (`src/scripts/`).
   - Authentic PS5 Home / Game Hub widget grid (press Down on the carousel): Online Friends, Friend Activity, Media Gallery, live M.2/SSD storage free-space bar, Messages, New to PlayStation Plus, DualSense/Wireless controller status, trophy totals (Platinum/Gold/Silver/Bronze), Friends Who Play, and a Wishlist rail. The grid supports 2D D-pad/keyboard navigation and opens Settings → Storage or the PlayStation Store from the matching cards (`src/scripts/components/game-hub.js`).
-  - Full keyboard (`A`/`D` or Left/Right Arrow, `W`/`S` or Up/Down Arrow, `Home`/`End`, `Enter`/`Esc`, `P` Control Center, `O` Options, `L` Library, `M` Mute) and controller (DualSense / Xbox via HTML5 Gamepad API) navigation.
+  - Full keyboard (`A`/`D` or Left/Right Arrow, `W`/`S` or Up/Down Arrow, `Home`/`End`, `Enter`/`Esc`, `P` Control Center, `O` Options, `L` Library, `M` Mute) and controller (DualSense / Xbox via HTML5 Gamepad API) navigation, with normal console stick pacing (one card per push, then auto-repeat on hold).
+  - Controller bridge for open media app windows: D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA.
   - Built-in Media App Launcher (`YouTube`, `YouTube Music`, `Spotify`, `Netflix`, `Discord`, `Twitch`, `Apple TV`, `Crunchyroll`) launching in frameless app windows. Installed/uninstalled media app states persist across restarts and stay synced with Settings → Storage → Games and Apps.
 - **Strict, Verified Multi-Store Discovery**
   - **Steam**: Syncs **only your Steam Favorites** using live Steam client CDP data plus local Steam `userdata` collections (`cloudstorage`, `localconfig.vdf`, `sharedconfig.vdf`), with live download progress, pause/resume controls, and real-time watcher updates.

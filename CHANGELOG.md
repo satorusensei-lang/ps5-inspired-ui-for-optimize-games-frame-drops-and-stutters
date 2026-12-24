@@ -4,6 +4,14 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.18] - 2026-12-24
+
+### Fixed
+
+- **Controller in Media Apps**: The controller now works inside media app windows (YouTube, YouTube Music, Spotify, Netflix, Twitch, Apple TV, Crunchyroll, VLC, Plex). D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA.
+- **Normal Stick Speed**: A short push on the left stick or D-pad now moves one card. Auto-repeat starts after 0.42 s of holding and then repeats every 0.22 s, instead of every 0.11 s. The stick deadzone is higher too (0.5 instead of 0.38).
+- **No Box on Games and Media Tabs**: Navigating up to the Games and Media tabs no longer draws a white rectangle outline around the tab. The active tab still shows in bold white.
+
 ## [1.1.17] - 2026-12-22
 
 ### Changed

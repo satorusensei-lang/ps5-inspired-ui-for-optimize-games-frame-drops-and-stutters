@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeMediaApp: () => ipcRenderer.invoke('media:close'),
   getNowPlaying: () => ipcRenderer.invoke('media:now-playing'),
   sendMediaControl: (action) => ipcRenderer.invoke('media:control', action),
+  mediaInput: (data) => ipcRenderer.invoke('media:input', data),
   killPid: (pid) => ipcRenderer.invoke('app:kill-pid', pid),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   restoreWindow: () => ipcRenderer.invoke('window:restore'),

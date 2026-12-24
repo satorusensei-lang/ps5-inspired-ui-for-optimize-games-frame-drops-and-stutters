@@ -38,8 +38,27 @@ let gamepadPollRaf = null;
 let gamepadIdleTimer = null;
 let gamepadPollStarted = false;
 let lastButtonStates = {};
-let lastStickTime = 0;
 let lastKeyNavTime = 0;
+
+// Normal console-style stick pacing: one move per flick, then wait before
+// auto-repeat. A short stick push must not jump across many cards.
+const STICK_NAV_THRESHOLD = 0.5;
+const STICK_NAV_HOLD_DELAY_MS = 420;
+const STICK_NAV_REPEAT_MS = 220;
+let stickHoldDir = '';
+let stickHoldStart = 0;
+let stickHoldMovedAt = 0;
+
+// Controller bridge for external media app windows
+const MEDIA_MOVE_INTERVAL_MS = 33;
+let mediaBridgeWasActive = false;
+let mediaLastButtons = {};
+let mediaNavHoldDir = '';
+let mediaNavHoldStart = 0;
+let mediaNavLastAt = 0;
+let mediaMoveSentAt = 0;
+let mediaMoveAccX = 0;
+let mediaMoveAccY = 0;
 let lastGamepadActivityAt = 0;
 let lastParallaxStickX = 0;
 let lastParallaxStickY = 0;
@@ -391,7 +410,12 @@ function pollGamepad(gp) {
     triangle: gp.buttons[3]?.pressed
   });
 
-  const stickActive = Math.abs(leftStickX) > 0.38 || Math.abs(leftStickY) > 0.38 || dpadLeft || dpadRight || dpadUp || dpadDown;
+  const stickDir = (dpadLeft || leftStickX < -STICK_NAV_THRESHOLD) ? 'left'
+    : (dpadRight || leftStickX > STICK_NAV_THRESHOLD) ? 'right'
+    : (dpadUp || leftStickY < -STICK_NAV_THRESHOLD) ? 'up'
+    : (dpadDown || leftStickY > STICK_NAV_THRESHOLD) ? 'down'
+    : '';
+  const stickActive = Boolean(stickDir);
   const anyFaceOrShoulder = gp.buttons[0]?.pressed || gp.buttons[1]?.pressed || gp.buttons[2]?.pressed ||
     gp.buttons[3]?.pressed || gp.buttons[4]?.pressed || gp.buttons[5]?.pressed ||
     gp.buttons[8]?.pressed || gp.buttons[16]?.pressed;
@@ -400,28 +424,50 @@ function pollGamepad(gp) {
     document.body.classList.add('ps5-gamepad-active');
   }
 
-  if (stickActive) {
-    if (now - lastStickTime > 110) {
-      if (leftStickX < -0.38 || dpadLeft) {
-        handleNavLeft();
-        lastStickTime = now;
-        triggerHapticRumble(0.2, 0.1, 30);
-      } else if (leftStickX > 0.38 || dpadRight) {
-        handleNavRight();
-        lastStickTime = now;
-        triggerHapticRumble(0.2, 0.1, 30);
-      } else if (leftStickY < -0.38 || dpadUp) {
-        handleNavUp();
-        lastStickTime = now;
-        triggerHapticRumble(0.2, 0.1, 30);
-      } else if (leftStickY > 0.38 || dpadDown) {
-        handleNavDown();
-        lastStickTime = now;
-        triggerHapticRumble(0.2, 0.1, 30);
-      }
+  // While a media app window has focus, send the controller to that app
+  // instead of moving the dashboard behind it.
+  const mediaBridgeActive = isMediaAppOpen() && !document.hasFocus() && Boolean(window.electronAPI?.mediaInput);
+  if (mediaBridgeActive) {
+    if (!mediaBridgeWasActive) {
+      mediaLastButtons = {};
+      mediaNavHoldDir = '';
+      mediaMoveAccX = 0;
+      mediaMoveAccY = 0;
+    }
+    mediaBridgeWasActive = true;
+    pollMediaBridge(gp, now, stickDir);
+    for (let i = 0; i < 17; i++) lastButtonStates[i] = Boolean(gp.buttons[i]?.pressed);
+    return;
+  }
+  if (mediaBridgeWasActive) {
+    mediaBridgeWasActive = false;
+    mediaLastButtons = {};
+    for (let i = 0; i < 17; i++) lastButtonStates[i] = Boolean(gp.buttons[i]?.pressed);
+  }
+
+  if (stickDir) {
+    const isNewPress = stickDir !== stickHoldDir;
+    let fire = false;
+    if (isNewPress) {
+      stickHoldDir = stickDir;
+      stickHoldStart = now;
+      stickHoldMovedAt = now;
+      fire = true;
+    } else if (now - stickHoldStart >= STICK_NAV_HOLD_DELAY_MS && now - stickHoldMovedAt >= STICK_NAV_REPEAT_MS) {
+      stickHoldMovedAt = now;
+      fire = true;
+    }
+    if (fire) {
+      if (stickDir === 'left') handleNavLeft();
+      else if (stickDir === 'right') handleNavRight();
+      else if (stickDir === 'up') handleNavUp();
+      else if (stickDir === 'down') handleNavDown();
+      triggerHapticRumble(0.2, 0.1, 30);
     }
   } else {
-    lastStickTime = 0;
+    stickHoldDir = '';
+    stickHoldStart = 0;
+    stickHoldMovedAt = 0;
   }
 
   // Right Joystick (Axes 2 & 3) -> Virtual PS5 Cursor
@@ -536,6 +582,130 @@ function pollGamepad(gp) {
     triggerHapticRumble(0.5, 0.3, 140);
   }
   lastButtonStates[16] = btnPS;
+}
+
+function sendMediaBridgeInput(payload) {
+  try {
+    const task = window.electronAPI?.mediaInput?.(payload);
+    if (task && typeof task.catch === 'function') task.catch(() => {});
+  } catch (e) {}
+}
+
+function pollMediaBridge(gp, now, stickDir) {
+  // D-pad / left stick: move focus forward or backward in the media app.
+  if (stickDir) {
+    const isNewPress = stickDir !== mediaNavHoldDir;
+    let fire = false;
+    if (isNewPress) {
+      mediaNavHoldDir = stickDir;
+      mediaNavHoldStart = now;
+      mediaNavLastAt = now;
+      fire = true;
+    } else if (now - mediaNavHoldStart >= STICK_NAV_HOLD_DELAY_MS && now - mediaNavLastAt >= STICK_NAV_REPEAT_MS) {
+      mediaNavLastAt = now;
+      fire = true;
+    }
+    if (fire) {
+      const forward = stickDir === 'right' || stickDir === 'down';
+      sendMediaBridgeInput({ type: 'key', key: forward ? 'tab' : 'backtab' });
+      triggerHapticRumble(0.16, 0.08, 24);
+    }
+  } else {
+    mediaNavHoldDir = '';
+    mediaNavHoldStart = 0;
+    mediaNavLastAt = 0;
+  }
+
+  // Right stick: move the real mouse pointer inside the media app.
+  const rx = gp.axes[2] || 0;
+  const ry = gp.axes[3] || 0;
+  const deadzone = 0.14;
+  const rxNorm = Math.abs(rx) > deadzone ? Math.sign(rx) * ((Math.abs(rx) - deadzone) / (1 - deadzone)) : 0;
+  const ryNorm = Math.abs(ry) > deadzone ? Math.sign(ry) * ((Math.abs(ry) - deadzone) / (1 - deadzone)) : 0;
+  if (rxNorm !== 0 || ryNorm !== 0) {
+    const dt = lastCursorFrameTime ? Math.min(40, now - lastCursorFrameTime) : 16;
+    lastCursorFrameTime = now;
+    const maxSpeed = Math.max(720, Math.min(1300, window.innerWidth * 0.62));
+    const ax = Math.sign(rxNorm) * Math.pow(Math.abs(rxNorm), 1.45);
+    const ay = Math.sign(ryNorm) * Math.pow(Math.abs(ryNorm), 1.45);
+    mediaMoveAccX += ax * maxSpeed * (dt / 1000);
+    mediaMoveAccY += ay * maxSpeed * (dt / 1000);
+    if (now - mediaMoveSentAt >= MEDIA_MOVE_INTERVAL_MS) {
+      const dx = Math.round(mediaMoveAccX);
+      const dy = Math.round(mediaMoveAccY);
+      if (dx !== 0 || dy !== 0) {
+        mediaMoveAccX -= dx;
+        mediaMoveAccY -= dy;
+        sendMediaBridgeInput({ type: 'pointer-move', dx, dy });
+      }
+      mediaMoveSentAt = now;
+    }
+  } else {
+    lastCursorFrameTime = 0;
+    mediaMoveAccX = 0;
+    mediaMoveAccY = 0;
+  }
+
+  // L2 / R2: click / double-click at the pointer.
+  const btnLT = Boolean(gp.buttons[6]?.pressed || (gp.buttons[6]?.value ?? 0) > 0.45);
+  if (btnLT && !mediaLastButtons[6]) {
+    sendMediaBridgeInput({ type: 'click', double: false });
+    triggerHapticRumble(0.24, 0.1, 40);
+  }
+  mediaLastButtons[6] = btnLT;
+
+  const btnRT = Boolean(gp.buttons[7]?.pressed || (gp.buttons[7]?.value ?? 0) > 0.45);
+  if (btnRT && !mediaLastButtons[7]) {
+    sendMediaBridgeInput({ type: 'click', double: true });
+    triggerHapticRumble(0.36, 0.18, 70);
+  }
+  mediaLastButtons[7] = btnRT;
+
+  // Cross: Enter / open the focused item.
+  const btnCross = Boolean(gp.buttons[0]?.pressed);
+  if (btnCross && !mediaLastButtons[0]) {
+    sendMediaBridgeInput({ type: 'key', key: 'enter' });
+    triggerHapticRumble(0.3, 0.15, 70);
+  }
+  mediaLastButtons[0] = btnCross;
+
+  // Circle: return to the MYRAA dashboard.
+  const btnCircle = Boolean(gp.buttons[1]?.pressed);
+  if (btnCircle && !mediaLastButtons[1]) {
+    closeMediaApp();
+    triggerHapticRumble(0.28, 0.14, 70);
+  }
+  mediaLastButtons[1] = btnCircle;
+
+  // Square: Alt+Left (go back inside the media app).
+  const btnSquare = Boolean(gp.buttons[2]?.pressed);
+  if (btnSquare && !mediaLastButtons[2]) {
+    sendMediaBridgeInput({ type: 'key', key: 'back' });
+  }
+  mediaLastButtons[2] = btnSquare;
+
+  // Triangle: Play / Pause.
+  const btnTriangle = Boolean(gp.buttons[3]?.pressed);
+  if (btnTriangle && !mediaLastButtons[3]) {
+    sendMediaBridgeInput({ type: 'key', key: 'playpause' });
+    triggerHapticRumble(0.24, 0.1, 50);
+  }
+  mediaLastButtons[3] = btnTriangle;
+
+  // L1 / R1: previous / next track.
+  const btnL1 = Boolean(gp.buttons[4]?.pressed);
+  if (btnL1 && !mediaLastButtons[4]) {
+    sendMediaBridgeInput({ type: 'key', key: 'prev' });
+    triggerHapticRumble(0.22, 0.1, 40);
+  }
+  mediaLastButtons[4] = btnL1;
+
+  const btnR1 = Boolean(gp.buttons[5]?.pressed);
+  if (btnR1 && !mediaLastButtons[5]) {
+    sendMediaBridgeInput({ type: 'key', key: 'next' });
+    triggerHapticRumble(0.22, 0.1, 40);
+  }
+  mediaLastButtons[5] = btnR1;
 }
 
 /* --------------------------------------------------------------------------

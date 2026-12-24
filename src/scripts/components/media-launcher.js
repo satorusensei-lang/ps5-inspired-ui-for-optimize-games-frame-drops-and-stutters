@@ -155,8 +155,8 @@ export async function openMediaApp(app, customUrl = '') {
     detail: {
       title: `📺 ${app.title}`,
       subtitle: customUrl
-        ? 'Opening section in dedicated app mode • Press ESC or ○ Circle to return'
-        : 'Running in dedicated app mode • Press ESC or ○ Circle to return'
+        ? 'Opening section • Controller: D-pad / stick to move, right stick pointer, L2 click, ○ Circle returns'
+        : 'Controller: D-pad / stick to move • Right stick pointer • L2 click • △ Play/Pause • ○ Circle returns'
     }
   }));
 }

@@ -18,6 +18,149 @@ const DISCOVERY_TTL_MS = 5 * 60 * 1000;
 
 let activeMediaSession = null;
 
+// ---------------------------------------------------------------------------
+// Media app controller bridge
+// External media windows (browser --app= windows, Spotify, VLC, etc.) do not
+// read gamepads. MYRAA translates controller input into real keyboard/mouse
+// events for the tracked media window through one persistent PowerShell agent.
+// ---------------------------------------------------------------------------
+const INPUT_AGENT_SCRIPT = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class MyraaInputAgent {
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT lpPoint);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  public struct POINT { public int X; public int Y; }
+  public static void Key(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 2, UIntPtr.Zero); }
+  public static void Combo(byte mod, byte vk) { keybd_event(mod, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 2, UIntPtr.Zero); keybd_event(mod, 0, 2, UIntPtr.Zero); }
+  public static void Move(int dx, int dy) { POINT p; if (GetCursorPos(out p)) SetCursorPos(p.X + dx, p.Y + dy); }
+  public static void Click() { mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero); }
+  public static void DoubleClick() { Click(); System.Threading.Thread.Sleep(60); Click(); }
+}
+'@ -ErrorAction SilentlyContinue
+[Console]::Out.WriteLine('READY')
+[Console]::Out.Flush()
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  $parts = $line.Trim().Split(' ')
+  if ($parts.Length -lt 2) { continue }
+  $target = [IntPtr]::new([Int64]$parts[0])
+  if ([MyraaInputAgent]::GetForegroundWindow() -ne $target) { continue }
+  try {
+    switch ($parts[1]) {
+      'K' { [MyraaInputAgent]::Key([byte][int]$parts[2]) }
+      'KS' { [MyraaInputAgent]::Combo(0x10, [byte][int]$parts[2]) }
+      'KA' { [MyraaInputAgent]::Combo(0x12, [byte][int]$parts[2]) }
+      'M' { [MyraaInputAgent]::Move([int]$parts[2], [int]$parts[3]) }
+      'C' { [MyraaInputAgent]::Click() }
+      'D' { [MyraaInputAgent]::DoubleClick() }
+    }
+  } catch {}
+}
+`;
+
+let inputAgent = null;
+let inputAgentIdleTimer = null;
+
+function stopInputAgent() {
+  if (inputAgentIdleTimer) {
+    clearTimeout(inputAgentIdleTimer);
+    inputAgentIdleTimer = null;
+  }
+  if (inputAgent) {
+    const child = inputAgent;
+    inputAgent = null;
+    try { child.stdin.write('\n'); } catch (e) {}
+    try { child.stdin.end(); } catch (e) {}
+    try { child.kill(); } catch (e) {}
+  }
+}
+
+function touchInputAgentIdle() {
+  if (inputAgentIdleTimer) clearTimeout(inputAgentIdleTimer);
+  inputAgentIdleTimer = setTimeout(() => stopInputAgent(), 120000);
+  if (inputAgentIdleTimer.unref) inputAgentIdleTimer.unref();
+}
+
+function ensureInputAgent() {
+  if (process.platform !== 'win32') return null;
+  touchInputAgentIdle();
+  if (inputAgent && inputAgent.exitCode === null && !inputAgent.killed) return inputAgent;
+  try {
+    const encoded = Buffer.from(INPUT_AGENT_SCRIPT, 'utf16le').toString('base64');
+    const child = child_process.spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+      { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true }
+    );
+    child.on('error', () => { if (inputAgent === child) inputAgent = null; });
+    child.on('exit', () => { if (inputAgent === child) inputAgent = null; });
+    child.stdin.on('error', () => {});
+    inputAgent = child;
+    return child;
+  } catch (e) {
+    return null;
+  }
+}
+
+function sendInputCommand(cmd, args = []) {
+  if (!activeMediaSession) return { success: false };
+  const hwnd = Number(activeMediaSession.hwnd || 0);
+  if (!hwnd) return { success: false };
+  const agent = ensureInputAgent();
+  if (!agent || !agent.stdin || agent.stdin.destroyed) return { success: false };
+  try {
+    agent.stdin.write(`${hwnd} ${cmd}${args.length ? ' ' + args.join(' ') : ''}\n`);
+    return { success: true };
+  } catch (e) {
+    return { success: false };
+  }
+}
+
+const MEDIA_KEY_VK = {
+  tab: 0x09,
+  enter: 0x0D,
+  escape: 0x1B,
+  space: 0x20,
+  backspace: 0x08,
+  left: 0x25,
+  up: 0x26,
+  right: 0x27,
+  down: 0x28,
+  playpause: 0xB3,
+  next: 0xB0,
+  prev: 0xB1
+};
+
+function handleMediaInput(payload = {}) {
+  if (process.platform !== 'win32' || !activeMediaSession) return { success: false };
+  const type = String(payload?.type || '');
+  if (type === 'key') {
+    const key = String(payload?.key || '').toLowerCase();
+    if (key === 'backtab') return sendInputCommand('KS', [MEDIA_KEY_VK.tab]);
+    if (key === 'back') return sendInputCommand('KA', [0x25]);
+    const vk = MEDIA_KEY_VK[key];
+    if (!vk) return { success: false };
+    return sendInputCommand('K', [vk]);
+  }
+  if (type === 'pointer-move') {
+    const dx = Math.max(-240, Math.min(240, Math.round(Number(payload?.dx) || 0)));
+    const dy = Math.max(-240, Math.min(240, Math.round(Number(payload?.dy) || 0)));
+    if (!dx && !dy) return { success: true };
+    return sendInputCommand('M', [dx, dy]);
+  }
+  if (type === 'click') {
+    return sendInputCommand(payload?.double ? 'D' : 'C');
+  }
+  return { success: false };
+}
+
 function getBrowserCandidates() {
   const pf = process.env.ProgramFiles || 'C:\\Program Files';
   const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
@@ -363,6 +506,7 @@ async function closeMediaWindow() {
   }
   const pid = Number(activeMediaSession.pid || 0);
   activeMediaSession = null;
+  stopInputAgent();
 
   if (hwnd) {
     // Send WM_CLOSE (0x0010) to only the tracked media window instead of killing the entire browser
@@ -500,6 +644,9 @@ async function launchMediaTarget({ id, url, title, preferNative = true } = {}, {
       if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
     } catch (e) {}
   }
+
+  // Warm up the controller input agent while the media window opens.
+  ensureInputAgent();
 
   // 1. Native executable (e.g. Spotify.exe, vlc.exe, Plex.exe)
   if (preferNative && appMeta.execPath && fs.existsSync(appMeta.execPath)) {
@@ -665,5 +812,6 @@ module.exports = {
   closeMediaWindow,
   getNowPlaying,
   sendMediaControl,
+  handleMediaInput,
   getActiveMediaSession
 };

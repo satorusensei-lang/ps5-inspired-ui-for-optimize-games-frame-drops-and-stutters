@@ -69,6 +69,9 @@ try {
   app.commandLine.appendSwitch('enable-gpu-rasterization');
   app.commandLine.appendSwitch('enable-zero-copy');
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+  // Keep controller polling and UI timers live while a media app window covers MYRAA.
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+  app.commandLine.appendSwitch('disable-renderer-backgrounding');
 } catch (e) {}
 
 protocol.registerSchemesAsPrivileged([
@@ -7859,6 +7862,11 @@ ipcMain.handle('media:now-playing', async (event) => {
 ipcMain.handle('media:control', async (event, action) => {
   if (!isTrustedIpcSender(event)) return { success: false };
   return mediaIntegration.sendMediaControl(action);
+});
+
+ipcMain.handle('media:input', async (event, payload = {}) => {
+  if (!isTrustedIpcSender(event)) return { success: false };
+  return mediaIntegration.handleMediaInput(payload);
 });
 
 ipcMain.handle('discord:open', async (event) => {

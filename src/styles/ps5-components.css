@@ -51,6 +51,13 @@ body.ps5-gamepad-active .ps5-tab:focus {
   font-weight: 700;
 }
 
+/* Header tabs show focus with white text, not a rectangle outline */
+.ps5-tab:focus,
+.ps5-tab:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .ps5-header-right {
   display: flex;
   align-items: center;

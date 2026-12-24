@@ -25,7 +25,17 @@
 
 ---
 
-## Current Release: v1.1.17 (Crystal Glass UI Sounds)
+## Current Release: v1.1.18 (Controller in Media Apps, Stick Speed, Tab Outline)
+
+### Highlights
+- **Controller in Media Apps**: The controller now works inside media app windows (YouTube, YouTube Music, Spotify, Netflix, Twitch, Apple TV, Crunchyroll, VLC, Plex). D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA.
+- **Normal Stick Speed**: A short push on the left stick or D-pad now moves one card. Auto-repeat waits 0.42 s, then repeats every 0.22 s, instead of every 0.11 s. The stick deadzone is higher too (0.5 instead of 0.38).
+- **No Box on Games and Media Tabs**: Navigating up to the Games and Media tabs no longer draws a white rectangle outline around the tab.
+- **Previous Release (v1.1.17)**: All interface sounds use the Crystal Glass style.
+
+---
+
+## Previous Release: v1.1.17 (Crystal Glass UI Sounds)
 
 ### Highlights
 - **New Crystal Glass Sound Style**: All interface sounds now use clean glass-bell tones with soft shimmer tails — navigation ticks, select and back chimes, error beep, notifications, trophy fanfare, Control Center, panel opens, hover motif, startup chime, and boot chord for every theme.
