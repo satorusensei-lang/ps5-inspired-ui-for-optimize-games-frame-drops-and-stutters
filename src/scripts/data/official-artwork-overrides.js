@@ -27,6 +27,13 @@ function assetsFor(slug) {
 // Ordered from most specific to least specific. First match wins.
 export const CURATED_OFFICIAL_ARTWORK = [
   {
+    slug: 'fortuneseller',
+    ids: ['epic_ea0afb218ebf460b9916422014a09388', 'pc_steam_3874000'],
+    match: (g, title) => title === 'fortune seller' || title === 'fortuneseller',
+    assets: assetsFor('fortuneseller'),
+    source: 'Kiwick Official Key Art (Steam / Epic Games)'
+  },
+  {
     slug: 'sandrockmultiplayer',
     ids: ['epic_47cc2a272ccf40d2b2bc651a1eefa9cc'],
     match: (g, title) => title.includes('sandrock multiplayer') || title.includes('sandrockmultiplayer'),

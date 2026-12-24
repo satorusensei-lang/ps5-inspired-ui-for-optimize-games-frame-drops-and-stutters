@@ -799,6 +799,39 @@ export async function composeSquareCardTile(heroUrl, logoUrls = [], size = 600) 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
+    // Find the complete official logo first (first valid candidate wins)
+    let logoImg = null;
+    for (const candidate of logoUrls) {
+      if (!candidate || typeof candidate !== 'string' || isGeneratedWordmarkLogo(candidate)) continue;
+      try {
+        logoImg = await loadImageElement(candidate);
+        if (logoImg) break;
+      } catch (e) {}
+    }
+
+    // Some games (mostly Epic-only titles) have no transparent logo file: the title
+    // mark is painted into the key art itself. A square crop would cut that mark, so
+    // keep the whole background visible on a blurred, darkened fill of the same art.
+    if (!logoImg) {
+      try {
+        ctx.save();
+        ctx.filter = 'blur(26px)';
+        const bleed = 1.18;
+        const bScale = Math.max(size / heroImg.naturalWidth, size / heroImg.naturalHeight) * bleed;
+        const bW = heroImg.naturalWidth * bScale;
+        const bH = heroImg.naturalHeight * bScale;
+        ctx.drawImage(heroImg, (size - bW) / 2, (size - bH) / 2, bW, bH);
+      } catch (e) {}
+      ctx.restore();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(0, 0, size, size);
+      const fit = Math.min(size / heroImg.naturalWidth, size / heroImg.naturalHeight);
+      const fW = heroImg.naturalWidth * fit;
+      const fH = heroImg.naturalHeight * fit;
+      ctx.drawImage(heroImg, (size - fW) / 2, (size - fH) / 2, fW, fH);
+      return canvas.toDataURL('image/jpeg', 0.92);
+    }
+
     // Full-bleed square crop from the wide background (keeps the main subject centered)
     const scale = Math.max(size / heroImg.naturalWidth, size / heroImg.naturalHeight);
     const drawW = heroImg.naturalWidth * scale;
@@ -825,29 +858,19 @@ export async function composeSquareCardTile(heroUrl, logoUrls = [], size = 600) 
     ctx.fillRect(size * 0.84, 0, size * 0.16, size);
 
     // Draw the complete official logo, fitted inside the card
-    let logoImg = null;
-    for (const candidate of logoUrls) {
-      if (!candidate || typeof candidate !== 'string' || isGeneratedWordmarkLogo(candidate)) continue;
-      try {
-        logoImg = await loadImageElement(candidate);
-        if (logoImg) break;
-      } catch (e) {}
-    }
-    if (logoImg) {
-      const maxW = size * 0.74;
-      const maxH = size * 0.3;
-      const lScale = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight);
-      const lw = logoImg.naturalWidth * lScale;
-      const lh = logoImg.naturalHeight * lScale;
-      const lx = (size - lw) / 2;
-      const ly = size - size * 0.085 - lh;
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetY = 4;
-      ctx.drawImage(logoImg, lx, ly, lw, lh);
-      ctx.restore();
-    }
+    const maxW = size * 0.74;
+    const maxH = size * 0.3;
+    const lScale = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight);
+    const lw = logoImg.naturalWidth * lScale;
+    const lh = logoImg.naturalHeight * lScale;
+    const lx = (size - lw) / 2;
+    const ly = size - size * 0.085 - lh;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 4;
+    ctx.drawImage(logoImg, lx, ly, lw, lh);
+    ctx.restore();
 
     return canvas.toDataURL('image/jpeg', 0.92);
   } catch (e) {
@@ -1208,7 +1231,7 @@ export async function downloadOfficialArtworkInBackground(game, quiet = false) {
 }
 
 const verifiedArtworkCache = new Map();
-const CARD_REPAIR_STORE_KEY = 'ps5_composed_square_cards_v1';
+const CARD_REPAIR_STORE_KEY = 'ps5_composed_square_cards_v2';
 
 function readCardRepairMap() {
   try { return JSON.parse(localStorage.getItem(CARD_REPAIR_STORE_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -1219,8 +1242,10 @@ function writeCardRepairMap(map) {
 }
 
 /**
- * One-time repair for game cards that were cut from tall portrait covers.
- * Rebuilds each cached card from the game's own background and full logo.
+ * One-time repair for game cards that were cut from tall portrait covers, or
+ * cropped so a title logo painted into the background was cut off.
+ * Rebuilds each cached card from the game's own background and full logo
+ * (logo-less games get the complete background on a blurred square fill).
  */
 async function upgradeCroppedGameCards(gamesList = []) {
   if (!Array.isArray(gamesList) || typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -1228,7 +1253,9 @@ async function upgradeCroppedGameCards(gamesList = []) {
   const targets = gamesList.filter(g => {
     if (!g || !g.id || g.isStore || g.isExplore || g.isLibrary || g.isMedia) return false;
     if (isUserCustomArtwork(g)) return false;
-    if (!g.heroBg || !g.logoImg || !g.tileIcon) return false;
+    // Curated official artwork is already verified local art; never overwrite it
+    if (findCuratedOfficialArtwork(g)) return false;
+    if (!g.heroBg || !g.tileIcon) return false;
     if (repairMap[g.id]) return false;
     return /^(https?:\/\/|\/assets\/cache\/|\/api\/pc\/asset)/i.test(String(g.tileIcon));
   });
@@ -1261,6 +1288,19 @@ async function upgradeCroppedGameCards(gamesList = []) {
       } catch (e) {}
       if (!newTileUrl) continue;
       if (!newTileUrl.includes('?')) newTileUrl += `?t=${Date.now()}`;
+
+      // Do not overwrite artwork that was switched (for example to curated art) while composing
+      const currentGames = typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES;
+      const currentLive = currentGames.find(g => g && g.id === game.id);
+      if (currentLive && currentLive.tileIcon && String(currentLive.tileIcon) !== String(game.tileIcon)) continue;
+      try {
+        const rawNow = localStorage.getItem('ps5_synced_pc_games');
+        if (rawNow) {
+          const listNow = JSON.parse(rawNow);
+          const matchNow = listNow.find(x => x && x.id === game.id);
+          if (matchNow && matchNow.tileIcon && String(matchNow.tileIcon) !== String(game.tileIcon)) continue;
+        }
+      } catch (e) {}
 
       repairMap[game.id] = Date.now();
       writeCardRepairMap(repairMap);

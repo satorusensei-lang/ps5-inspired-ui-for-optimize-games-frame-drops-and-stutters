@@ -25,7 +25,17 @@
 
 ---
 
-## Current Release: v1.1.20 (Controller in Discord Desktop — fix)
+## Current Release: v1.1.21 (Fortune Seller Artwork and Card Repair)
+
+### Highlights
+- **Fortune Seller Logo and Card**: Fortune Seller now uses its official key art, a clean transparent "FORTUNE —SELLER—" logo, and a 600×600 card that shows the complete logo instead of a cut card.
+- **Cards Without a Logo**: If a game has no transparent logo file (the title is painted into the background art), the new card keeps the whole background on a blurred square fill, so the logo is not cut off.
+- **Automatic Card Repair for All Games**: Existing cached cards are rebuilt once, including logo-less cards and cards that are not square (for example, a 300×450 card). Curated official cards are never overwritten.
+- **Previous Release (v1.1.20)**: Controller bridge fixes in the Discord desktop app.
+
+---
+
+## Previous Release: v1.1.20 (Controller in Discord Desktop — fix)
 
 ### Highlights
 - **Controller in Discord Desktop (fix)**: Discord takes longer to open than MYRAA's focus wait, so the controller bridge was never connected to Discord and no button or stick worked there. MYRAA now connects the bridge as soon as Discord opens, even before its window appears, and sends input to the front Discord window by app name. Circle now closes the real Discord window (not the short update splash window) and returns to MYRAA. The same app-name match also stops a stale window handle from dropping input in the other media apps.

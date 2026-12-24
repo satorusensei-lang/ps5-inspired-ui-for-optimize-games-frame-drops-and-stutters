@@ -4,6 +4,14 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.21] - 2026-12-24
+
+### Fixed
+
+- **Fortune Seller Logo and Card**: Fortune Seller had no transparent logo, and its square card was cut from the key art, so the "FORTUNE —SELLER—" title was cut off. The game now uses the official key art, a clean transparent logo taken from that art, and a 600×600 card that shows the full logo.
+- **Cards Without a Logo**: When a game has no transparent logo file and the title is painted into the background art, the new card keeps the complete background on a blurred square fill instead of cutting the logo off.
+- **Automatic Card Repair for All Games**: The one-time card repair now also rebuilds logo-less cards and cards that are not square (for example, a 300×450 card). Curated official cards are never overwritten.
+
 ## [1.1.20] - 2026-12-24
 
 ### Fixed
