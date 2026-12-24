@@ -112,6 +112,18 @@ function watchForDiscordIdleExit() {
   }, 500);
 }
 
+// Discord Desktop runs in its own window. Mark it as the open media app so the
+// controller bridge sends gamepad input to Discord while it has focus.
+export function markDiscordAppOpen() {
+  isMediaOpen = true;
+  currentMediaApp = { id: 'discord', title: 'Discord' };
+  document.body.classList.add('game-boost-idle');
+  watchForDiscordIdleExit();
+  try {
+    window.dispatchEvent(new CustomEvent('ps5-media-bridge-resume'));
+  } catch (e) {}
+}
+
 export async function openMediaApp(app, customUrl = '') {
   if (!app) return;
   const now = Date.now();
@@ -130,8 +142,13 @@ export async function openMediaApp(app, customUrl = '') {
     try {
       const res = await window.electronAPI.openDiscord();
       if (res?.success) {
-        isMediaOpen = false;
         ps5Audio.playBootChord();
+        if (res.method === 'desktop') {
+          markDiscordAppOpen();
+        } else {
+          isMediaOpen = false;
+          clearDiscordIdleNow();
+        }
         return;
       }
     } catch (e) {}
@@ -188,6 +205,10 @@ export async function closeMediaApp() {
 
   const modal = document.getElementById('ps5-media-app-modal');
   modal?.classList.remove('active');
+
+  if (currentMediaApp?.id === 'discord') {
+    clearDiscordIdleNow();
+  }
 
   isMediaOpen = false;
   currentMediaApp = null;

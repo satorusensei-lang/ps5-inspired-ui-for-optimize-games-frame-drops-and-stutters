@@ -138,8 +138,41 @@ const MEDIA_KEY_VK = {
   prev: 0xB1
 };
 
-function handleMediaInput(payload = {}) {
+async function resolveSessionHwnd() {
+  if (!activeMediaSession) return 0;
+  let hwnd = Number(activeMediaSession.hwnd || 0);
+  if (!hwnd && activeMediaSession.titleHint && Array.isArray(activeMediaSession.processNames)) {
+    const found = await findWindowByTitleOrProcess(activeMediaSession.titleHint, activeMediaSession.processNames);
+    if (found?.Hwnd) {
+      hwnd = Number(found.Hwnd);
+      activeMediaSession.hwnd = hwnd;
+      activeMediaSession.pid = Number(found.Id || activeMediaSession.pid || 0);
+    }
+  }
+  return hwnd;
+}
+
+// Discord Desktop uses its own open flow (discord:open), so the main process
+// registers its window here to give it the same controller bridge as other
+// media apps.
+function setDiscordSession({ hwnd = 0, pid = 0 } = {}) {
+  activeMediaSession = {
+    id: 'discord',
+    title: 'Discord',
+    titleHint: 'Discord',
+    processNames: ['discord', 'discordptb', 'discordcanary'],
+    pid: Number(pid || 0),
+    hwnd: Number(hwnd || 0),
+    startedAt: Date.now()
+  };
+  ensureInputAgent();
+  return { success: true, hwnd: Number(hwnd || 0) };
+}
+
+async function handleMediaInput(payload = {}) {
   if (process.platform !== 'win32' || !activeMediaSession) return { success: false };
+  const hwnd = await resolveSessionHwnd();
+  if (!hwnd) return { success: false };
   const type = String(payload?.type || '');
   if (type === 'key') {
     const key = String(payload?.key || '').toLowerCase();
@@ -813,5 +846,6 @@ module.exports = {
   getNowPlaying,
   sendMediaControl,
   handleMediaInput,
+  setDiscordSession,
   getActiveMediaSession
 };

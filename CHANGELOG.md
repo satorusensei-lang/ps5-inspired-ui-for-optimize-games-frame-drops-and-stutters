@@ -4,6 +4,12 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.19] - 2026-12-24
+
+### Fixed
+
+- **Controller in Discord Desktop**: The controller now works inside the Discord desktop app, the same way it works in YouTube, Spotify, and the other media apps. MYRAA now hands the Discord window to the media controller bridge when Discord opens: D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA. This covers Discord opened from Media and from the Discord Messages card in Game Hub.
+
 ## [1.1.18] - 2026-12-24
 
 ### Fixed

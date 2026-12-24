@@ -7558,7 +7558,7 @@ async function isDiscordProcessRunning() {
 }
 
 async function tryFocusDiscordWindow(procBase = 'Discord', timeoutMs = 0) {
-  if (process.platform !== 'win32') return false;
+  if (process.platform !== 'win32') return { focused: false, hwnd: 0, pid: 0 };
   const maxLoops = timeoutMs > 0 ? Math.max(1, Math.ceil(timeoutMs / 150)) : 1;
   const safeProcBase = String(procBase || 'Discord').replace(/'/g, "''").toLowerCase();
   const focusPs = `
@@ -7641,7 +7641,7 @@ for ($i = 0; $i -lt ${maxLoops}; $i++) {
         [void][MyraaDiscordFocus]::AttachThreadInput($fgThread, $myThread, $false)
       }
     }
-    "FOCUSED"
+    "FOCUSED $($best.Hwnd) $($best.Id)"
     break
   }
   ${maxLoops > 1 ? 'Start-Sleep -Milliseconds 150' : ''}
@@ -7653,9 +7653,14 @@ for ($i = 0; $i -lt ${maxLoops}; $i++) {
       ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', focusPs],
       { windowsHide: true, timeout: Math.max(4000, timeoutMs + 2500) }
     );
-    return /FOCUSED/.test(String(stdout || ''));
+    const match = /FOCUSED(?:\s+(\d+)\s+(\d+))?/.exec(String(stdout || ''));
+    return {
+      focused: Boolean(match),
+      hwnd: Number(match?.[1] || 0),
+      pid: Number(match?.[2] || 0)
+    };
   } catch {
-    return false;
+    return { focused: false, hwnd: 0, pid: 0 };
   }
 }
 
@@ -7885,16 +7890,30 @@ ipcMain.handle('discord:open', async (event) => {
         // responsive if Discord hides to tray while still owning the foreground.
         startDiscordWindowWatch();
 
+        let discordHwnd = 0;
+        let discordPid = 0;
+        const applyFocusResult = (res) => {
+          if (res?.hwnd) discordHwnd = res.hwnd;
+          if (res?.pid) discordPid = res.pid;
+          return Boolean(res?.focused);
+        };
+        const finishDesktop = (focused) => {
+          // Hand the window to the controller bridge so the gamepad also works
+          // inside Discord, the same way it works in the other media apps.
+          if (discordHwnd) mediaIntegration.setDiscordSession({ hwnd: discordHwnd, pid: discordPid });
+          return { success: true, method: 'desktop', focused, hwnd: discordHwnd };
+        };
+
         if (alreadyRunning) {
           ensureMainWindowBehindExternalApp();
-          let focused = await tryFocusDiscordWindow(procBase);
+          let focused = applyFocusResult(await tryFocusDiscordWindow(procBase));
           if (!focused) {
             // A running Discord often refuses ShowWindow while in the tray; the
             // deep link asks Discord itself to reveal the channel window again.
             try {
               await shell.openExternal('discord://-/channels/@me');
             } catch (e) {}
-            focused = await tryFocusDiscordWindow(procBase, 4000);
+            focused = applyFocusResult(await tryFocusDiscordWindow(procBase, 4000));
           }
           if (!focused) {
             // Discord may be minimized to the system tray with MainWindowHandle == 0.
@@ -7910,13 +7929,13 @@ ipcMain.handle('discord:open', async (event) => {
               c.unref();
             };
             try { spawnDiscord(); } catch (e) {}
-            focused = await tryFocusDiscordWindow(procBase, 5000);
+            focused = applyFocusResult(await tryFocusDiscordWindow(procBase, 5000));
           }
           if (focused) {
-            return { success: true, method: 'desktop', focused: true };
+            return finishDesktop(true);
           }
           // Even if MainWindowHandle wasn't reported yet, Discord was spawned — keep MYRAA behind it
-          return { success: true, method: 'desktop', focused: false };
+          return finishDesktop(false);
         }
 
         const child = child_process.spawn(updateExe, ['--processStart', exeName], {
@@ -7929,8 +7948,8 @@ ipcMain.handle('discord:open', async (event) => {
 
         // Keep MYRAA open underneath and bring Discord to the front once ready
         ensureMainWindowBehindExternalApp();
-        const focused = await tryFocusDiscordWindow(procBase, 7000);
-        return { success: true, method: 'desktop', focused };
+        const focused = applyFocusResult(await tryFocusDiscordWindow(procBase, 7000));
+        return finishDesktop(focused);
       }
 
       ensureMainWindowBehindExternalApp();

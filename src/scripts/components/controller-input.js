@@ -209,6 +209,7 @@ export function initControllerInput() {
     if (!document.hidden) startGamepadPolling();
   });
   window.addEventListener('focus', () => startGamepadPolling());
+  window.addEventListener('ps5-media-bridge-resume', () => startGamepadPolling());
   if (typeof MutationObserver === 'function' && document.body) {
     const idleObserver = new MutationObserver(() => {
       if (!document.body.classList.contains('game-boost-idle')) {
@@ -301,8 +302,9 @@ function runGamepadTick() {
   gamepadPollRaf = null;
   gamepadIdleTimer = null;
 
-  // Pause Chromium HID gamepad polling while minimized or running a launched game so controller input never contends with the game
-  if (isRunning() || document.hidden || document.body.classList.contains('game-boost-idle')) {
+  // Pause Chromium HID gamepad polling while minimized or running a launched game so controller input never contends with the game.
+  // Keep polling while a media app (including Discord Desktop) owns the controller bridge.
+  if (isGamepadPollingPaused()) {
     return;
   }
 
@@ -336,8 +338,17 @@ function runGamepadTick() {
   }
 }
 
+function isMediaBridgePossible() {
+  return isMediaAppOpen() && Boolean(window.electronAPI?.mediaInput);
+}
+
+function isGamepadPollingPaused() {
+  const idle = document.body.classList.contains('game-boost-idle');
+  return isRunning() || document.hidden || (idle && !isMediaBridgePossible());
+}
+
 function startGamepadPolling() {
-  if (isRunning() || document.hidden || document.body.classList.contains('game-boost-idle')) {
+  if (isGamepadPollingPaused()) {
     clearScheduledGamepadPoll();
     return;
   }

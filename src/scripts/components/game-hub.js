@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { syncRealtimeStoreStats } from '../services/store-sync-service.js';
+import { markDiscordAppOpen } from './media-launcher.js';
 import { getPS5Games } from '../data/ps5-games-data.js';
 
 const HUB_CARD_SELECTOR = '#ps5-hub-widgets .ps5-hub-card';
@@ -1138,7 +1139,11 @@ function activateCard(card) {
           document.body.classList.add('game-boost-idle');
           const restoreIdle = () => document.body.classList.remove('game-boost-idle');
           window.addEventListener('focus', restoreIdle, { once: true });
-          window.electronAPI.openDiscord().catch(() => { restoreIdle(); });
+          window.electronAPI.openDiscord()
+            .then((res) => {
+              if (res?.success && res.method === 'desktop') markDiscordAppOpen();
+            })
+            .catch(() => { restoreIdle(); });
         } else {
           notify('Discord Messages', 'Opening Discord...');
           window.open('https://discord.com/channels/@me', '_blank', 'noopener');

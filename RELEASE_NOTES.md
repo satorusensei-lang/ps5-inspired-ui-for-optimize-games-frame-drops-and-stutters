@@ -25,7 +25,15 @@
 
 ---
 
-## Current Release: v1.1.18 (Controller in Media Apps, Stick Speed, Tab Outline)
+## Current Release: v1.1.19 (Controller in Discord Desktop)
+
+### Highlights
+- **Controller in Discord Desktop**: The controller now works inside the Discord desktop app, the same way it works in YouTube, Spotify, and the other media apps. D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA. Discord opened from Media and from the Discord Messages card in Game Hub both use the bridge.
+- **Previous Release (v1.1.18)**: The controller works in media app windows, left stick moves one card per push, and the Games and Media tabs no longer draw a white box.
+
+---
+
+## Previous Release: v1.1.18 (Controller in Media Apps, Stick Speed, Tab Outline)
 
 ### Highlights
 - **Controller in Media Apps**: The controller now works inside media app windows (YouTube, YouTube Music, Spotify, Netflix, Twitch, Apple TV, Crunchyroll, VLC, Plex). D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA.
