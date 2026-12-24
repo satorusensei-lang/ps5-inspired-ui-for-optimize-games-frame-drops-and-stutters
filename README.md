@@ -5,6 +5,10 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.20
+
+- **Controller in Discord Desktop (fix)**: Discord takes longer to open than MYRAA's focus wait, so the controller bridge was never connected to Discord and no button or stick worked there. MYRAA now connects the bridge as soon as Discord opens, even before its window appears, and sends input to the front Discord window by app name. Circle now closes the real Discord window (not the short update splash window) and returns to MYRAA.
+
 ## What's New in v1.1.19
 
 - **Controller in Discord Desktop**: The controller now works inside the Discord desktop app, the same way it works in YouTube, Spotify, and the other media apps. MYRAA hands the Discord window to the media controller bridge when Discord opens from Media or from the Discord Messages card in Game Hub. Circle returns to MYRAA.

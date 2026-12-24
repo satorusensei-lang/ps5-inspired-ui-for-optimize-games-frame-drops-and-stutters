@@ -4,6 +4,12 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.20] - 2026-12-24
+
+### Fixed
+
+- **Controller in Discord Desktop (fix)**: Discord takes longer to open than MYRAA's focus wait, so the controller bridge was never connected to Discord and no button or stick worked there. MYRAA now connects the bridge as soon as Discord opens, even before its window appears, and sends input to the front Discord window by app name. Circle now closes the real Discord window (not the short update splash window) and returns to MYRAA. The same app-name match also stops a stale window handle from dropping input in the other media apps.
+
 ## [1.1.19] - 2026-12-24
 
 ### Fixed

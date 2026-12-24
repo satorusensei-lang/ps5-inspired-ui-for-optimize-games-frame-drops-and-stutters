@@ -7900,7 +7900,10 @@ ipcMain.handle('discord:open', async (event) => {
         const finishDesktop = (focused) => {
           // Hand the window to the controller bridge so the gamepad also works
           // inside Discord, the same way it works in the other media apps.
-          if (discordHwnd) mediaIntegration.setDiscordSession({ hwnd: discordHwnd, pid: discordPid });
+          // Discord can take longer than the focus wait to show its window, so
+          // register the session even without a window handle; the bridge then
+          // matches the foreground Discord window by process name.
+          mediaIntegration.setDiscordSession({ hwnd: discordHwnd, pid: discordPid });
           return { success: true, method: 'desktop', focused, hwnd: discordHwnd };
         };
 

@@ -35,7 +35,9 @@ public class MyraaInputAgent {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT lpPoint);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   public struct POINT { public int X; public int Y; }
+  public static int ForegroundPid() { uint pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return (int)pid; }
   public static void Key(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 2, UIntPtr.Zero); }
   public static void Combo(byte mod, byte vk) { keybd_event(mod, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 2, UIntPtr.Zero); keybd_event(mod, 0, 2, UIntPtr.Zero); }
   public static void Move(int dx, int dy) { POINT p; if (GetCursorPos(out p)) SetCursorPos(p.X + dx, p.Y + dy); }
@@ -50,8 +52,17 @@ while ($true) {
   if ($null -eq $line) { break }
   $parts = $line.Trim().Split(' ')
   if ($parts.Length -lt 2) { continue }
-  $target = [IntPtr]::new([Int64]$parts[0])
-  if ([MyraaInputAgent]::GetForegroundWindow() -ne $target) { continue }
+  $head = $parts[0].Split('|')
+  $target = [IntPtr]::new([Int64]$head[0])
+  if ([MyraaInputAgent]::GetForegroundWindow() -ne $target) {
+    if ($head.Length -lt 2 -or -not $head[1]) { continue }
+    $fgPid = [MyraaInputAgent]::ForegroundPid()
+    if ($fgPid -le 0) { continue }
+    $fgProc = (Get-Process -Id $fgPid -ErrorAction SilentlyContinue).ProcessName
+    if (-not $fgProc) { continue }
+    $allowed = $head[1].ToLowerInvariant().Split(',')
+    if ($allowed -notcontains $fgProc.ToLowerInvariant()) { continue }
+  }
   try {
     switch ($parts[1]) {
       'K' { [MyraaInputAgent]::Key([byte][int]$parts[2]) }
@@ -112,11 +123,15 @@ function ensureInputAgent() {
 function sendInputCommand(cmd, args = []) {
   if (!activeMediaSession) return { success: false };
   const hwnd = Number(activeMediaSession.hwnd || 0);
-  if (!hwnd) return { success: false };
+  const processNames = Array.isArray(activeMediaSession.processNames)
+    ? activeMediaSession.processNames.map((n) => String(n || '').trim().toLowerCase()).filter(Boolean)
+    : [];
+  if (!hwnd && processNames.length === 0) return { success: false };
   const agent = ensureInputAgent();
   if (!agent || !agent.stdin || agent.stdin.destroyed) return { success: false };
   try {
-    agent.stdin.write(`${hwnd} ${cmd}${args.length ? ' ' + args.join(' ') : ''}\n`);
+    // Format: <hwnd>|<process names> <command> [args]
+    agent.stdin.write(`${hwnd}|${processNames.join(',')} ${cmd}${args.length ? ' ' + args.join(' ') : ''}\n`);
     return { success: true };
   } catch (e) {
     return { success: false };
@@ -171,8 +186,16 @@ function setDiscordSession({ hwnd = 0, pid = 0 } = {}) {
 
 async function handleMediaInput(payload = {}) {
   if (process.platform !== 'win32' || !activeMediaSession) return { success: false };
-  const hwnd = await resolveSessionHwnd();
-  if (!hwnd) return { success: false };
+  const processNames = Array.isArray(activeMediaSession.processNames)
+    ? activeMediaSession.processNames.filter(Boolean)
+    : [];
+  // Sessions that list their process names still work with a missing or stale
+  // window handle: the input agent then accepts the foreground window that
+  // belongs to that process (for example Discord after its slow first start).
+  const hwnd = processNames.length > 0
+    ? Number(activeMediaSession.hwnd || 0)
+    : await resolveSessionHwnd();
+  if (!hwnd && processNames.length === 0) return { success: false };
   const type = String(payload?.type || '');
   if (type === 'key') {
     const key = String(payload?.key || '').toLowerCase();
@@ -503,6 +526,15 @@ if ($best) { $best | ConvertTo-Json -Compress }
 
 async function focusMediaWindow() {
   if (process.platform !== 'win32' || !activeMediaSession) return { success: false };
+  const processNames = Array.isArray(activeMediaSession.processNames)
+    ? activeMediaSession.processNames.map((n) => String(n || '').trim().toLowerCase()).filter(Boolean)
+    : [];
+  const fg = await getForegroundWindowInfo();
+  if (fg && fg.hwnd && processNames.includes(fg.processName || '')) {
+    // The app window is already in front: refresh the stored handle to it.
+    activeMediaSession.hwnd = fg.hwnd;
+    return { success: true, hwnd: fg.hwnd };
+  }
   let hwnd = Number(activeMediaSession.hwnd || 0);
   if (!hwnd) {
     const found = await findWindowByTitleOrProcess(activeMediaSession.titleHint, activeMediaSession.processNames);
@@ -530,11 +562,55 @@ async function focusMediaWindow() {
   }
 }
 
+// Foreground window handle and process name, used to close or refocus the real
+// app window (the tracked handle can be a short-lived splash window, e.g. Discord).
+async function getForegroundWindowInfo() {
+  if (process.platform !== 'win32') return null;
+  const ps = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class MyraaFgWin {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static long Handle() { return GetForegroundWindow().ToInt64(); }
+  public static int Pid() { uint p = 0; GetWindowThreadProcessId(GetForegroundWindow(), out p); return (int)p; }
+}
+'@ -ErrorAction SilentlyContinue
+$h = [MyraaFgWin]::Handle()
+$p = [MyraaFgWin]::Pid()
+$n = (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName
+if ($n) { "$h|$($n.ToLowerInvariant())" }
+`;
+  try {
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps],
+      { windowsHide: true, timeout: 3000 }
+    );
+    const m = /^(\d+)\|(.+)$/.exec(String(stdout || '').trim());
+    if (!m) return null;
+    return { hwnd: Number(m[1]), processName: m[2].trim().toLowerCase() };
+  } catch (e) {
+    return null;
+  }
+}
+
 async function closeMediaWindow() {
   if (process.platform !== 'win32' || !activeMediaSession) return { success: true };
+  const processNames = Array.isArray(activeMediaSession.processNames)
+    ? activeMediaSession.processNames.map((n) => String(n || '').trim().toLowerCase()).filter(Boolean)
+    : [];
   let hwnd = Number(activeMediaSession.hwnd || 0);
-  if (!hwnd) {
-    const found = await findWindowByTitleOrProcess(activeMediaSession.titleHint, activeMediaSession.processNames);
+  const fg = await getForegroundWindowInfo();
+  const fgMatchesApp = Boolean(fg && fg.hwnd && (fg.hwnd === hwnd || (processNames.length > 0 && processNames.includes(fg.processName))));
+  if (fgMatchesApp) {
+    // Close the window that is actually in front (Discord's main window, not its
+    // splash window that the focus wait tracked while Discord was starting).
+    hwnd = fg.hwnd;
+  } else if (!hwnd) {
+    const found = await findWindowByTitleOrProcess(activeMediaSession.titleHint, processNames);
     if (found?.Hwnd) hwnd = Number(found.Hwnd);
   }
   const pid = Number(activeMediaSession.pid || 0);

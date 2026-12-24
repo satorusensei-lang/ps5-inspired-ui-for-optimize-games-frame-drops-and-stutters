@@ -25,7 +25,15 @@
 
 ---
 
-## Current Release: v1.1.19 (Controller in Discord Desktop)
+## Current Release: v1.1.20 (Controller in Discord Desktop — fix)
+
+### Highlights
+- **Controller in Discord Desktop (fix)**: Discord takes longer to open than MYRAA's focus wait, so the controller bridge was never connected to Discord and no button or stick worked there. MYRAA now connects the bridge as soon as Discord opens, even before its window appears, and sends input to the front Discord window by app name. Circle now closes the real Discord window (not the short update splash window) and returns to MYRAA. The same app-name match also stops a stale window handle from dropping input in the other media apps.
+- **Previous Release (v1.1.19)**: Controller support for the Discord desktop app opened the window to the media bridge, but the bridge did not connect when Discord took longer than 7 seconds to show its window.
+
+---
+
+## Previous Release: v1.1.19 (Controller in Discord Desktop)
 
 ### Highlights
 - **Controller in Discord Desktop**: The controller now works inside the Discord desktop app, the same way it works in YouTube, Spotify, and the other media apps. D-pad or left stick moves between items, Cross selects, right stick moves the pointer, L2 clicks, R2 double-clicks, Square goes back, Triangle plays or pauses, L1/R1 skips tracks, and Circle returns to MYRAA. Discord opened from Media and from the Discord Messages card in Game Hub both use the bridge.
