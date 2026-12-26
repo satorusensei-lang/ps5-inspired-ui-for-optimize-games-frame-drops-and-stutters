@@ -239,20 +239,25 @@ export const PS5GameCard = {
     const resolvedIcon = resolveAssetUrl(item.tileIcon, item.appId, 'tile');
 
     return `
-      <div class="lib-card ${item.installed ? 'installed' : 'uninstalled'}" tabindex="0" role="button" data-index="${idx}" data-game-id="${item.id}">
+      <div class="lib-card ${item.installed ? 'installed' : 'uninstalled'}" tabindex="0" role="button" data-index="${idx}" data-game-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title)} — ${item.installed ? 'Installed' : 'Owned'}">
         <div class="lib-card-thumb">
           ${resolvedIcon ? `
-            <img class="lib-card-img" src="${resolvedIcon}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
+            <img class="lib-card-img" src="${escapeHtml(resolvedIcon)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" draggable="false" onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
           ` : ''}
           <div class="lib-card-fallback" style="${resolvedIcon ? 'display: none;' : 'display: flex;'}">
             <span>${escapeHtml(item.title)}</span>
           </div>
-          ${badgeText !== 'STEAM' ? `<span class="lib-card-store-pill" style="border-left: 3px solid ${badgeColor};">${escapeHtml(badgeText)}</span>` : ''}
-          ${item.installed ? '<span class="lib-card-installed-badge"><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/></svg> Installed</span>' : ''}
+          <span class="lib-store-badge" style="border-left: 3px solid ${escapeHtml(badgeColor)};">
+            <span class="lib-store-dot" aria-hidden="true"></span>
+            <span>${escapeHtml(badgeText)}</span>
+          </span>
+          <span class="lib-badge ${item.installed ? 'badge-green' : 'badge-owned'}">
+            ${item.installed ? 'Installed' : 'Owned'}
+          </span>
         </div>
         <div class="lib-card-info">
-          <div class="lib-card-title">${escapeHtml(item.title)}</div>
-          <div class="lib-card-sub">${escapeHtml(item.installed ? (item.playTime || 'Ready to Play') : (item.installSize || 'Ready to Install'))}</div>
+          <h4 class="lib-card-title">${escapeHtml(item.title)}</h4>
+          <div class="lib-card-meta">${escapeHtml(item.installed ? (item.playTime || 'Ready to Play') : (item.installSize ? `${item.installSize} download` : 'Not installed'))}</div>
         </div>
       </div>
     `;

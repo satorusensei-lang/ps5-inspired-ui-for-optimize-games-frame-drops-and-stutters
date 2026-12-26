@@ -255,7 +255,20 @@ function verifyFileSha256(filePath, expectedSha256) {
   const crypto = require('crypto');
   const fs = require('fs');
   const hash = crypto.createHash('sha256');
-  hash.update(fs.readFileSync(filePath));
+  const CHUNK_SIZE = 4 * 1024 * 1024;
+  const buffer = Buffer.allocUnsafe(CHUNK_SIZE);
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    let bytesRead = 0;
+    do {
+      bytesRead = fs.readSync(fd, buffer, 0, CHUNK_SIZE, null);
+      if (bytesRead > 0) {
+        hash.update(bytesRead === CHUNK_SIZE ? buffer : buffer.subarray(0, bytesRead));
+      }
+    } while (bytesRead > 0);
+  } finally {
+    fs.closeSync(fd);
+  }
   const actual = hash.digest('hex').toLowerCase();
   const expected = String(expectedSha256 || '').trim().toLowerCase();
   return { valid: Boolean(expected) && actual === expected, actual, expected };
@@ -272,7 +285,7 @@ function verifyAuthenticodeSignature(filePath, expectedThumbprint = PINNED_CERT_
         '-Command',
         `$sig = Get-AuthenticodeSignature -LiteralPath '${String(filePath).replace(/'/g, "''")}'; [PSCustomObject]@{ Status = [string]$sig.Status; Thumbprint = [string]($sig.SignerCertificate.Thumbprint) } | ConvertTo-Json -Compress`
       ],
-      { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', windowsHide: true }
+      { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', windowsHide: true, timeout: 20000 }
     );
     const parsed = JSON.parse(String(out || '{}').trim() || '{}');
     const status = String(parsed.Status || '');

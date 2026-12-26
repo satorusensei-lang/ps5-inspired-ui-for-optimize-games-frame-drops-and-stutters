@@ -1299,8 +1299,10 @@ function navigateLibraryModal(dir) {
   const modal = document.getElementById('ps5-library-modal');
   if (!modal) return;
 
-  const tabs = Array.from(modal.querySelectorAll('.lib-tab'));
-  const headerActions = Array.from(modal.querySelectorAll('#btn-sync-pc-games, #library-btn-close'));
+  // Hidden store tabs are omitted so controller/keyboard navigation never
+  // lands on an unfocusable element when browsing media apps.
+  const tabs = Array.from(modal.querySelectorAll('.lib-tab')).filter(t => !t.hidden);
+  const headerActions = Array.from(modal.querySelectorAll('#btn-sync-pc-games, #btn-store-diagnostics, #library-btn-close'));
   const cards = Array.from(modal.querySelectorAll('.lib-card'));
 
   const activeEl = document.activeElement;
@@ -1318,7 +1320,7 @@ function navigateLibraryModal(dir) {
       return;
     }
     if (dir === 'down') {
-      const activeTab = modal.querySelector('.lib-tab.active') || tabs[0];
+      const activeTab = tabs.find(t => t.classList.contains('active')) || tabs[0];
       activeTab?.focus();
       ps5Audio.playNavTick();
       return;
@@ -1401,7 +1403,7 @@ function navigateLibraryModal(dir) {
     }
 
     if (dir === 'up') {
-      const activeTab = modal.querySelector('.lib-tab.active') || tabs[0];
+      const activeTab = tabs.find(t => t.classList.contains('active')) || tabs[0];
       activeTab?.focus();
       ps5Audio.playNavTick();
       return;
@@ -1421,7 +1423,7 @@ function navigateLibraryModal(dir) {
     return;
   }
 
-  const activeTab = modal.querySelector('.lib-tab.active') || tabs[0];
+  const activeTab = tabs.find(t => t.classList.contains('active')) || tabs[0];
   activeTab?.focus();
   ps5Audio.playNavTick();
 }

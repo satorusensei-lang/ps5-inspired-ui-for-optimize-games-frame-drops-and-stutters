@@ -3349,36 +3349,19 @@ export function getGameHubMetadata(item) {
   if (title.includes('tekken 8')) return GAME_HUB_METADATA['1778820'];
   if (title.includes('where winds meet')) return GAME_HUB_METADATA['3564740'];
 
-  const hash = Math.abs((item.id || item.title || 'game').split('').reduce((acc, c) => acc + c.charCodeAt(0), 0));
-  const hasPlat = (item.installed && (hash % 5 === 0)) ? 1 : 0;
-  const gold = Math.min(6, (hash % 4));
-  const silver = (hash % 10) + 2;
-  const bronze = (hash % 20) + 6;
-  const progress = Math.min(100, Math.round((silver + bronze) * 2.5));
-
-  const colors = [
-    'linear-gradient(135deg, #3b82f6, #1d4ed8)',
-    'linear-gradient(135deg, #10b981, #047857)',
-    'linear-gradient(135deg, #f59e0b, #b45309)',
-    'linear-gradient(135deg, #8b5cf6, #6d28d9)',
-    'linear-gradient(135deg, #ec4899, #be185d)'
-  ];
-
+  // Keep fallback metadata honest: only surface trophy or friend data that
+  // actually exists on the item instead of synthesizing placeholder counts.
   return {
-    subtitle: item.subtitle || item.tagline || item.genre || 'Experience the Adventure',
+    subtitle: item.subtitle || item.tagline || item.genre || '',
     heroBgPos: item.heroBgPos || 'center center',
-    trophies: item.trophies || { platinum: hasPlat, gold, silver, bronze, progress },
-    friendsWhoPlay: item.friendsWhoPlay || [
-      { name: 'Alex', avatar: 'A', color: colors[hash % colors.length] },
-      { name: 'Jordan', avatar: 'J', color: colors[(hash + 1) % colors.length] },
-      { name: 'Sam', avatar: 'S', color: colors[(hash + 2) % colors.length] }
-    ],
+    trophies: item.trophies || null,
+    friendsWhoPlay: Array.isArray(item.friendsWhoPlay) ? item.friendsWhoPlay : null,
     promoCard: item.promoCard || {
-      title: item.title ? item.title.toUpperCase() : 'GAME SPECIAL',
+      title: item.title ? item.title.toUpperCase() : '',
       image: item.heroBg || item.tileIcon || '/assets/games/explore/hero.svg',
-      discount: item.installed ? 'COMMUNITY' : '-20%',
-      price: item.installed ? 'Active' : '$49.99',
-      origPrice: item.installed ? '' : '$59.99'
+      discount: '',
+      price: '',
+      origPrice: ''
     }
   };
 }

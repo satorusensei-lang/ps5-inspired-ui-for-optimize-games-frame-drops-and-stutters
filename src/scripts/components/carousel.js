@@ -61,6 +61,10 @@ let isGameHubActive = false;
 let activeActivityIndex = 0;
 let libraryModalOpen = false;
 let libraryActiveTab = 'installed'; // 'installed' | 'collection'
+let libraryModalLastFocus = null;
+let libraryStorageCache = null;
+let libraryStorageFetchedAt = 0;
+let libraryStorageRequestInFlight = false;
 
 // DOM element references
 let trackElement = null;
@@ -1189,12 +1193,19 @@ function loadTabItems() {
   const gamesList = typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES;
   const source = currentTab === 'games' ? deduplicateGameList(gamesList) : PS5_MEDIA_APPS;
 
+  const installedInTab = source.filter(item => (
+    item && item.installed === true && !item.isStore && !item.isExplore && !item.isLibrary
+  )).length;
   const libraryTile = {
     id: '__ps5_library__',
     isLibrary: true,
     title: currentTab === 'games' ? 'Game Library' : 'App Library',
-    studio: 'PlayStation Console & PC Storage • 1.2 TB Free',
-    genre: 'Installed Games & Cloud Collection',
+    studio: currentTab === 'games'
+      ? `Console & PC Storage • ${installedInTab} ${installedInTab === 1 ? 'game' : 'games'} installed`
+      : `Media & Streaming Apps • ${installedInTab} ${installedInTab === 1 ? 'app' : 'apps'} installed`,
+    genre: currentTab === 'games'
+      ? 'Installed Games & Cloud Collection'
+      : 'Installed Apps & Available Services',
     tileIcon: '',
     heroBg: '/assets/games/explore/hero.svg',
     badge: 'Library',
@@ -2618,7 +2629,8 @@ function updateHeroDisplay(immediate = false) {
   }
 
   // 3. Subtitle & Active Banner (Lightweight text writes)
-  const hubMeta = getGameHubMetadata(item);
+  const isMediaItem = currentTab === 'media' || PS5_MEDIA_APPS.some(m => m.id === item.id);
+  const hubMeta = isMediaItem ? null : getGameHubMetadata(item);
   if (heroSubtitle) {
     if (item.isExplore) {
       heroSubtitle.textContent = "Discover What's New on PlayStation 5";
@@ -2736,14 +2748,18 @@ function updateHeroDisplay(immediate = false) {
   const commitSecondaryWidgets = () => {
     const trophiesCard = document.getElementById('ps5-widget-trophies');
     if (heroTrophiesRow && trophiesCard) {
-      if (item.isExplore || item.isStore || item.isLibrary) {
+      const tr = !isMediaItem ? (item.trophies || hubMeta?.trophies || null) : null;
+      const hasTrophyData = Boolean(tr) && (
+        Number(tr.total) > 0 || Number(tr.progress) > 0 ||
+        ['platinum', 'gold', 'silver', 'bronze'].some(key => Number(tr[key]) > 0)
+      );
+      if (item.isExplore || item.isStore || item.isLibrary || !hasTrophyData) {
         trophiesCard.style.display = 'none';
       } else {
         trophiesCard.style.display = 'flex';
-        const tr = item.trophies || hubMeta?.trophies || { platinum: 0, gold: 0, silver: 0, bronze: 0 };
         trophiesCard.title = tr.total > 0
-          ? `PS5 Trophies (${tr.progressPercent ?? 0}% • ${tr.unlocked ?? 0}/${tr.total} achievements)`
-          : 'PS5 Trophies';
+          ? `PS5 Trophies (${tr.progressPercent ?? tr.progress ?? 0}% • ${tr.unlocked ?? 0}/${tr.total} achievements)`
+          : `Trophy progress (${tr.progress ?? 0}%)`;
         heroTrophiesRow.innerHTML = `
           <div class="ps5-trophy-item">
             <span class="ps5-trophy-icon platinum" title="Platinum Trophies">
@@ -2761,13 +2777,13 @@ function updateHeroDisplay(immediate = false) {
             <span class="ps5-trophy-icon silver" title="Silver Trophies">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/></svg>
             </span>
-            <span class="ps5-trophy-count" id="trophy-count-silver">${tr.silver ?? 1}</span>
+            <span class="ps5-trophy-count" id="trophy-count-silver">${tr.silver ?? 0}</span>
           </div>
           <div class="ps5-trophy-item">
             <span class="ps5-trophy-icon bronze" title="Bronze Trophies">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/></svg>
             </span>
-            <span class="ps5-trophy-count" id="trophy-count-bronze">${tr.bronze ?? 11}</span>
+            <span class="ps5-trophy-count" id="trophy-count-bronze">${tr.bronze ?? 0}</span>
           </div>
         `;
       }
@@ -2775,10 +2791,10 @@ function updateHeroDisplay(immediate = false) {
 
     const friendsCard = document.getElementById('ps5-widget-friends');
     if (heroFriendsRow && friendsCard) {
-      const realFriends = Array.isArray(item.friendsWhoPlay) && item.friendsWhoPlay.length
+      const realFriends = !isMediaItem && Array.isArray(item.friendsWhoPlay) && item.friendsWhoPlay.length
         ? item.friendsWhoPlay
-        : (Array.isArray(hubMeta?.friendsWhoPlay) ? hubMeta.friendsWhoPlay : []);
-      if (item.isExplore || item.isStore || item.isLibrary || !realFriends.length) {
+        : (!isMediaItem && Array.isArray(hubMeta?.friendsWhoPlay) ? hubMeta.friendsWhoPlay : []);
+      if (item.isExplore || item.isStore || item.isLibrary || isMediaItem || !realFriends.length) {
         friendsCard.style.display = 'none';
       } else {
         friendsCard.style.display = 'flex';
@@ -2793,16 +2809,15 @@ function updateHeroDisplay(immediate = false) {
         heroPromoCard.style.display = 'none';
       } else {
         heroPromoCard.style.display = 'block';
-        const isMediaItem = currentTab === 'media' || PS5_MEDIA_APPS.some(m => m.id === item.id);
-        const tr = item.trophies || hubMeta?.trophies || {};
+        const tr = !isMediaItem ? (item.trophies || hubMeta?.trophies || {}) : {};
         const progressPct = Number.isFinite(Number(tr.progress)) ? Number(tr.progress) : 0;
         const playTimeLabel = isMediaItem
-          ? (item.badge || item.studio?.split('•')[1]?.trim() || 'Media App')
+          ? (item.genre || 'Media App')
           : (item.playTime || item.playtime || (item.installed ? 'Ready to Play' : (item.installSize || 'Owned')));
         const statusPill = isMediaItem
-          ? ''
-          : (item.installed ? `${progressPct}% Progress` : (item.installSize || 'Owned'));
-        const promoImgSrc = resolveAssetUrl(item.heroBg, item.appId, 'hero') || '/assets/games/wukong/steam_library_hero.jpg';
+          ? (item.installed ? 'Installed' : 'Not Installed')
+          : (item.installed && progressPct > 0 ? `${progressPct}% Progress` : (item.installSize || 'Owned'));
+        const promoImgSrc = resolveAssetUrl(item.heroBg, item.appId, 'hero') || '/assets/games/explore/hero.svg';
 
         if (heroPromoImg) {
           if (heroPromoImg.getAttribute('src') !== promoImgSrc) heroPromoImg.src = promoImgSrc;
@@ -2827,51 +2842,81 @@ function updateHeroDisplay(immediate = false) {
 
     if (heroMeta) {
       if (item.isExplore) {
+        const libraryGames = (typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES)
+          .filter(entry => entry && !entry.isStore && !entry.isExplore && !entry.isLibrary);
+        const installedTotal = libraryGames.filter(entry => entry.installed === true).length;
+        const gameCountLabel = `${libraryGames.length} ${libraryGames.length === 1 ? 'game' : 'games'}`;
+        const mediaCountLabel = `${PS5_MEDIA_APPS.length} ${PS5_MEDIA_APPS.length === 1 ? 'media app' : 'media apps'}`;
+        const installedLabel = `${installedTotal} ${installedTotal === 1 ? 'game' : 'games'} installed`;
         heroMeta.innerHTML = `
           <div class="ps5-meta-item">
-            <span style="color: #818cf8; font-weight: 700;">★ Official News & Community Hub</span>
+            <span style="color: #818cf8; font-weight: 700;">★ Welcome Hub</span>
           </div>
           <div class="ps5-meta-item">
-            <span>System Software 10.00 Live</span>
+            <span>${gameCountLabel} • ${mediaCountLabel}</span>
           </div>
           <div class="ps5-meta-item" style="color: var(--ps-white-60);">
-            <span>PS Plus Monthly Games Ready</span>
+            <span>${installedLabel}</span>
           </div>
         `;
       } else if (item.isStore) {
         heroMeta.innerHTML = `
           <div class="ps5-meta-item">
-            <span style="color: var(--ps-blue-light); font-weight: 700;">★ Official PS Store</span>
+            <span style="color: var(--ps-blue-light); font-weight: 700;">★ PlayStation Store</span>
           </div>
           <div class="ps5-meta-item">
-            <span>Wallet: $120.00</span>
+            <span>Browse store catalogs &amp; deals</span>
           </div>
           <div class="ps5-meta-item" style="color: var(--ps-white-60);">
-            <span>Spring Sale Now Live • Up to 70% Off</span>
+            <span>Select to open the store</span>
           </div>
         `;
       } else if (item.isLibrary) {
+        const librarySource = getLibrarySourceList();
+        const installedCount = librarySource.filter(entry => entry.installed === true).length;
         heroMeta.innerHTML = `
           <div class="ps5-meta-item">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
               <rect x="2" y="2" width="20" height="8" rx="2"/>
               <rect x="2" y="14" width="20" height="8" rx="2"/>
             </svg>
-            <span>Storage: 1.2 TB Available</span>
+            <span>${installedCount} installed • ${librarySource.length} total</span>
           </div>
           <div class="ps5-meta-item">
-            <span>Installed: ${homeItems.length - 2} Games</span>
+            <span>${currentTab === 'games' ? 'Games & PC stores' : 'Media & streaming apps'}</span>
           </div>
         `;
       } else if (dlState) {
         heroMeta.innerHTML = formatDownloadMetaHtml(item, dlState);
-      } else {
-        const platformPill = currentTab === 'media' ? (item.badge || 'App') : getGamePlatformBadge(item);
+      } else if (isMediaItem) {
+        const statusColor = item.installed ? '#34d399' : '#60a5fa';
+        const statusLabel = item.installed ? 'Installed' : 'Not Installed';
+        const liveText = String(item.liveStatus || '').trim();
+        // Skip liveStatus lines that only repeat the install state/size shown above.
+        const showLiveStatus = Boolean(liveText) && !/^(Installed|Not Installed)\b/i.test(liveText);
         heroMeta.innerHTML = `
           <div class="ps5-meta-item">
-            <span class="ps5-meta-platform-pill">${platformPill}</span>
+            <span class="ps5-meta-platform-pill">${escapeHtml(item.genre || 'Media App')}</span>
+            <span style="color: ${statusColor}; font-weight: 700;">● ${statusLabel}</span>
+            ${item.installSize ? `<span>• ${escapeHtml(item.installSize)}</span>` : ''}
+          </div>
+          ${showLiveStatus ? `
+            <div class="ps5-meta-item" style="color: var(--ps-white-60);">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9"/>
+                <polyline points="12 7 12 12 15 14"/>
+              </svg>
+              <span>${escapeHtml(liveText)}</span>
+            </div>
+          ` : ''}
+        `;
+      } else {
+        const platformPill = getGamePlatformBadge(item);
+        heroMeta.innerHTML = `
+          <div class="ps5-meta-item">
+            <span class="ps5-meta-platform-pill">${escapeHtml(platformPill)}</span>
             <span style="color: ${item.installed ? '#10b981' : '#60a5fa'}; font-weight: 700;">● ${item.installed ? 'Installed' : 'Owned'}</span>
-            <span>• ${item.installSize || (item.installed ? 'Console Storage' : 'Ready to Download')}</span>
+            <span>• ${escapeHtml(item.installSize || (item.installed ? 'Console Storage' : 'Ready to Download'))}</span>
           </div>
           ${item.playTime ? `
             <div class="ps5-meta-item">
@@ -2879,7 +2924,7 @@ function updateHeroDisplay(immediate = false) {
                 <circle cx="12" cy="12" r="9"/>
                 <polyline points="12 7 12 12 15 14"/>
               </svg>
-              <span>${item.playTime}</span>
+              <span>${escapeHtml(item.playTime)}</span>
             </div>
           ` : ''}
           ${item.trophies ? `
@@ -2887,7 +2932,7 @@ function updateHeroDisplay(immediate = false) {
               <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                 <path d="M19 4h-2V2H7v2H5c-1.1 0-2 .9-2 2v2c0 2.5 1.9 4.6 4.3 4.9C8.3 14.5 10 16 12 16.3v2.7H9v2h6v-2h-3v-2.7c2-.3 3.7-1.8 4.7-3.4 2.4-.3 4.3-2.4 4.3-4.9V6c0-1.1-.9-2-2-2zm-14 4V6h2v4.6C5.8 10.3 5 9.2 5 8zm14 0c0 1.2-.8 2.3-2 2.6V6h2v2z"/>
               </svg>
-              <span>${item.trophies.progress}% Trophies</span>
+              <span>${escapeHtml(item.trophies.progress)}% Trophies</span>
             </div>
           ` : ''}
           ${item.friends ? `
@@ -2895,7 +2940,7 @@ function updateHeroDisplay(immediate = false) {
               <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                 <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
               </svg>
-              <span>${item.friends}</span>
+              <span>${escapeHtml(item.friends)}</span>
             </div>
           ` : ''}
         `;
@@ -2907,7 +2952,7 @@ function updateHeroDisplay(immediate = false) {
     const statPlaytimePill = document.getElementById('ps5-stat-playtime-pill');
     const statPlaytimeText = document.getElementById('ps5-stat-playtime-text');
     if (statSourcePill && statSourceText) {
-      if (item.isStore || item.isLibrary || item.isExplore) {
+      if (item.isStore || item.isLibrary || item.isExplore || isMediaItem) {
         statSourcePill.style.display = 'none';
         if (statPlaytimePill) statPlaytimePill.style.display = 'none';
       } else {
@@ -3356,17 +3401,70 @@ export function getGamePlatformBadge(item) {
 function getStoreBadgeMeta(storeKey) {
   switch (storeKey) {
     case 'epic':
-      return { badgeClass: 'badge-store-epic', label: 'Epic Games', icon: '⚡' };
+      return { badgeClass: 'badge-store-epic', label: 'Epic Games' };
     case 'xbox':
-      return { badgeClass: 'badge-store-xbox', label: 'Xbox', icon: '🟢' };
+      return { badgeClass: 'badge-store-xbox', label: 'Xbox' };
     case 'riot':
-      return { badgeClass: 'badge-store-riot', label: 'Riot Games', icon: '🔴' };
+      return { badgeClass: 'badge-store-riot', label: 'Riot Games' };
     case 'playstation':
-      return { badgeClass: 'badge-store-ps', label: 'PlayStation', icon: '🔷' };
+      return { badgeClass: 'badge-store-ps', label: 'PlayStation' };
     case 'steam':
     default:
-      return { badgeClass: 'badge-store-steam', label: 'Steam', icon: '🎮' };
+      return { badgeClass: 'badge-store-steam', label: 'Steam' };
   }
+}
+
+function getLibrarySourceList() {
+  const isGames = currentTab === 'games';
+  const runtimeGames = typeof getPS5Games === 'function' ? getPS5Games() : PS5_GAMES;
+  const rawList = (isGames ? runtimeGames : PS5_MEDIA_APPS).filter(item => !item.isStore && !item.isExplore && !item.isLibrary);
+  return isGames ? deduplicateGameList(rawList) : rawList;
+}
+
+function updateLibraryStoragePill(allList) {
+  const el = document.getElementById('lib-storage-text');
+  if (!el) return;
+  const list = Array.isArray(allList) ? allList : getLibrarySourceList();
+  const installedCount = list.filter(item => item.installed === true).length;
+  const noun = currentTab === 'games'
+    ? (installedCount === 1 ? 'game' : 'games')
+    : (installedCount === 1 ? 'app' : 'apps');
+  let text = `${installedCount} installed ${noun}`;
+  const drives = Array.isArray(libraryStorageCache) ? libraryStorageCache : [];
+  const main = drives.find(drive => String(drive?.drive || '').toUpperCase().startsWith('C')) || drives[0];
+  const freeGb = Number(main?.freeGb);
+  if (main && Number.isFinite(freeGb)) {
+    const driveLabel = String(main.drive || 'C:').replace(/\\$/, '');
+    text += ` • ${driveLabel} ${freeGb.toFixed(1)} GB free`;
+  }
+  el.textContent = text;
+}
+
+function refreshLibraryStorage() {
+  const api = typeof window !== 'undefined' ? window.electronAPI : null;
+  if (!api?.getStorageDrives) return;
+  if (libraryStorageRequestInFlight) return;
+  if (libraryStorageCache && Date.now() - libraryStorageFetchedAt < 60000) return;
+
+  libraryStorageRequestInFlight = true;
+  libraryStorageFetchedAt = Date.now();
+  api.getStorageDrives()
+    .then((drives) => {
+      libraryStorageCache = Array.isArray(drives) ? drives : [];
+      if (libraryModalOpen) updateLibraryStoragePill(getLibrarySourceList());
+    })
+    .catch(() => {})
+    .finally(() => { libraryStorageRequestInFlight = false; });
+}
+
+function updateLibraryTabsOverflow() {
+  const row = document.querySelector('.lib-tabs-row');
+  const wrap = row?.closest('.lib-tabs-wrap');
+  if (!row || !wrap) return;
+  const hasLeft = row.scrollLeft > 2;
+  const hasRight = row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
+  wrap.classList.toggle('has-overflow-left', hasLeft);
+  wrap.classList.toggle('has-overflow-right', hasRight);
 }
 
 export async function syncPCGames(silent = false, preloadedPayload = null) {
@@ -3380,7 +3478,12 @@ export async function syncPCGames(silent = false, preloadedPayload = null) {
   const syncBtn = document.getElementById('btn-sync-pc-games');
   if (syncBtn && !silent) {
     syncBtn.disabled = true;
-    syncBtn.innerHTML = `<span>Syncing All Stores (Steam, Epic, Xbox)...</span>`;
+    syncBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+      </svg>
+      <span class="lib-header-btn-label">Syncing…</span>
+    `;
   }
 
   let res = null;
@@ -3390,10 +3493,10 @@ export async function syncPCGames(silent = false, preloadedPayload = null) {
     if (syncBtn && !silent) {
       syncBtn.disabled = false;
       syncBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
         </svg>
-        <span>Sync All Stores (Steam, Epic, Xbox)</span>
+        <span class="lib-header-btn-label">Sync Stores</span>
       `;
     }
 
@@ -3444,19 +3547,49 @@ function initLibraryModal() {
   document.getElementById('lib-tab-xbox')?.addEventListener('click', () => switchLibraryTab('xbox'));
   document.getElementById('lib-tab-riot')?.addEventListener('click', () => switchLibraryTab('riot'));
   document.getElementById('lib-tab-collection')?.addEventListener('click', () => switchLibraryTab('collection'));
+
+  const tabsRow = modal.querySelector('.lib-tabs-row');
+  tabsRow?.addEventListener('scroll', updateLibraryTabsOverflow, { passive: true });
+  window.addEventListener('resize', updateLibraryTabsOverflow);
+
+  // Keep keyboard tabbing contained inside the modal while it is open.
+  modal.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || !libraryModalOpen) return;
+    const focusables = Array.from(modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), [tabindex="0"]'))
+      .filter((el) => el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !modal.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !modal.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
 }
 
 export function openLibraryModal(tab = 'all') {
   const modal = document.getElementById('ps5-library-modal');
   if (!modal) return;
 
+  let targetTab = document.getElementById(`lib-tab-${tab}`) ? tab : 'all';
+  if (currentTab !== 'games' && ['steam', 'epic', 'xbox', 'riot'].includes(targetTab)) {
+    targetTab = 'all';
+  }
+  const activeEl = document.activeElement;
+  libraryModalLastFocus = activeEl instanceof HTMLElement && activeEl !== document.body ? activeEl : null;
   libraryModalOpen = true;
   ps5Audio.playSelectChime();
   modal.classList.add('active');
-  switchLibraryTab(tab);
+  modal.setAttribute('aria-hidden', 'false');
+  refreshLibraryStorage();
+  switchLibraryTab(targetTab);
 
   setTimeout(() => {
-    document.getElementById(`lib-tab-${tab}`)?.focus();
+    document.getElementById(`lib-tab-${targetTab}`)?.focus();
   }, 50);
 }
 
@@ -3467,9 +3600,14 @@ export function closeLibraryModal() {
   libraryModalOpen = false;
   ps5Audio.playBackCancel();
   modal.classList.remove('active');
+  modal.setAttribute('aria-hidden', 'true');
 
+  const restoreTarget = (libraryModalLastFocus && libraryModalLastFocus.isConnected)
+    ? libraryModalLastFocus
+    : tileElements[activeIndex];
+  libraryModalLastFocus = null;
   setTimeout(() => {
-    tileElements[activeIndex]?.focus({ preventScroll: true });
+    restoreTarget?.focus?.({ preventScroll: true });
   }, 50);
 }
 
@@ -3478,16 +3616,24 @@ export function isLibraryOpen() {
     const modal = document.getElementById('ps5-library-modal');
     if (modal && !modal.classList.contains('active')) {
       libraryModalOpen = false;
+      modal.setAttribute('aria-hidden', 'true');
     }
   }
   return libraryModalOpen;
 }
 
 export function switchLibraryTab(tab) {
+  if (currentTab !== 'games' && ['steam', 'epic', 'xbox', 'riot'].includes(tab)) {
+    tab = 'all';
+  }
   libraryActiveTab = tab;
-  document.querySelectorAll('.lib-tab').forEach(b => b.classList.remove('active'));
-  document.getElementById(`lib-tab-${tab}`)?.classList.add('active');
+  document.querySelectorAll('.lib-tab').forEach(b => {
+    const isActive = b.id === `lib-tab-${tab}`;
+    b.classList.toggle('active', isActive);
+    b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  });
   renderLibraryContent();
+  updateLibraryTabsOverflow();
 }
 
 export function getLibraryActiveTab() {
@@ -3499,9 +3645,24 @@ function renderLibraryContent() {
   if (!grid) return;
 
   const isGames = currentTab === 'games';
-  const rawList = (isGames ? PS5_GAMES : PS5_MEDIA_APPS).filter(item => !item.isStore && !item.isExplore && !item.isLibrary);
-  const allList = isGames ? deduplicateGameList(rawList) : rawList;
+  if (!isGames && ['steam', 'epic', 'xbox', 'riot'].includes(libraryActiveTab)) {
+    libraryActiveTab = 'all';
+  }
+  const allTab = document.getElementById('lib-tab-all');
+  const collectionTab = document.getElementById('lib-tab-collection');
+  if (allTab) allTab.textContent = isGames ? 'All Games' : 'All Apps';
+  if (collectionTab) collectionTab.textContent = isGames ? 'Cloud Collection' : 'Available';
+  ['steam', 'epic', 'xbox', 'riot'].forEach(store => {
+    const tabBtn = document.getElementById(`lib-tab-${store}`);
+    if (tabBtn) tabBtn.hidden = !isGames;
+  });
+  document.querySelectorAll('.lib-tab').forEach(b => {
+    b.classList.toggle('active', b.id === `lib-tab-${libraryActiveTab}`);
+  });
+  const allList = getLibrarySourceList();
   let filtered = allList;
+  const activeTabBtn = document.getElementById(`lib-tab-${libraryActiveTab}`);
+  const activeTabLabel = (activeTabBtn?.textContent || libraryActiveTab || 'all').trim();
 
   if (libraryActiveTab === 'installed') {
     filtered = allList.filter(item => item.installed === true);
@@ -3519,11 +3680,23 @@ function renderLibraryContent() {
     filtered = allList;
   }
 
+  updateLibraryStoragePill(allList);
+  document.querySelectorAll('.lib-tab').forEach(b => {
+    b.setAttribute('aria-selected', b.classList.contains('active') ? 'true' : 'false');
+  });
+
   if (filtered.length === 0) {
     grid.innerHTML = `
-      <div style="grid-column: 1/-1; text-align: center; padding: 60px 20px; color: var(--ps-white-60);">
-        <h3>No games found in this store section</h3>
-        <p style="margin-top: 8px; font-size: 0.9rem;">Click "Sync All Stores" above to search your system for installed & owned titles.</p>
+      <div class="lib-empty-state">
+        <div class="lib-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 20v-7"/>
+          </svg>
+        </div>
+        <h3>${isGames ? 'No games in this view' : 'No apps in this view'}</h3>
+        <p>${isGames
+          ? `Nothing matches “${escapeHtml(activeTabLabel)}”. Try another filter${libraryActiveTab === 'installed' ? ' or sync your stores to refresh installed titles' : ''}.`
+          : `Nothing matches “${escapeHtml(activeTabLabel)}”. Try another filter to browse available media apps.`}</p>
       </div>
     `;
     return;
@@ -3531,38 +3704,48 @@ function renderLibraryContent() {
 
   grid.innerHTML = filtered.map((item, idx) => {
     const storeKey = getItemStore(item);
-    const storeMeta = getStoreBadgeMeta(storeKey);
+    const storeMeta = isGames
+      ? getStoreBadgeMeta(storeKey)
+      : { badgeClass: 'badge-store-media', label: 'Media App' };
+    const statusText = item.installed ? 'Installed' : (isGames ? 'Owned' : 'Not Installed');
+    const statusClass = item.installed ? 'badge-green' : (isGames ? 'badge-owned' : 'badge-slate');
+    const metaPrimary = item.installed
+      ? (item.installSize || item.playTime || 'Installed')
+      : (item.installSize ? `${item.installSize} download` : 'Not installed');
+    const metaSecondary = item.installed
+      ? (item.storageType || 'Local storage')
+      : (item.genre || storeMeta.label);
     return `
-    <div class="lib-card ${item.installed ? 'installed' : 'uninstalled'}" tabindex="0" role="button" data-index="${idx}" data-game-id="${item.id}">
+    <div class="lib-card ${item.installed ? 'installed' : 'uninstalled'}" tabindex="0" role="button" data-index="${idx}" data-game-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title)} — ${statusText}">
       <div class="lib-card-thumb">
         ${item.tileIcon ? `
-          <img class="lib-card-img" src="${item.tileIcon}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
+          <img class="lib-card-img" src="${escapeHtml(item.tileIcon)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" draggable="false" onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
         ` : ''}
         <div class="lib-card-fallback" style="${item.tileIcon ? 'display: none;' : 'display: flex;'}">
           <span>${escapeHtml(item.title)}</span>
         </div>
         <span class="lib-store-badge ${storeMeta.badgeClass}">
-          <span>${storeMeta.icon}</span>
+          <span class="lib-store-dot" aria-hidden="true"></span>
           <span>${storeMeta.label}</span>
         </span>
-        <span class="lib-badge ${item.installed ? 'badge-green' : 'badge-owned'}">
-          ${item.installed ? 'Installed' : 'Owned'}
+        <span class="lib-badge ${statusClass}">
+          ${statusText}
         </span>
       </div>
       <div class="lib-card-info">
         <h4 class="lib-card-title">${escapeHtml(item.title)}</h4>
-        <div class="lib-card-meta">${item.installSize || (item.installed ? 'PC Install' : `${storeMeta.label} Collection`)} • ${item.storageType || 'Laptop Storage'}</div>
+        <div class="lib-card-meta">${escapeHtml(metaPrimary)} • ${escapeHtml(metaSecondary)}</div>
         <div class="lib-card-actions">
           ${item.installed ? `
-            <button class="lib-btn-action lib-btn-play" onclick="window.ps5LaunchFromLib('${item.id}')">
+            <button class="lib-btn-action lib-btn-play" onclick="window.ps5LaunchFromLib('${escapeHtml(item.id)}')">
               Play
             </button>
-            <button class="lib-btn-action lib-btn-uninstall" onclick="window.ps5UninstallGame('${item.id}')" title="Uninstall to free storage">
+            <button class="lib-btn-action lib-btn-uninstall" onclick="window.ps5UninstallGame('${escapeHtml(item.id)}')" title="Uninstall to free storage">
               Uninstall
             </button>
           ` : `
-            <button class="lib-btn-action lib-btn-download" id="btn-dl-${item.id}" onclick="window.ps5DownloadGame('${item.id}')">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5">
+            <button class="lib-btn-action lib-btn-download" id="btn-dl-${escapeHtml(item.id)}" onclick="window.ps5DownloadGame('${escapeHtml(item.id)}')">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
@@ -3575,6 +3758,7 @@ function renderLibraryContent() {
     </div>
   `;
   }).join('');
+  updateLibraryTabsOverflow();
 }
 
 window.ps5LaunchFromLib = (id) => {

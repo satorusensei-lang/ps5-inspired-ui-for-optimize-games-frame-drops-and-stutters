@@ -12,6 +12,7 @@ const { createRestModeController } = require('./rest-mode.cjs');
 const { reconcileSteamSnapshot } = require('./steam-download-sync.cjs');
 const storeStatsSync = require('./store-stats-sync.cjs');
 const updateChecker = require('./update-checker.cjs');
+const updateInstaller = require('./update-installer.cjs');
 const mediaIntegration = require('./media-integration.cjs');
 const { ensureTimerResolutionBinary, ensureQosHelperBinary, applyProcessIdleQosAndTrim } = require('./win-utils.cjs');
 
@@ -2637,8 +2638,13 @@ ipcMain.handle('updates:download', async (event, options = {}) => {
     updateDownloadState.filePath &&
     fs.existsSync(updateDownloadState.filePath)
   ) {
-    emitUpdateDownloadProgress(updateDownloadState);
-    return { success: true, ...updateDownloadState };
+    try {
+      const stat = fs.statSync(updateDownloadState.filePath);
+      if (stat.isFile() && stat.size > 1024 * 1024) {
+        emitUpdateDownloadProgress(updateDownloadState);
+        return { success: true, ...updateDownloadState };
+      }
+    } catch (e) {}
   }
 
   const safeVersion = (version || 'latest').replace(/[^0-9A-Za-z._-]/g, '');
@@ -3112,58 +3118,48 @@ ipcMain.handle('updates:install-and-restart', async (event, options = {}) => {
   }
 
   try {
-    const store = getUpdateStateStore();
-    if (store && updateDownloadState.version && updateChecker.parseSemver(updateDownloadState.version)) {
-      store.data = {
-        ...store.data,
-        lastSeenUpdateVersion: updateChecker.normalizeVersion(updateDownloadState.version),
-        lastSeenUpdateAt: Date.now()
-      };
-      store.saveNow();
-    }
-
     const useSilent = options?.silent !== undefined ? Boolean(options.silent) : app.isPackaged;
     if (useSilent && process.platform === 'win32') {
       const relaunchExe = process.execPath;
-      const helperScriptPath = path.join(expectedDir, 'apply-update.ps1');
-      const escapePsSingle = (val) => String(val || '').replace(/'/g, "''");
-      const psScript = [
-        '$ErrorActionPreference = "SilentlyContinue"',
-        `try { Wait-Process -Id ${process.pid} -Timeout 20 } catch {}`,
-        `$installer = '${escapePsSingle(installerPath)}'`,
-        `$relaunch = '${escapePsSingle(relaunchExe)}'`,
-        '$proc = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru -WindowStyle Hidden',
-        'if ($relaunch -and (Test-Path $relaunch)) {',
-        '  Start-Process -FilePath $relaunch',
-        '}',
-        `Remove-Item -LiteralPath '${escapePsSingle(helperScriptPath)}' -Force -ErrorAction SilentlyContinue`
-      ].join('\r\n');
-      fs.writeFileSync(helperScriptPath, psScript, 'utf8');
+      const installDir = path.dirname(relaunchExe);
+      const launchInfo = await updateInstaller.launchUpdateInstaller({
+        installerPath,
+        relaunchExe,
+        installDir,
+        tempDir: expectedDir,
+        parentPid: process.pid,
+        version: updateDownloadState.version || '',
+        appName: app.getName() || 'MYRAA'
+      });
 
-      const child = child_process.spawn(
-        'powershell.exe',
-        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helperScriptPath],
-        {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true
-        }
-      );
-      child.unref();
+      setTimeout(() => {
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+        } catch (e) {}
+        app.quit();
+      }, 250);
+
+      return {
+        success: true,
+        silent: true,
+        mode: 'setup-window',
+        installScope: launchInfo.installScope,
+        logPath: launchInfo.logPath
+      };
     } else {
-      const child = child_process.spawn(installerPath, [], {
+      const child = child_process.spawn(installerPath, ['--updated'], {
         detached: true,
         stdio: 'ignore',
         windowsHide: false
       });
       child.unref();
+
+      setTimeout(() => {
+        app.quit();
+      }, 300);
+
+      return { success: true, silent: false, mode: 'interactive-wizard' };
     }
-
-    setTimeout(() => {
-      app.quit();
-    }, 300);
-
-    return { success: true, silent: useSilent };
   } catch (err) {
     return { success: false, error: String(err?.message || err || 'Could not launch installer.') };
   }

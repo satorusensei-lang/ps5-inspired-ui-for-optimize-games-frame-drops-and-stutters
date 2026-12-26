@@ -679,7 +679,7 @@ function renderGallery(item) {
 }
 
 function renderPlus(item) {
-  setText('ps5-hub-plus-title', item?.title || 'Harry Potter: Quidditch Champions');
+  setText('ps5-hub-plus-title', item?.title || 'No featured game yet');
   const art = document.getElementById('ps5-hub-plus-art');
   if (art) {
     art.src = item?.tileIcon || item?.heroBg || '/assets/games/explore/hero.svg';
@@ -690,10 +690,10 @@ function renderPlus(item) {
 function renderWishlist(item) {
   const art = document.getElementById('ps5-hub-wishlist-art');
   if (art) {
-    art.src = item?.heroBg || item?.tileIcon || '/assets/games/spiderman2/hero.jpg';
+    art.src = item?.heroBg || item?.tileIcon || '/assets/games/explore/hero.svg';
     art.alt = item?.title || '';
   }
-  setText('ps5-hub-wishlist-title', item?.title || "Marvel's Spider-Man 2");
+  setText('ps5-hub-wishlist-title', item?.title || 'No wishlist item yet');
 }
 
 function computeTrophyTotals(items) {
@@ -722,7 +722,12 @@ function renderTrophies(item) {
     tally.total = tally.platinum + tally.gold + tally.silver + tally.bronze;
   }
   if (tally.total === 0) {
-    tally = { platinum: 7, gold: 103, silver: 212, bronze: 855, total: 1177 };
+    setText('ps5-hub-trophy-plat', '—');
+    setText('ps5-hub-trophy-gold', '—');
+    setText('ps5-hub-trophy-silver', '—');
+    setText('ps5-hub-trophy-bronze', '—');
+    setText('ps5-hub-trophy-total', '—');
+    return;
   }
 
   setText('ps5-hub-trophy-plat', tally.platinum);

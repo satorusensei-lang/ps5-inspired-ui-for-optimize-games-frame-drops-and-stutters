@@ -4,6 +4,18 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.22] - 2026-12-26
+
+### Fixed
+
+- **In-App Update Installer**: Clicking **Install Update & Restart** previously ran a completely hidden silent PowerShell script that swallowed errors, omitted NSIS upgrade flags (`--updated`, `/currentuser`/`/allusers`, `/D=<installDir>`), and marked the update as seen before the installer succeeded. MYRAA now shows a compact, centered native **`MYRAA Setup`** progress window with the app icon, `Installing, please wait...`, and a smooth green progress bar, waits for all MYRAA processes in the install directory to exit, installs cleanly with proper upgrade flags, logs to `%TEMP%\MYRAA-Updates\update.log`, checks the exit code, clears inherited `ELECTRON_RUN_AS_NODE`/`NODE_OPTIONS` before relaunching `MYRAA.exe --updated`, and offers a manual fallback dialog if anything fails.
+- **No Certificate Prompt During Upgrades**: The NSIS installer now skips the optional self-signed certificate prompt during `--updated` in-place upgrades and upgrade uninstall steps while keeping `MYRAA.cer` bundled and pinned to `LocalMachine\TrustedPeople`.
+- **Update Verification Reliability**: SHA-256 verification now streams the installer in 4 MB chunks instead of loading the entire executable into memory, Authenticode verification has a 20s timeout, cached downloaded installers must exceed 1 MB, and `checksumsUrl` is passed through from the renderer.
+
+### Improved
+
+- **SST WOFF2 Fonts & UI Polish**: Switched local PS5 SST `@font-face` declarations to bundled `.woff2` files, replaced hardcoded placeholder stats/titles in Game Hub and Home promo defaults with clean neutral placeholders, refined background zoom/parallax CSS tokens and transitions, and skipped hidden store tabs during Library controller/keyboard navigation.
+
 ## [1.1.21] - 2026-12-24
 
 ### Fixed

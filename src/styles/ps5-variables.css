@@ -14,7 +14,7 @@
 /* Local Sony PlayStation 5 SST Typeface (offline-first, no external font fetch) */
 @font-face {
   font-family: 'SST';
-  src: url('/fonts/sst/SSTLight.TTF') format('truetype');
+  src: url('/fonts/sst/SSTLight.woff2') format('woff2');
   font-weight: 300;
   font-style: normal;
   font-display: swap;
@@ -22,7 +22,7 @@
 
 @font-face {
   font-family: 'SST';
-  src: url('/fonts/sst/SSTRg.TTF') format('truetype');
+  src: url('/fonts/sst/SSTRg.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -30,7 +30,7 @@
 
 @font-face {
   font-family: 'SST';
-  src: url('/fonts/sst/SSTMedium.TTF') format('truetype');
+  src: url('/fonts/sst/SSTMedium.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -38,7 +38,7 @@
 
 @font-face {
   font-family: 'SST';
-  src: url('/fonts/sst/SSTBold.TTF') format('truetype');
+  src: url('/fonts/sst/SSTBold.woff2') format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -46,7 +46,7 @@
 
 @font-face {
   font-family: 'SST';
-  src: url('/fonts/sst/SSTHeavy.TTF') format('truetype');
+  src: url('/fonts/sst/SSTHeavy.woff2') format('woff2');
   font-weight: 900;
   font-style: normal;
   font-display: swap;

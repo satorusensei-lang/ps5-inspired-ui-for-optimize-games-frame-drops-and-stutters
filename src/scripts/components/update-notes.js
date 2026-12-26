@@ -374,7 +374,11 @@ export function startInAppUpdateDownload({
   }
 
   window.electronAPI
-    .downloadUpdate({ downloadUrl: info.downloadUrl, version: info.latestVersion })
+    .downloadUpdate({
+      downloadUrl: info.downloadUrl,
+      version: info.latestVersion,
+      checksumsUrl: info.checksumsUrl || ''
+    })
     .then((result) => {
       if (!active) return;
       if (result?.success && result.status === 'downloaded') {

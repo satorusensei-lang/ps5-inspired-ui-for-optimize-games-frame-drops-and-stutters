@@ -7,17 +7,26 @@
 
 :root {
   /* MYRAA shared motion and depth tokens */
+  --myraa-ease-in: cubic-bezier(0.4, 0, 1, 1);
   --myraa-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --myraa-ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --myraa-dur-fast: 180ms;
-  --myraa-dur-med: 360ms;
-  --myraa-dur-slow: 700ms;
+  --myraa-dur-fast: 160ms;
+  --myraa-dur-med: 320ms;
+  --myraa-dur-slow: 620ms;
+  --myraa-dur-cinematic: 1050ms;
   --myraa-glass-bg: rgba(16, 18, 26, 0.62);
   --myraa-glass-border: rgba(255, 255, 255, 0.14);
   --myraa-glass-blur: 22px;
+  --myraa-glass-blur-sm: 8px;
+  --myraa-glass-blur-md: 14px;
+  --myraa-glass-blur-lg: 22px;
+  --myraa-glass-edge: rgba(255, 255, 255, 0.14);
+  --myraa-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --myraa-shadow-soft: 0 18px 50px rgba(0, 0, 0, 0.5);
   --myraa-par-x: 0;
   --myraa-par-y: 0;
+  --myraa-hero-zoom: 1;
+  --myraa-hero-accent-rgb: 56, 189, 248;
   /* Home game card sizes: scale with window height so cards feel right at 1080p and up */
   --ps5-tile-size: clamp(112px, 12.4vh, 146px);
   --ps5-tile-active-size: clamp(168px, 18.4vh, 216px);
@@ -54,24 +63,30 @@ html, body {
   background-color: #000;
 }
 
-/* Background Layers (PS5 Authentic 1:1 Fullscreen Console Background) */
+/* Background Layers (PS5 Authentic 1:1 Fullscreen Console Background)
+   Single source of truth for hero wallpaper compositing. Keep overscan small
+   and avoid transform/translate conflicts so artwork stays native-pixel sharp. */
 .ps5-background-layer {
   position: absolute;
-  inset: -18px;
+  inset: -12px;
   z-index: 1;
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  transition: opacity 220ms cubic-bezier(0.15, 0.9, 0.25, 1);
   transform-origin: center center;
   opacity: 1;
-  will-change: opacity;
-  transform: translateZ(0);
+  translate: 0 0;
+  scale: var(--myraa-hero-zoom, 1);
+  transition: opacity var(--myraa-dur-cinematic) var(--myraa-ease-out),
+              scale var(--myraa-dur-cinematic) var(--myraa-ease-out);
+  will-change: opacity, scale;
+  backface-visibility: hidden;
+  pointer-events: none;
 }
 
 .ps5-background-layer.ken-burns {
   /* Authentic PS5: Solid, sharp, zero artificial zooming */
-  transform: translateZ(0);
+  scale: var(--myraa-hero-zoom, 1);
 }
 
 .ps5-background-layer.fade-out {
@@ -290,9 +305,8 @@ body.game-boost-idle.window-hidden-vram-save .ps5-particles-overlay {
 }
 
 /* Pause ambient drift and focus glow while the MYRAA window is not focused */
-body.window-unfocused .ps5-bg-layer.active,
+body.window-unfocused .ps5-background-layer:not(.fade-out),
 body.window-unfocused .ps5-particles-overlay,
-body.window-unfocused .ps5-background-layer::before,
 body.window-unfocused .ps5-tile.active::after {
   animation-play-state: paused !important;
 }

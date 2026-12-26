@@ -15,6 +15,7 @@ import { getOpticalDimensions } from '../src/scripts/components/ps5-logo-engine.
 const require = createRequire(import.meta.url);
 const root = process.cwd();
 const updateChecker = require(path.join(root, 'electron', 'update-checker.cjs'));
+const updateInstaller = require(path.join(root, 'electron', 'update-installer.cjs'));
 const storeStatsSync = require(path.join(root, 'electron', 'store-stats-sync.cjs'));
 
 function readImageDimensions(filePath) {
@@ -112,6 +113,48 @@ test('NSIS installer bundles public MYRAA.cer only and targets LocalMachine\\Tru
   assert.ok(nsh.includes(updateChecker.PINNED_CERT_THUMBPRINT), 'installer.nsh must pin MYRAA cert thumbprint');
   assert.ok(nsh.includes('LocalMachine\\TrustedPeople'), 'installer.nsh must import into LocalMachine\\TrustedPeople');
   assert.ok(!nsh.includes('\\Root'), 'installer.nsh must never import self-signed cert into Root');
+  assert.ok(nsh.includes('${andIfNot} ${isUpdated}'), 'installer.nsh must skip cert trust dialog during updates');
+});
+
+test('update-installer builds clean NSIS upgrade args and valid Setup UI script', () => {
+  const userArgs = updateInstaller.buildNsisUpdateArgs({
+    installDir: 'C:\\Users\\Alice O\'Brien\\AppData\\Local\\Programs\\MYRAA\\',
+    installScope: 'currentuser'
+  });
+  assert.deepEqual(userArgs, [
+    '--updated',
+    '/currentuser',
+    '/S',
+    "/D=C:\\Users\\Alice O'Brien\\AppData\\Local\\Programs\\MYRAA"
+  ]);
+  assert.equal(userArgs.includes('--force-run'), false, 'updater must control relaunch instead of --force-run');
+
+  const adminArgs = updateInstaller.buildNsisUpdateArgs({
+    installDir: 'C:\\Program Files\\MYRAA',
+    installScope: 'allusers'
+  });
+  assert.deepEqual(adminArgs, ['--updated', '/allusers', '/S', '/D=C:\\Program Files\\MYRAA']);
+
+  const script = updateInstaller.buildUpdateInstallerScript({
+    installerPath: "C:\\Temp\\Alice O'Brien\\MYRAA-PS5-Setup-1.1.22.exe",
+    relaunchExe: "C:\\Users\\Alice O'Brien\\AppData\\Local\\Programs\\MYRAA\\MYRAA.exe",
+    installDir: "C:\\Users\\Alice O'Brien\\AppData\\Local\\Programs\\MYRAA",
+    installScope: 'currentuser',
+    parentPid: 12345,
+    helperScriptPath: "C:\\Temp\\Alice O'Brien\\apply-update.ps1",
+    logPath: "C:\\Temp\\Alice O'Brien\\update.log",
+    version: '1.1.22',
+    appName: 'MYRAA'
+  });
+
+  assert.ok(script.includes("O''Brien"), 'single quotes must be escaped for PowerShell single-quoted strings');
+  assert.ok(script.includes('$form.Text = "$appName Setup"'), 'native Setup window title must match app name');
+  assert.ok(script.includes('Installing, please wait...'), 'native Setup dialog must display installing status');
+  assert.ok(script.includes('Remove-Item Env:ELECTRON_RUN_AS_NODE'), 'relaunch must clear ELECTRON_RUN_AS_NODE');
+  assert.ok(script.includes('Remove-Item Env:NODE_OPTIONS'), 'relaunch must clear NODE_OPTIONS');
+  assert.ok(script.includes('Show-UpdateFailure'), 'updater must surface failures instead of failing silently');
+  assert.ok(script.includes('Write-UpdateLog'), 'updater must log progress and errors');
+  assert.ok(script.includes('$code -ne 0'), 'updater must check NSIS installer exit code');
 });
 
 test('update-checker version comparison, URL safety, and SHA-256 verification work', () => {

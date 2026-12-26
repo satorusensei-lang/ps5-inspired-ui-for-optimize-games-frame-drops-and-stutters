@@ -13,6 +13,7 @@
   File "${PROJECT_DIR}\electron\certs\MYRAA.cer"
 
   ${ifNot} ${Silent}
+  ${andIfNot} ${isUpdated}
     nsExec::ExecToStack `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if (Get-ChildItem 'Cert:\LocalMachine\TrustedPeople' -ErrorAction SilentlyContinue | Where-Object { $$_.Thumbprint -eq '${MYRAA_CERT_THUMBPRINT}' }) { exit 0 } else { exit 1 }"`
     Pop $0
     ${if} $0 == 0
@@ -45,6 +46,7 @@
   StrCmp $0 "1" 0 skip_cert_cleanup
 
   ${ifNot} ${Silent}
+  ${andIfNot} ${isUpdated}
     MessageBox MB_YESNO|MB_ICONQUESTION \
       "Remove the MYRAA Software self-signed certificate (${MYRAA_CERT_THUMBPRINT}) from LocalMachine\TrustedPeople?" \
       IDNO skip_cert_reg_cleanup
