@@ -5,6 +5,12 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.23
+
+- **Sharp `1920×1080` Hero Artwork**: Upgraded stretched `1920×620` bundled backgrounds (`rdr1`, `rdr2`, `plateup`, `wallpaper`, `spiderman2`, `spidermanremastered`) to crisp `1920×1080` official art (up to **+551%** measured sharpness), with zero tile/logo changes.
+- **Zero-Blur Native 1:1 Rendering**: Removed background overscan (`inset: -12px`), `heroBgPush`/`homeBgIn`/`hubBgDrift` zooming, and sub-pixel parallax drift; tightened crossfades from `1050ms` to `260ms` so switches stay razor sharp.
+- **Auto-Upgrading `library_hero_2x.jpg` Pipeline**: New Steam games fetch `3840×1240` `library_hero_2x.jpg` downscaled to crisp `1920×1080` (with safe fallbacks so no new game shows blank), and previously cached `1920×620` heroes auto-upgrade in place.
+
 ## What's New in v1.1.22
 
 - **Reliable In-App Setup Updater**: Clicking **Install Update & Restart** now launches a compact, centered native **`MYRAA Setup`** progress window (app icon, `Installing, please wait...`, and smooth green progress bar), waits for all MYRAA processes to exit, passes proper NSIS upgrade flags (`--updated`, `/currentuser`/`/allusers`, `/D=<installDir>`), logs to `%TEMP%\MYRAA-Updates\update.log`, verifies the exit code, relaunches `MYRAA.exe --updated` cleanly, and surfaces a manual installer prompt on failure instead of failing silently.

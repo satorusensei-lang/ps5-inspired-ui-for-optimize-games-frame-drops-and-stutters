@@ -39,6 +39,78 @@ function normalizeSquareCardBuffer(buffer, filename = 'tile.jpg') {
   }
 }
 
+// Crops high-res ultra-wide Steam library_hero_2x.jpg (e.g. 3840x1240) to a crisp
+// 16:9 1920x1080 hero (downscaled only, never upscaled). Already-16:9 art is untouched.
+function normalizeHeroBuffer(buffer, filename = 'hero.jpg') {
+  try {
+    if (!buffer || buffer.length < 1024) return buffer;
+    const img = nativeImage.createFromBuffer(buffer);
+    if (img.isEmpty()) return buffer;
+    const size = img.getSize();
+    if (!size.width || !size.height) return buffer;
+    const aspect = size.width / size.height;
+    if (aspect <= 2.2 || size.height < 720) return buffer;
+    const targetAspect = 16 / 9;
+    const cropWidth = Math.min(size.width, Math.round(size.height * targetAspect));
+    const cropX = Math.max(0, Math.round((size.width - cropWidth) / 2));
+    let hero = img.crop({ x: cropX, y: 0, width: cropWidth, height: size.height });
+    if (cropWidth > 1920 || size.height > 1080) {
+      hero = hero.resize({ width: 1920, height: 1080, quality: 'best' });
+    }
+    const out = /\.png$/i.test(filename) ? hero.toPNG() : hero.toJPEG(92);
+    return out && out.length >= 1024 ? out : buffer;
+  } catch (e) {
+    return buffer;
+  }
+}
+
+async function fetchBestSteamHeroBuffer(appId) {
+  const strId = String(appId || '').trim();
+  if (!/^\d+$/.test(strId)) return null;
+
+  for (const sDir of getSteamInstallDirs()) {
+    const lcDir = path.join(sDir, 'appcache', 'librarycache', strId);
+    if (!fs.existsSync(lcDir)) continue;
+    const twoX = path.join(lcDir, 'library_hero_2x.jpg');
+    if (hasNonEmptyFile(twoX)) {
+      try {
+        return normalizeHeroBuffer(fs.readFileSync(twoX), 'hero.jpg');
+      } catch (e) {}
+    }
+  }
+
+  try {
+    const resp = await fetch(`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${strId}/library_hero_2x.jpg`);
+    if (resp.ok && (resp.headers.get('content-type') || '').startsWith('image/')) {
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (buf.length >= 4096) {
+        return normalizeHeroBuffer(buf, 'hero.jpg');
+      }
+    }
+  } catch (e) {}
+
+  for (const sDir of getSteamInstallDirs()) {
+    const lcDir = path.join(sDir, 'appcache', 'librarycache', strId);
+    if (!fs.existsSync(lcDir)) continue;
+    for (const fn of ['library_hero.jpg', 'hero.jpg']) {
+      const src = path.join(lcDir, fn);
+      if (hasNonEmptyFile(src)) {
+        try { return fs.readFileSync(src); } catch (e) {}
+      }
+    }
+  }
+
+  try {
+    const resp = await fetch(`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${strId}/library_hero.jpg`);
+    if (resp.ok && (resp.headers.get('content-type') || '').startsWith('image/')) {
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (buf.length >= 1024) return buf;
+    }
+  } catch (e) {}
+
+  return null;
+}
+
 // Read-only hardware audit CLI. Runs before any window/IPC setup and exits.
 // Usage: MYRAA.exe --hardware-audit [--no-telemetry] [--game=<path>]
 if (process.argv.includes('--hardware-audit')) {
@@ -3199,6 +3271,7 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
       if (!buffer || buffer.length < 128) return null;
       // Every game card must be a square PS5-style card. Crop any non-square art at save time.
       if (filename === 'tile.jpg') buffer = normalizeSquareCardBuffer(buffer, filename);
+      else if (filename === 'hero.jpg') buffer = normalizeHeroBuffer(buffer, filename);
       const filePath = path.join(cacheDir, filename);
       fs.writeFileSync(filePath, buffer);
       if (!fs.existsSync(filePath) || fs.statSync(filePath).size < 128) return null;
@@ -3235,15 +3308,22 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
         }
       }
 
-      // Check local Steam librarycache
+      // Check local Steam librarycache & Steam CDN (prefer sharp library_hero_2x.jpg for hero)
       if (appId) {
+        if (filename === 'hero.jpg') {
+          const heroBuf = await fetchBestSteamHeroBuffer(appId);
+          if (heroBuf) {
+            const savedPath = writeCachedImage(heroBuf, filename);
+            if (savedPath) return savedPath;
+          }
+          return null;
+        }
+
         for (const sDir of getSteamInstallDirs()) {
           const lcDir = path.join(sDir, 'appcache', 'librarycache', appId);
           if (fs.existsSync(lcDir)) {
             const candidateFiles = filename === 'tile.jpg'
               ? ['library_600x900_2x.jpg', 'library_600x900.jpg', 'library_capsule.jpg']
-              : filename === 'hero.jpg'
-              ? ['library_hero.jpg', 'hero.jpg']
               : ['logo.png'];
             for (const cFn of candidateFiles) {
               const localSrc = path.join(lcDir, cFn);
@@ -3264,8 +3344,6 @@ ipcMain.handle('game:cache-artwork', async (_event, data) => {
         try {
           const cdnPath = filename === 'tile.jpg'
             ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900_2x.jpg`
-            : filename === 'hero.jpg'
-            ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_hero.jpg`
             : `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/logo.png`;
           const resp = await fetch(cdnPath);
           if (resp.ok && (resp.headers.get('content-type') || '').startsWith('image/')) {
@@ -8315,13 +8393,32 @@ async function autoDownloadSteamGameArtwork(appId) {
   if (!hasNonEmptyFile(heroPath)) {
     downloadTasks.push((async () => {
       try {
-        const resp = await fetch(`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${strId}/library_hero.jpg`);
-        if (resp.ok && (resp.headers.get('content-type') || '').startsWith('image/')) {
-          const buf = Buffer.from(await resp.arrayBuffer());
-          if (buf.length >= 1024) { fs.writeFileSync(heroPath, buf); updated = true; }
-        }
+        const buf = await fetchBestSteamHeroBuffer(strId);
+        if (buf && buf.length >= 1024) { fs.writeFileSync(heroPath, buf); updated = true; }
       } catch (e) {}
     })());
+  } else {
+    // Automatically upgrade previously cached ultra-wide 1920x620 Steam banners
+    // to crisp 16:9 1920x1080 hero art without touching tiles or logos.
+    try {
+      const existing = nativeImage.createFromPath(heroPath);
+      const sz = !existing.isEmpty() ? existing.getSize() : null;
+      if (sz && sz.width > 0 && sz.height > 0 && sz.height < 720 && (sz.width / sz.height) > 2.2) {
+        downloadTasks.push((async () => {
+          try {
+            const buf = await fetchBestSteamHeroBuffer(strId);
+            if (buf && buf.length >= 1024) {
+              const nextImg = nativeImage.createFromBuffer(buf);
+              const nextSz = !nextImg.isEmpty() ? nextImg.getSize() : null;
+              if (nextSz && nextSz.height >= 720 && (nextSz.width / nextSz.height) <= 2.2) {
+                fs.writeFileSync(heroPath, buf);
+                updated = true;
+              }
+            }
+          } catch (e) {}
+        })());
+      }
+    } catch (e) {}
   }
 
   if (!hasNonEmptyFile(logoPath)) {

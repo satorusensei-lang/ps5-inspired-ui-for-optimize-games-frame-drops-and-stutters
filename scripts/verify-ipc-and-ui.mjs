@@ -333,6 +333,9 @@ test('artwork validator rejects generated wordmarks, square icons and unofficial
     artworkService.validateArtworkUrl('/assets/games/gtav/hero.jpg', 'hero', { width: 800, height: 300 }).valid,
     false
   );
+  const ultraWideHero = artworkService.validateArtworkUrl('/assets/games/rdr2/hero.jpg', 'hero', { width: 1920, height: 620 });
+  assert.equal(ultraWideHero.valid, false);
+  assert.ok(ultraWideHero.issues.some(issue => issue.startsWith('hero-ultrawide-banner')));
   const nonSquareCard = artworkService.validateArtworkUrl('/assets/games/gtav/tile.jpg', 'tile', { width: 600, height: 900 });
   assert.equal(nonSquareCard.valid, false);
   assert.ok(nonSquareCard.issues.some(issue => issue.startsWith('card-not-square')));

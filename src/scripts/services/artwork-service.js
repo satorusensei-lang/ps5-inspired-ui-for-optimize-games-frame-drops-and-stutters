@@ -1624,6 +1624,7 @@ export function validateArtworkUrl(url, kind = 'tile', meta = {}) {
     } else if (kind === 'hero') {
       if (width < 1200 || height < 500) issues.push(`hero-too-small(${width}x${height})`);
       if (aspect < 1.2) issues.push(`hero-not-widescreen(${width}x${height})`);
+      if (aspect > 2.2) issues.push(`hero-ultrawide-banner(${width}x${height})`);
     }
   }
 

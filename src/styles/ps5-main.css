@@ -14,6 +14,7 @@
   --myraa-dur-med: 320ms;
   --myraa-dur-slow: 620ms;
   --myraa-dur-cinematic: 1050ms;
+  --myraa-dur-hero: 260ms;
   --myraa-glass-bg: rgba(16, 18, 26, 0.62);
   --myraa-glass-border: rgba(255, 255, 255, 0.14);
   --myraa-glass-blur: 22px;
@@ -64,29 +65,26 @@ html, body {
 }
 
 /* Background Layers (PS5 Authentic 1:1 Fullscreen Console Background)
-   Single source of truth for hero wallpaper compositing. Keep overscan small
-   and avoid transform/translate conflicts so artwork stays native-pixel sharp. */
+   Locked to exact viewport pixels (inset: 0, no continuous scale/overscan)
+   so 1920x1080 and 2560x1440 hero artwork always renders pixel-sharp. */
 .ps5-background-layer {
   position: absolute;
-  inset: -12px;
+  inset: 0;
   z-index: 1;
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
   transform-origin: center center;
   opacity: 1;
-  translate: 0 0;
-  scale: var(--myraa-hero-zoom, 1);
-  transition: opacity var(--myraa-dur-cinematic) var(--myraa-ease-out),
-              scale var(--myraa-dur-cinematic) var(--myraa-ease-out);
-  will-change: opacity, scale;
+  transition: opacity var(--myraa-dur-hero) var(--myraa-ease-out);
+  will-change: opacity;
   backface-visibility: hidden;
   pointer-events: none;
 }
 
 .ps5-background-layer.ken-burns {
   /* Authentic PS5: Solid, sharp, zero artificial zooming */
-  scale: var(--myraa-hero-zoom, 1);
+  transform: none;
 }
 
 .ps5-background-layer.fade-out {

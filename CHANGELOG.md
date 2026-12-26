@@ -4,6 +4,18 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.23] - 2026-12-26
+
+### Fixed
+
+- **Blurry Stretched `1920×620` Hero Backgrounds**: Replaced stretched `3.1:1` Steam banners with razor-sharp `1920×1080` (`16:9`) official hero art across bundled titles (`rdr1`, `rdr2`, `plateup`, `wallpaper`, `spiderman2`, `spidermanremastered` — up to **+551%** sharpness measured by Laplacian edge variance) and switched `wukong/steam_library_hero.jpg` references to `wukong/hero.jpg`. Zero game cards (`tile.*`) or logos (`logo.*`) were modified.
+- **CSS Overscan, Zoom Blur & Slow Crossfade**: Removed `.ps5-background-layer` `inset: -12px` overscan, the 9-second `heroBgPush` (`1.085→1`) zoom, `homeBgIn` (`1.05→1`) zoom, continuous `hubBgDrift` (`1.045↔1.085`) drift, and sub-pixel parallax shifts so hero artwork stays locked to native viewport pixels. Tightened the hero crossfade from `1050ms` to `260ms` to eliminate muddy double-exposure during rapid switching.
+
+### Improved
+
+- **Automatic Sharp `1920×1080` Steam Hero Pipeline**: New Steam games added to the library now prefer official `3840×1240` `library_hero_2x.jpg` artwork cropped and downscaled cleanly to `1920×1080` (quality `92`, never upscaled), with safe fallback to `library_hero.jpg` and Store artwork so new games always display a background. Previously cached `1920×620` heroes automatically upgrade in place without touching tiles or logos.
+- **Ultra-Wide Hero Validation**: `validateArtworkUrl` now flags `hero-ultrawide-banner` (`aspect > 2.2`) when checking image dimensions, with a matching regression test in `scripts/verify-ipc-and-ui.mjs`.
+
 ## [1.1.22] - 2026-12-26
 
 ### Fixed

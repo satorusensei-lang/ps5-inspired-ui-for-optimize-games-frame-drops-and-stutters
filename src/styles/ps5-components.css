@@ -9137,9 +9137,8 @@ body.game-hub-active .ps5-activities-row {
 /* Background dim while the Game Hub is open (no continuous zoom; art stays sharp) */
 body.game-hub-active .ps5-background-layer:not(.fade-out) {
   filter: brightness(0.74) saturate(1.06);
-  transition: opacity var(--myraa-dur-cinematic, 1050ms) var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-              scale var(--myraa-dur-cinematic, 1050ms) var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-              filter 380ms var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  transition: opacity var(--myraa-dur-hero, 260ms) var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              filter 300ms var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 .ps5-hub-card.hub-size-wide {
@@ -11831,18 +11830,15 @@ body.ps5-zoom-active {
    removed — the dashboard already renders .ps5-particles-overlay and .ps5-vignette.
    ========================================================================== */
 
-/* Gentle Home parallax. Only translate changes, and only while Cinematics is on.
-   Kept within the layer overscan so edges never expose and pixels stay crisp. */
+/* Keep hero background locked to native viewport pixels (no sub-pixel parallax
+   blur or continuous scaling). Crossfade stays crisp and instant. */
 body.cinematics-on .ps5-background-layer:not(.fade-out) {
-  translate: calc(var(--myraa-par-x, 0) * -8px) calc(var(--myraa-par-y, 0) * -6px);
-  transition: opacity var(--myraa-dur-cinematic, 1050ms) var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-              scale var(--myraa-dur-cinematic, 1050ms) var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-              translate 0.7s var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  translate: 0 0;
+  transition: opacity var(--myraa-dur-hero, 260ms) var(--myraa-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 body.welcome-slideshow-active .ps5-background-layer {
-  transition: opacity 0.9s var(--myraa-ease-soft, cubic-bezier(0.22, 1, 0.36, 1)),
-              scale 0.9s var(--myraa-ease-soft, cubic-bezier(0.22, 1, 0.36, 1));
+  transition: opacity 0.6s var(--myraa-ease-soft, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 /* ==========================================================================
@@ -12861,13 +12857,13 @@ body.welcome-hub-active .ps5-hub-edit-btn:focus-visible {
    (Settings > Accessibility > Cinematic Effects).
    ========================================================================== */
 
-/* ---- 1. Game switch hero moment ---- */
+/* ---- 1. Game switch hero moment (no zoom blur — keep 1:1 native sharpness) ---- */
 @keyframes heroBgPush {
-  from { scale: 1.085; }
-  to { scale: 1; }
+  from { opacity: 0.92; }
+  to { opacity: 1; }
 }
 body.cinematics-on .ps5-background-layer.hero-bg-push:not(.fade-out) {
-  animation: heroBgPush 9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: heroBgPush 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 @keyframes heroBrandIn {
   from { opacity: 0; translate: 0 18px; }
@@ -13133,8 +13129,8 @@ body.cinematics-on.ps5-gamepad-active .ps5-startup-overlay.myra-account-select .
   translate: 0 0;
 }
 @keyframes homeBgIn {
-  from { scale: 1.05; }
-  to { scale: 1; }
+  from { opacity: 0.88; }
+  to { opacity: 1; }
 }
 @keyframes homeRiseIn {
   from { opacity: 0; translate: 0 22px; }
@@ -13188,16 +13184,11 @@ body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(14) { animation-delay
 body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(15) { animation-delay: 0.56s; }
 body.cinematics-on.game-hub-active .ps5-hub-card:nth-child(n+16) { animation-delay: 0.6s; }
 body.cinematics-on .ps5-background-layer.hub-push {
-  transform: scale(1.055);
-  filter: brightness(0.72) saturate(1.08);
-  transition: transform 0.85s cubic-bezier(0.16, 1, 0.3, 1), opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1), filter 0.5s ease;
-}
-@keyframes hubBgDrift {
-  from { transform: scale(1.045) translate3d(0, 0, 0); }
-  to { transform: scale(1.085) translate3d(-0.6%, -0.4%, 0); }
+  filter: brightness(0.74) saturate(1.06);
+  transition: opacity var(--myraa-dur-hero, 260ms) cubic-bezier(0.16, 1, 0.3, 1), filter 320ms ease;
 }
 body.cinematics-on .ps5-background-layer.hub-push:not(.fade-out) {
-  animation: hubBgDrift 24s ease-in-out infinite alternate;
+  animation: none;
 }
 
 /* ---- 7. Small polish: toasts, download sheen, Play button sheen ---- */

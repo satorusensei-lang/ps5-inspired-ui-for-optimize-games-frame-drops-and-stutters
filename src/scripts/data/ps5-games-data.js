@@ -63,7 +63,7 @@ export const INITIAL_PS5_GAMES = [
     ],
     promoCard: {
       title: "BLACK MYTH WUKONG",
-      image: "/assets/games/wukong/steam_library_hero.jpg",
+      image: "/assets/games/wukong/hero.jpg",
       discount: "-20%",
       price: "$47.99",
       origPrice: "$59.99"
@@ -381,7 +381,7 @@ export const REAL_PC_PRELOADED_GAMES = [
     ],
     promoCard: {
       title: "BLACK MYTH WUKONG",
-      image: "/assets/games/wukong/steam_library_hero.jpg",
+      image: "/assets/games/wukong/hero.jpg",
       discount: "-20%",
       price: "$47.99",
       origPrice: "$59.99"
@@ -2398,7 +2398,7 @@ function getSavedSyncedPCGames() {
         ];
         g.promoCard = {
           title: "BLACK MYTH WUKONG",
-          image: "/assets/games/wukong/steam_library_hero.jpg",
+          image: "/assets/games/wukong/hero.jpg",
           discount: "-20%",
           price: "$47.99",
           origPrice: "$59.99"
@@ -2801,7 +2801,7 @@ export function syncPCInstalledGames(scannedGames, options = {}) {
           ];
           existing.promoCard = {
             title: "BLACK MYTH WUKONG",
-            image: "/assets/games/wukong/steam_library_hero.jpg",
+            image: "/assets/games/wukong/hero.jpg",
             discount: "-20%",
             price: "$47.99",
             origPrice: "$59.99"
@@ -3052,7 +3052,7 @@ export const GAME_HUB_METADATA = {
     ],
     promoCard: {
       title: 'BLACK MYTH WUKONG',
-      image: '/assets/games/wukong/steam_library_hero.jpg',
+      image: '/assets/games/wukong/hero.jpg',
       discount: '-20%',
       price: '$47.99',
       origPrice: '$59.99'
