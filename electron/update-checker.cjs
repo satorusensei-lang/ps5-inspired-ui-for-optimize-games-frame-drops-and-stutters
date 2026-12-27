@@ -339,6 +339,10 @@ function normalizeRelease(release, currentVersion) {
   const parsedNotes = parseReleaseNotes(release.body);
   const tag = String(release.tag_name || '').trim();
   const downloadAsset = pickDownloadAsset(release.assets);
+  const downloadSizeBytes = Number(downloadAsset?.size || 0);
+  // Single rolling release tag ("ps5") keeps release.published_at pinned to the
+  // original tag creation date; prefer the newest installer asset timestamp.
+  const publishedAt = String(downloadAsset?.updated_at || downloadAsset?.created_at || release.published_at || '');
   return {
     success: true,
     currentVersion: current,
@@ -350,8 +354,9 @@ function normalizeRelease(release, currentVersion) {
     releasesUrl: RELEASES_URL,
     downloadUrl: downloadAsset ? String(downloadAsset.browser_download_url) : '',
     downloadFileName: downloadAsset ? String(downloadAsset.name || '') : '',
+    downloadSizeBytes: Number.isFinite(downloadSizeBytes) && downloadSizeBytes > 0 ? downloadSizeBytes : 0,
     checksumsUrl: pickChecksumsUrl(release.assets),
-    publishedAt: String(release.published_at || ''),
+    publishedAt,
     checkedAt,
     sections: parsedNotes.sections,
     notes: parsedNotes.notes

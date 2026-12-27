@@ -5,6 +5,12 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.24
+
+- **Fixed In-App Self-Updater Launch**: Replaced `detached: true` PowerShell spawning (which caused Windows PowerShell 5.1 to silently exit with code `0` before starting `MYRAA Setup`) with a `detached: false` hidden trampoline that confirms the updater PID started before closing MYRAA.
+- **True In-Place Upgrades**: The NSIS installer now locks `$INSTDIR` to your existing installation folder on upgrades and keeps a single `"MYRAA"` entry in Windows Apps & Features.
+- **Professional Update Dialog & Notes**: Added `vCurrent → vLatest` version pills, accurate release date (from the installer asset timestamp) and package size, color-coded changelog section badges, bold lead-in titles, clean single-row action buttons, SHA-256 verified ready status, `Escape` dismissal, and rotated `update.log`.
+
 ## What's New in v1.1.23
 
 - **Sharp `1920×1080` Hero Artwork**: Upgraded stretched `1920×620` bundled backgrounds (`rdr1`, `rdr2`, `plateup`, `wallpaper`, `spiderman2`, `spidermanremastered`) to crisp `1920×1080` official art (up to **+551%** measured sharpness), with zero tile/logo changes.

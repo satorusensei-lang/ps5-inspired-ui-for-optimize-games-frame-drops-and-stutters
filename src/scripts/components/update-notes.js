@@ -29,6 +29,73 @@ export function formatUpdateDate(value) {
   }
 }
 
+export function formatUpdateBytes(bytes) {
+  const value = Number(bytes || 0);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  const mb = value / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB`;
+  const kb = value / 1024;
+  return `${Math.max(1, Math.round(kb))} KB`;
+}
+
+function getSectionBadgeKind(title) {
+  const lower = String(title || '').trim().toLowerCase();
+  if (/fix|bug|patch|hotfix/.test(lower)) return 'fixed';
+  if (/improv|perf|optim|enhanc|polish|faster/.test(lower)) return 'improved';
+  if (/add|new|feature|introduc/.test(lower)) return 'added';
+  if (/secur|vuln|auth|sign|cert/.test(lower)) return 'security';
+  if (/chang|break|deprecat|remov|updat/.test(lower)) return 'changed';
+  return 'default';
+}
+
+export function renderUpdateVersionRow(container, info) {
+  if (!container || !info) return;
+  container.textContent = '';
+  const current = formatUpdateVersion(info.currentVersion);
+  const latest = formatUpdateVersion(info.latestVersion || info.version);
+  if (!latest && !current) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+
+  if (current && info.updateAvailable) {
+    const curPill = document.createElement('span');
+    curPill.className = 'myraa-update-version-pill is-current';
+    curPill.textContent = current;
+    container.appendChild(curPill);
+
+    const arrow = document.createElement('span');
+    arrow.className = 'myraa-update-version-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '→';
+    container.appendChild(arrow);
+  }
+
+  if (latest) {
+    const nextPill = document.createElement('span');
+    nextPill.className = 'myraa-update-version-pill is-latest';
+    nextPill.textContent = latest;
+    container.appendChild(nextPill);
+  }
+
+  const sizeLabel = formatUpdateBytes(info.downloadSizeBytes);
+  if (sizeLabel) {
+    const sizePill = document.createElement('span');
+    sizePill.className = 'myraa-update-meta-pill';
+    sizePill.textContent = sizeLabel;
+    container.appendChild(sizePill);
+  }
+
+  const published = formatUpdateDate(info.publishedAt);
+  if (published) {
+    const dateEl = document.createElement('span');
+    dateEl.className = 'myraa-update-meta-date';
+    dateEl.textContent = `Released ${published}`;
+    container.appendChild(dateEl);
+  }
+}
+
 export function renderUpdateNotes(container, info, { compact = false } = {}) {
   if (!container) return;
   container.textContent = '';
@@ -41,12 +108,19 @@ export function renderUpdateNotes(container, info, { compact = false } = {}) {
     const maxSections = compact ? 4 : 10;
     const maxItems = compact ? 8 : 40;
     for (const section of sections.slice(0, maxSections)) {
-      const title = document.createElement('div');
-      title.className = 'myraa-update-section-title';
-      title.textContent = String(section.title || "What's Changed");
-      container.appendChild(title);
+      const rawTitle = String(section.title || "What's Changed").trim();
+      const titleRow = document.createElement('div');
+      titleRow.className = 'myraa-update-section-title';
+      const badge = document.createElement('span');
+      badge.className = `myraa-update-section-badge is-${getSectionBadgeKind(rawTitle)}`;
+      badge.textContent = rawTitle;
+      titleRow.appendChild(badge);
+      container.appendChild(titleRow);
 
       for (const item of section.items.slice(0, maxItems)) {
+        const rawText = String(item || '').trim();
+        if (!rawText) continue;
+
         const row = document.createElement('div');
         row.className = 'myraa-update-bullet';
 
@@ -55,12 +129,25 @@ export function renderUpdateNotes(container, info, { compact = false } = {}) {
         dot.setAttribute('aria-hidden', 'true');
         dot.textContent = '•';
 
-        const text = document.createElement('span');
-        text.className = 'myraa-update-bullet-text';
-        text.textContent = String(item || '');
+        const textWrap = document.createElement('span');
+        textWrap.className = 'myraa-update-bullet-text';
+
+        const splitMatch = rawText.match(/^([^:]{3,64}):\s+(.+)$/);
+        if (splitMatch && !/^https?$/i.test(splitMatch[1].trim())) {
+          const lead = document.createElement('strong');
+          lead.className = 'myraa-update-bullet-lead';
+          lead.textContent = splitMatch[1].trim();
+          const desc = document.createElement('span');
+          desc.className = 'myraa-update-bullet-desc';
+          desc.textContent = ` — ${splitMatch[2].trim()}`;
+          textWrap.appendChild(lead);
+          textWrap.appendChild(desc);
+        } else {
+          textWrap.textContent = rawText;
+        }
 
         row.appendChild(dot);
-        row.appendChild(text);
+        row.appendChild(textWrap);
         container.appendChild(row);
       }
     }
@@ -351,12 +438,15 @@ export function startInAppUpdateDownload({
       progressBar.value = 100;
       progressBar.classList.remove('is-error');
       progressBar.classList.add('is-complete');
-      statusEl.textContent = 'Update Ready to Install';
+      statusEl.textContent = state.signatureVerified
+        ? 'Verified • Ready to Install'
+        : 'Update Ready to Install';
       percentEl.textContent = '100%';
       const versionLabel = formatUpdateVersion(info.latestVersion);
+      const sizeStr = formatBytes(state.downloadedBytes || state.totalBytes);
       detailEl.textContent = versionLabel
-        ? `MYRAA ${versionLabel} (${formatBytes(state.downloadedBytes || state.totalBytes)}) is ready to install.`
-        : 'The update package is downloaded and ready to install.';
+        ? `MYRAA ${versionLabel} (${sizeStr}) passed SHA-256 integrity verification and will update in place.`
+        : 'The update package is verified and ready to install in place.';
       try { onSuccessChime?.(); } catch (e) {}
       renderReadyActions();
     } else if (state.status === 'cancelled') {
@@ -415,8 +505,7 @@ export function showWhatsNewModal(info, { markSeen = false, onClose, onPlayChime
       <div class="ps5-dialog-sub myraa-update-sub" id="myraa-whats-new-sub"></div>
       <div class="myraa-update-notes" id="myraa-whats-new-notes"></div>
       <div class="myraa-update-releases-row">
-        <span class="myraa-update-releases-label">Releases:</span>
-        <button class="myraa-update-releases-link" id="myraa-whats-new-releases-link" type="button"></button>
+        <button class="myraa-update-releases-link" id="myraa-whats-new-releases-link" type="button">View full release notes on GitHub ↗</button>
       </div>
       <div class="ps5-dialog-actions myraa-update-actions">
         <button class="ps5-btn-secondary" id="myraa-whats-new-releases-btn" type="button">View Releases</button>
@@ -442,7 +531,6 @@ export function showWhatsNewModal(info, { markSeen = false, onClose, onPlayChime
   const releasesUrl = info.releasesUrl || MYRAA_RELEASES_URL;
   const linkBtn = overlay.querySelector('#myraa-whats-new-releases-link');
   if (linkBtn) {
-    linkBtn.textContent = releasesUrl;
     linkBtn.title = releasesUrl;
     linkBtn.addEventListener('click', () => openUpdateUrl(releasesUrl));
   }

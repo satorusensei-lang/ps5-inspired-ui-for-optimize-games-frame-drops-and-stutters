@@ -119,6 +119,10 @@ function buildUpdateInstallerScript({
     '',
     'function Write-UpdateLog([string]$message) {',
     '  try {',
+    '    if ((Test-Path -LiteralPath $logPath) -and ((Get-Item -LiteralPath $logPath).Length -gt 262144)) {',
+    '      $tail = Get-Content -LiteralPath $logPath -Tail 200 -ErrorAction SilentlyContinue',
+    '      Set-Content -LiteralPath $logPath -Value $tail -Encoding UTF8 -ErrorAction SilentlyContinue',
+    '    }',
     '    $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss.fff")',
     '    Add-Content -LiteralPath $logPath -Value "[$ts] $message" -Encoding UTF8 -ErrorAction SilentlyContinue',
     '  } catch {}',
@@ -423,41 +427,69 @@ function launchUpdateInstaller({
       // UTF-8 BOM guarantees Windows PowerShell 5.1 reads non-ASCII user paths safely.
       fs.writeFileSync(helperScriptPath, `\uFEFF${script}`, 'utf8');
 
+      // IMPORTANT (Windows PowerShell 5.1 / libuv bug):
+      // Passing `detached: true` sets Win32 DETACHED_PROCESS, which causes
+      // Windows PowerShell 5.1 on Windows 11 to silently exit with code 0
+      // BEFORE executing a single line of the `-File` script.
+      // Instead, run a non-detached hidden trampoline that uses PowerShell's
+      // Start-Process to launch the independent WinForms updater process cleanly,
+      // and wait for the trampoline to confirm the child PID started.
       const psExe = resolvePowerShellPath();
-      const child = childProcess.spawn(
+      const quotedHelperForPs = `"${String(helperScriptPath).replace(/"/g, '`"')}"`;
+      const argListPs = [
+        "'-NoProfile'",
+        "'-ExecutionPolicy'",
+        "'Bypass'",
+        "'-STA'",
+        "'-WindowStyle'",
+        "'Hidden'",
+        "'-File'",
+        `'${escapePsSingle(quotedHelperForPs)}'`
+      ].join(',');
+      const launcherCmd = [
+        "$ErrorActionPreference = 'Stop'",
+        `$p = Start-Process -FilePath '${escapePsSingle(psExe)}' -ArgumentList @(${argListPs}) -WindowStyle Hidden -PassThru`,
+        'if (-not $p) { throw "Failed to spawn updater process." }',
+        'Write-Output $p.Id'
+      ].join('; ');
+
+      const trampoline = childProcess.spawn(
         psExe,
-        [
-          '-NoProfile',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-STA',
-          '-WindowStyle',
-          'Hidden',
-          '-File',
-          helperScriptPath
-        ],
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', launcherCmd],
         {
-          detached: true,
-          stdio: 'ignore',
+          detached: false,
+          stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true
         }
       );
 
+      let stdout = '';
+      let stderr = '';
+      trampoline.stdout?.on('data', (chunk) => { stdout += String(chunk); });
+      trampoline.stderr?.on('data', (chunk) => { stderr += String(chunk); });
+
       let settled = false;
-      child.once('error', (err) => {
+      const fail = (err) => {
         if (settled) return;
         settled = true;
         reject(err);
-      });
-      child.once('spawn', () => {
+      };
+
+      trampoline.once('error', fail);
+      trampoline.once('close', (code) => {
         if (settled) return;
+        const childPid = Number(String(stdout || '').trim().split(/\r?\n/).pop() || 0);
+        if (code !== 0 || !Number.isInteger(childPid) || childPid <= 0) {
+          const detail = stderr.trim() || `Updater launcher exited with code ${code}.`;
+          fail(new Error(detail));
+          return;
+        }
         settled = true;
-        child.unref();
         resolve({
           helperScriptPath,
           logPath,
           installScope: resolvedScope,
-          pid: child.pid
+          pid: childPid
         });
       });
     } catch (err) {

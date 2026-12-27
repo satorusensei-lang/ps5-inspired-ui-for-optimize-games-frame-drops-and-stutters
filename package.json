@@ -1,6 +1,6 @@
 {
   "name": "myraa",
-  "version": "1.1.23",
+  "version": "1.1.24",
   "productName": "MYRAA",
   "description": "MYRAA PlayStation 5 Desktop Experience & Multi-Store Game Launcher",
   "author": "MYRAA Contributors",
@@ -88,7 +88,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "MYRAA",
       "menuCategory": "MYRAA",
-      "uninstallDisplayName": "MYRAA ${version}",
+      "uninstallDisplayName": "MYRAA",
       "license": "LICENSE",
       "installerIcon": "electron/icon.ico",
       "uninstallerIcon": "electron/icon.ico",

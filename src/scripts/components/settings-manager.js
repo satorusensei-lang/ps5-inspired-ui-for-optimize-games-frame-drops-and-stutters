@@ -30,6 +30,7 @@ import {
   markUpdateSeen,
   openUpdateUrl,
   renderUpdateNotes,
+  renderUpdateVersionRow,
   showWhatsNewModal,
   startInAppUpdateDownload
 } from './update-notes.js';
@@ -4651,17 +4652,12 @@ async function showSystemUpdateCheckModal() {
     const latest = formatUpdateVersion(info.latestVersion);
     const current = formatUpdateVersion(info.currentVersion);
     title.textContent = 'Update Available';
+    const versionRow = make('div', 'myraa-update-version-row');
+    renderUpdateVersionRow(versionRow, info);
+    box.insertBefore(versionRow, subtitle);
     subtitle.textContent = latest
-      ? `${latest} is available. You are currently on ${current || 'an older version'}.`
-      : 'A newer version of MYRAA is available.';
-
-    const metaParts = [];
-    if (info.releaseName) metaParts.push(info.releaseName);
-    const published = formatUpdateDate(info.publishedAt);
-    if (published) metaParts.push(`Released ${published}`);
-    if (metaParts.length) {
-      box.appendChild(make('div', 'myraa-update-meta', metaParts.join(' • ')));
-    }
+      ? `MYRAA ${latest} is ready to update your existing installation.`
+      : `A newer version of MYRAA is ready to update ${current || 'your installation'}.`;
 
     const notes = make('div', 'myraa-update-notes');
     renderUpdateNotes(notes, info, { compact: false });
@@ -4681,11 +4677,23 @@ async function showSystemUpdateCheckModal() {
     const renderInitialActions = () => {
       actions.textContent = '';
 
-      const settingsCloseBtn = make('button', 'ps5-btn-secondary', 'Close');
+      const leftGroup = make('div', 'myraa-update-actions-group is-left');
+      const rightGroup = make('div', 'myraa-update-actions-group is-right');
+
+      const settingsCloseBtn = make('button', 'ps5-btn-secondary myraa-btn-quiet', 'Close');
       settingsCloseBtn.type = 'button';
       settingsCloseBtn.id = 'btn-close-update-check';
       settingsCloseBtn.addEventListener('click', dismissModal);
-      actions.appendChild(settingsCloseBtn);
+      leftGroup.appendChild(settingsCloseBtn);
+
+      const openBtn = make('button', info.downloadUrl ? 'ps5-btn-secondary' : 'ps5-btn-primary', 'View Release');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', () => {
+        markUpdateSeen(info);
+        openUpdateUrl(info.releaseUrl || info.releasesUrl || MYRAA_RELEASES_URL);
+        dismissModal();
+      });
+      rightGroup.appendChild(openBtn);
 
       if (info.downloadUrl) {
         const downloadBtn = make('button', 'ps5-btn-primary', 'Download Update');
@@ -4700,17 +4708,11 @@ async function showSystemUpdateCheckModal() {
             onRestoreInitialActions: renderInitialActions
           });
         });
-        actions.appendChild(downloadBtn);
+        rightGroup.appendChild(downloadBtn);
       }
 
-      const openBtn = make('button', info.downloadUrl ? 'ps5-btn-secondary' : 'ps5-btn-primary', 'View Release');
-      openBtn.type = 'button';
-      openBtn.addEventListener('click', () => {
-        markUpdateSeen(info);
-        openUpdateUrl(info.releaseUrl || info.releasesUrl || MYRAA_RELEASES_URL);
-        dismissModal();
-      });
-      actions.appendChild(openBtn);
+      actions.appendChild(leftGroup);
+      actions.appendChild(rightGroup);
     };
 
     renderInitialActions();

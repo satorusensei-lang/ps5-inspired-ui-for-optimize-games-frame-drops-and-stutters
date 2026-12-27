@@ -8,11 +8,11 @@
 import { ps5Audio } from '../audio/ps5-audio.js';
 import {
   MYRAA_RELEASES_URL,
-  formatUpdateDate,
   formatUpdateVersion,
   markUpdateSeen,
   openUpdateUrl,
   renderUpdateNotes,
+  renderUpdateVersionRow,
   showWhatsNewModal,
   startInAppUpdateDownload
 } from './update-notes.js';
@@ -72,48 +72,41 @@ function showUpdateDialog(info) {
 
   const latest = formatUpdateVersion(info.latestVersion);
   const current = formatUpdateVersion(info.currentVersion);
-  const published = formatUpdateDate(info.publishedAt);
 
   const overlay = document.createElement('div');
   overlay.className = 'ps5-modal-overlay active ps5-dialog-overlay myraa-update-overlay';
   overlay.id = 'myraa-update-overlay';
   overlay.innerHTML = `
     <div class="ps5-dialog-box ps5-fade-in ps5-update-box" role="dialog" aria-modal="true" aria-labelledby="myraa-update-title">
-      <div class="myraa-update-eyebrow">System Software</div>
-      <div class="ps5-dialog-title" id="myraa-update-title">Update Available</div>
-      <div class="ps5-dialog-sub myraa-update-sub" id="myraa-update-sub"></div>
-      <div class="myraa-update-meta" id="myraa-update-meta"></div>
+      <div class="myraa-update-header">
+        <div class="myraa-update-eyebrow">System Software Update</div>
+        <div class="ps5-dialog-title" id="myraa-update-title">Update Available</div>
+        <div class="myraa-update-version-row" id="myraa-update-version-row"></div>
+        <div class="ps5-dialog-sub myraa-update-sub" id="myraa-update-sub"></div>
+      </div>
       <div class="myraa-update-notes" id="myraa-update-notes"></div>
       <div class="myraa-update-progress" id="myraa-update-progress" hidden></div>
       <div class="myraa-update-releases-row">
-        <span class="myraa-update-releases-label">Releases:</span>
-        <button class="myraa-update-releases-link" id="myraa-update-releases-link" type="button"></button>
+        <button class="myraa-update-releases-link" id="myraa-update-releases-link" type="button">View full release notes on GitHub ↗</button>
       </div>
       <div class="ps5-dialog-actions myraa-update-actions"></div>
     </div>
   `;
 
+  renderUpdateVersionRow(overlay.querySelector('#myraa-update-version-row'), info);
+
   const subtitle = overlay.querySelector('#myraa-update-sub');
   if (subtitle) {
     subtitle.textContent = latest
-      ? `${latest} is available. You are currently on ${current || 'an older version'}.`
-      : 'A newer version of MYRAA is available.';
-  }
-
-  const meta = overlay.querySelector('#myraa-update-meta');
-  if (meta) {
-    const pieces = [];
-    if (info.releaseName) pieces.push(info.releaseName);
-    if (published) pieces.push(`Released ${published}`);
-    meta.textContent = pieces.join(' • ');
+      ? `MYRAA ${latest} is ready to update your existing installation.`
+      : `A newer version of MYRAA is ready to update ${current || 'your installation'}.`;
   }
 
   renderUpdateNotes(overlay.querySelector('#myraa-update-notes'), info, { compact: true });
 
-  const releasesUrl = info.releasesUrl || MYRAA_RELEASES_URL;
+  const releasesUrl = info.releaseUrl || info.releasesUrl || MYRAA_RELEASES_URL;
   const releasesLinkBtn = overlay.querySelector('#myraa-update-releases-link');
   if (releasesLinkBtn) {
-    releasesLinkBtn.textContent = releasesUrl;
     releasesLinkBtn.title = releasesUrl;
     releasesLinkBtn.addEventListener('click', () => {
       openUpdateUrl(releasesUrl);
@@ -124,7 +117,16 @@ function showUpdateDialog(info) {
   const actionsEl = overlay.querySelector('.myraa-update-actions');
   let cleanupDownload = null;
 
+  const onEscKey = (e) => {
+    if (e.key === 'Escape' && document.contains(overlay)) {
+      e.preventDefault();
+      try { ps5Audio.playBackCancel(); } catch (err) {}
+      dismissDialog();
+    }
+  };
+
   const dismissDialog = () => {
+    window.removeEventListener('keydown', onEscKey);
     cleanupDownload?.();
     cleanupDownload = null;
     closeUpdateDialog(overlay);
@@ -134,29 +136,45 @@ function showUpdateDialog(info) {
     if (!actionsEl) return;
     actionsEl.textContent = '';
 
+    const leftGroup = document.createElement('div');
+    leftGroup.className = 'myraa-update-actions-group is-left';
+    const rightGroup = document.createElement('div');
+    rightGroup.className = 'myraa-update-actions-group is-right';
+
     const laterBtn = document.createElement('button');
     laterBtn.type = 'button';
     laterBtn.id = 'btn-close-update-available';
-    laterBtn.className = 'ps5-btn-secondary';
-    laterBtn.textContent = 'Remind Me Later';
+    laterBtn.className = 'ps5-btn-secondary myraa-btn-quiet';
+    laterBtn.textContent = 'Later';
     laterBtn.addEventListener('click', () => {
       try { ps5Audio.playBackCancel(); } catch (e) {}
-      // Session-only dismissal: the reminder can appear again on the next launch.
       dismissDialog();
     });
 
     const skipBtn = document.createElement('button');
     skipBtn.type = 'button';
     skipBtn.id = 'myraa-update-skip';
-    skipBtn.className = 'ps5-btn-secondary';
-    skipBtn.textContent = 'Skip This Version';
+    skipBtn.className = 'ps5-btn-secondary myraa-btn-quiet';
+    skipBtn.textContent = 'Skip Version';
     skipBtn.addEventListener('click', () => {
       markUpdateSeen(info);
       dismissDialog();
     });
 
-    actionsEl.appendChild(laterBtn);
-    actionsEl.appendChild(skipBtn);
+    leftGroup.appendChild(laterBtn);
+    leftGroup.appendChild(skipBtn);
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.id = 'myraa-update-open';
+    openBtn.className = info.downloadUrl ? 'ps5-btn-secondary' : 'ps5-btn-primary';
+    openBtn.textContent = 'View Release';
+    openBtn.addEventListener('click', () => {
+      markUpdateSeen(info);
+      openUpdateUrl(info.releaseUrl || info.releasesUrl || MYRAA_RELEASES_URL);
+      dismissDialog();
+    });
+    rightGroup.appendChild(openBtn);
 
     if (info.downloadUrl) {
       const downloadBtn = document.createElement('button');
@@ -170,7 +188,7 @@ function showUpdateDialog(info) {
           info,
           progressHost,
           actionsEl,
-          secondaryCloseLabel: 'Remind Me Later',
+          secondaryCloseLabel: 'Later',
           onClose: dismissDialog,
           onRestoreInitialActions: renderInitialActions,
           onSuccessChime: () => {
@@ -178,22 +196,14 @@ function showUpdateDialog(info) {
           }
         });
       });
-      actionsEl.appendChild(downloadBtn);
+      rightGroup.appendChild(downloadBtn);
     }
 
-    const openBtn = document.createElement('button');
-    openBtn.type = 'button';
-    openBtn.id = 'myraa-update-open';
-    openBtn.className = info.downloadUrl ? 'ps5-btn-secondary' : 'ps5-btn-primary';
-    openBtn.textContent = 'View Release';
-    openBtn.addEventListener('click', () => {
-      markUpdateSeen(info);
-      openUpdateUrl(info.releaseUrl || info.releasesUrl || MYRAA_RELEASES_URL);
-      dismissDialog();
-    });
-    actionsEl.appendChild(openBtn);
+    actionsEl.appendChild(leftGroup);
+    actionsEl.appendChild(rightGroup);
   };
 
+  window.addEventListener('keydown', onEscKey);
   renderInitialActions();
 
   document.body.appendChild(overlay);

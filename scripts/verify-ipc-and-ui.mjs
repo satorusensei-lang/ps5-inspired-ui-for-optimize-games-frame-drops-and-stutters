@@ -114,6 +114,11 @@ test('NSIS installer bundles public MYRAA.cer only and targets LocalMachine\\Tru
   assert.ok(nsh.includes('LocalMachine\\TrustedPeople'), 'installer.nsh must import into LocalMachine\\TrustedPeople');
   assert.ok(!nsh.includes('\\Root'), 'installer.nsh must never import self-signed cert into Root');
   assert.ok(nsh.includes('${andIfNot} ${isUpdated}'), 'installer.nsh must skip cert trust dialog during updates');
+  assert.ok(nsh.includes('!macro customInit'), 'installer.nsh must lock $INSTDIR to existing install on upgrades');
+  assert.ok(nsh.includes('$perUserInstallationFolder'), 'installer.nsh must preserve per-user install folder');
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.build?.nsis?.uninstallDisplayName, 'MYRAA', 'uninstallDisplayName should stay stable across updates');
 });
 
 test('update-installer builds clean NSIS upgrade args and valid Setup UI script', () => {
@@ -155,6 +160,18 @@ test('update-installer builds clean NSIS upgrade args and valid Setup UI script'
   assert.ok(script.includes('Show-UpdateFailure'), 'updater must surface failures instead of failing silently');
   assert.ok(script.includes('Write-UpdateLog'), 'updater must log progress and errors');
   assert.ok(script.includes('$code -ne 0'), 'updater must check NSIS installer exit code');
+
+  const installerSrc = fs.readFileSync(path.join(root, 'electron', 'update-installer.cjs'), 'utf8');
+  const installerCodeOnly = installerSrc.replace(/\/\/.*$/gm, '');
+  assert.ok(
+    installerCodeOnly.includes('detached: false'),
+    'trampoline must spawn with detached: false so Windows PowerShell 5.1 does not silently exit without running -File'
+  );
+  assert.equal(
+    /detached:\s*true/.test(installerCodeOnly),
+    false,
+    'update-installer.cjs must not pass detached: true to powershell.exe'
+  );
 });
 
 test('update-checker version comparison, URL safety, and SHA-256 verification work', () => {

@@ -4,6 +4,18 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.24] - 2026-12-27
+
+### Fixed
+
+- **Windows Updater Silent Exit (`DETACHED_PROCESS` Bug)**: Fixed the root cause preventing `MYRAA Setup` from launching after clicking **Install Update & Restart**. Node's `detached: true` flag caused Windows PowerShell 5.1 on Windows 11 to exit immediately with code `0` before running line 1 of `apply-update.ps1`. The updater now launches through a `detached: false` hidden trampoline using `Start-Process -PassThru`, properly quotes paths containing spaces and apostrophes, confirms the updater PID started before MYRAA quits, and rotates `update.log` cleanly.
+- **In-Place Upgrades Instead of New Installations**: Added `!macro customInit` in `electron/installer.nsh` to lock `$INSTDIR` to the existing installation directory (`$perUserInstallationFolder` / `$perMachineInstallationFolder`) so both in-app and manual installer runs update MYRAA in place rather than creating a second copy. Changed `nsis.uninstallDisplayName` from `"MYRAA ${version}"` to `"MYRAA"` for one clean Windows Apps & Features entry.
+- **Accurate Release Date on Rolling Tag**: `electron/update-checker.cjs` now uses the newest installer asset's `updated_at` timestamp (falling back to `release.published_at`) instead of staying stuck on the original tag creation date, and exposes `downloadSizeBytes` for upfront package size display.
+
+### Improved
+
+- **Professional Update Dialog & Release Notes**: Widened the update modal (`min(680px, 92vw)`), added a `vCurrent → vLatest` version pill row with package size and real release date, color-coded section badges (`FIXED`, `IMPROVED`, `ADDED`, `CHANGED`, `SECURITY`), bold lead-in bullet titles (`Title — Description`), a clean `"View full release notes on GitHub ↗"` link, SHA-256 verification status text, `Escape` dismissal, and a single-row non-wrapping action bar (no wrapped **View Release** button).
+
 ## [1.1.23] - 2026-12-26
 
 ### Fixed

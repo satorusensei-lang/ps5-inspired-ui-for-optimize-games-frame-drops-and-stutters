@@ -7,6 +7,18 @@
 !define MYRAA_CERT_REG_KEY "Software\MYRAA"
 !define MYRAA_CERT_REG_VAL "CertTrustedInstalled"
 
+!macro customInit
+  ; Always reuse the existing installation directory when upgrading so manual
+  ; or in-app runs update the installed MYRAA instead of creating a duplicate.
+  ${if} $hasPerUserInstallation == "1"
+  ${andIf} $perUserInstallationFolder != ""
+    StrCpy $INSTDIR "$perUserInstallationFolder"
+  ${elseIf} $hasPerMachineInstallation == "1"
+  ${andIf} $perMachineInstallationFolder != ""
+    StrCpy $INSTDIR "$perMachineInstallationFolder"
+  ${endIf}
+!macroend
+
 !macro customInstall
   ; Bundle public certificate into install directory
   SetOutPath "$INSTDIR"
