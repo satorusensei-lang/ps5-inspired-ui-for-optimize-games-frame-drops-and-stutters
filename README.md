@@ -5,6 +5,10 @@ A PlayStation 5-inspired Windows desktop launcher built with **Electron 44**, **
 > [!NOTE]
 > MYRAA is an independent PC project inspired by the PlayStation 5 interface and is not affiliated with or endorsed by Sony Interactive Entertainment.
 
+## What's New in v1.1.25
+
+- **In-App Updater Verification Release**: Published `v1.1.25` to verify live **`v1.1.24 → v1.1.25`** in-place updates through the native **`MYRAA Setup`** progress window, `update.log`, and automatic relaunch.
+
 ## What's New in v1.1.24
 
 - **Fixed In-App Self-Updater Launch**: Replaced `detached: true` PowerShell spawning (which caused Windows PowerShell 5.1 to silently exit with code `0` before starting `MYRAA Setup`) with a `detached: false` hidden trampoline that confirms the updater PID started before closing MYRAA.

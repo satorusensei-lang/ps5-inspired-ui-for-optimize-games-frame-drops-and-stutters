@@ -4,6 +4,12 @@ All notable changes to MYRAA are documented here.
 
 The release pipeline includes the section matching the version being built in the GitHub Release body (or `## [1.1.0] - 2026-12-11` / the newest entry when CI auto-bumps).
 
+## [1.1.25] - 2026-12-27
+
+### Changed
+
+- **In-App Updater Verification Release**: Published `v1.1.25` so installations on `v1.1.24` can verify the complete end-to-end **`MYRAA Setup`** in-place upgrade, progress dialog, `update.log`, and automatic relaunch flow. No functional regressions or asset changes from `v1.1.24`.
+
 ## [1.1.24] - 2026-12-27
 
 ### Fixed
